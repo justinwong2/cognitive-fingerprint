@@ -1,0 +1,172 @@
+# CLAUDE.md
+
+This file provides implementation guidance for coding agents working in this repository.
+
+## Project Overview
+
+Cognitive Fingerprint is a passive, privacy-first desktop app for early cognitive-change signals. It learns a user's personal baseline across typing rhythm, mouse steadiness, writing clarity, and light usage patterns, then detects sustained drift using unsupervised per-person statistics.
+
+The product stance is important: this is not a diagnostic, not a supervised classifier, and not a cross-person cognitive score. It is a non-diagnostic early signal that can support a human conversation.
+
+## Current Status
+
+The repository is in bootstrap state. The source design docs are:
+
+- `cognitive-fingerprint-design-doc.md`
+- `cognitive-fingerprint-architecture-hackathon.md`
+
+Implementation folders exist as scaffolds only until package files and source code are added.
+
+## Read Order For Implementation
+
+1. `CLAUDE.md`
+2. Relevant subproject guide, such as `desktop/CLAUDE.md` or `api/CLAUDE.md`
+3. `docs/README.md`
+4. Topic docs affected by the change, especially `docs/DATA_GOVERNANCE.md`, `docs/API.md`, and `docs/SCHEMAS.md`
+5. Relevant spec, ADR, or task plan
+6. Source code and tests
+
+## Commands
+
+No repo-level install, test, lint, typecheck, or build command exists yet. Add commands here as soon as package scaffolds land.
+
+Expected future command owners:
+
+- Desktop app commands: `desktop/README.md` and `desktop/CLAUDE.md`
+- API service commands: `api/README.md` and `api/CLAUDE.md`
+
+## Architecture
+
+The hackathon architecture is a modular monolith on one cloud host plus an Electron desktop app.
+
+```text
+Electron desktop app
+  capture hooks -> on-device feature extraction -> local dashboard/upload buffer
+      |
+      | anonymous numeric feature vectors and alert events only
+      v
+FastAPI service behind reverse proxy
+  ingestion -> drift detection -> alert publishing -> email provider
+      |
+      v
+Postgres
+```
+
+The intended MVP uses:
+
+- Electron main process for Windows-first keyboard/mouse capture and local feature extraction.
+- Electron renderer for the self-dashboard and demo views.
+- Python/FastAPI for ingestion, detection, dashboard API, and caregiver notifications.
+- Postgres for feature aggregates, baselines, caregiver mappings, alert history, and dedup state.
+- Transactional email for Tier 2 caregiver alerts.
+
+See `ARCHITECTURE.md` for the stable architecture reference.
+
+## Current Directory Map
+
+```text
+desktop/              Planned Electron app
+api/                  Planned FastAPI app
+docs/                 Canonical project docs
+docs/adr/             Architecture decision records
+docs/specs/           Feature design specs
+docs/archive/         Historical, non-authoritative docs
+tasks/                Plans, reviews, handovers, and working notes
+```
+
+## Core Runtime Paths
+
+These paths are planned until implementation code exists:
+
+- Desktop app entry point: `desktop/src/main/`
+- Desktop renderer entry point: `desktop/src/renderer/`
+- Desktop feature extraction: `desktop/src/features/`
+- Desktop upload buffer: `desktop/src/sync/`
+- API entry point: `api/app/main.py`
+- API routes: `api/app/routes/`
+- Detection logic: `api/app/detection/`
+- Persistence models/repositories: `api/app/db/`
+- Notification publishing: `api/app/notifications/`
+
+If implementation chooses different paths, update this file, the relevant subproject `CLAUDE.md`, and `docs/README.md`.
+
+## API Endpoints
+
+The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| `POST` | `/v1/ingest/daily-features` | TBD device auth | Accept daily anonymous feature vectors |
+| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state |
+| `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic drift for the hackathon demo |
+| `GET` | `/health` | None | Health check |
+
+Do not add endpoints that accept raw keystrokes, raw mouse coordinates, or raw text.
+
+## Configuration
+
+`docs/CONFIGURATION.md` is the source of truth for runtime configuration. Keep `.env.example` or equivalent templates aligned with that document once configuration files exist.
+
+## Invariants To Preserve
+
+- The system is non-diagnostic and must avoid clinical certainty language.
+- Personal baselines are the unit of comparison; do not introduce population-norm scoring as a user-facing result.
+- Raw input events and text are on-device only and ephemeral.
+- Cloud persistence may store only anonymous numeric features, baseline statistics, alert events, caregiver mappings, and operational metadata approved in `docs/DATA_GOVERNANCE.md`.
+- Absence, travel, holiday dips, and low-usage periods must not be treated as cognitive decline.
+- Tier 0 is internal or a quiet self-view trend only; it sends no family alert.
+- Tier 2 family alerts require sustained, multi-signal drift and dedup/cooldown behavior.
+- Demo shortcuts must be labelled as demo-only and kept out of production paths.
+
+## Security, Privacy, And Data Handling
+
+Read `docs/DATA_GOVERNANCE.md` before changing capture, feature extraction, persistence, logging, analytics, API responses, or notification behavior.
+
+Never log, upload, persist, email, or display:
+
+- Raw text content typed by the user
+- Passwords or sensitive field content
+- Raw key sequences
+- Raw mouse coordinates
+- Per-window titles or full foreground app names if they could expose private content
+
+Use plain-language UI labels such as "typing rhythm", "writing clarity", "mouse steadiness", and "overall steadiness" instead of raw statistical names.
+
+## Testing Expectations
+
+When implementation begins, changes should include focused tests for:
+
+- Feature-vector schema compatibility
+- Baseline and drift detection calculations
+- CUSUM/persistence tier transitions
+- Alert deduplication and cooldown behavior
+- API validation and error shapes
+- Privacy redaction in logs and responses
+- Demo-only endpoints or flags staying isolated from production paths
+
+Run the relevant subproject test suite before finishing any code change. Update this section with exact commands once package scaffolds exist.
+
+## Deployment Model
+
+Hackathon deployment is a single host with a reverse proxy, one FastAPI process, Postgres, and email delivery. The future scale path is queue-backed alert delivery and horizontally scalable stateless API replicas. Preserve the alert-publishing boundary so detection does not depend on whether delivery is in-process or queue-backed.
+
+## Observability
+
+Logging should prove system health without exposing sensitive data. Prefer coarse operational events:
+
+- Ingestion accepted/rejected counts
+- Detection run outcome and tier state
+- Alert publish attempts and dedup decisions
+- Email provider success/failure
+
+Do not log raw feature payloads unless explicitly approved in `docs/DATA_GOVERNANCE.md` and scrubbed to non-sensitive aggregate values.
+
+## Related Docs
+
+- `AGENTS.md`
+- `ARCHITECTURE.md`
+- `docs/README.md`
+- `docs/DATA_GOVERNANCE.md`
+- `docs/API.md`
+- `docs/SCHEMAS.md`
+- `docs/CONFIGURATION.md`

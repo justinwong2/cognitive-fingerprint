@@ -1,0 +1,70 @@
+# AGENTS.md
+
+This file guides coding agents doing reviews or feature development in this repository.
+
+> For implementation work: read `CLAUDE.md` first.
+
+## Project Summary
+
+Cognitive Fingerprint is a hackathon-stage, non-diagnostic early-signal product. The planned system is an Electron desktop app that computes behavioral features on-device and a FastAPI service that stores anonymous aggregates, runs drift detection, and sends opt-in caregiver alerts.
+
+## Deployment Context
+
+The MVP target is a single-host deployment:
+
+- Electron desktop app on the user's Windows machine
+- FastAPI behind a reverse proxy
+- Postgres for feature aggregates, baselines, caregiver mappings, alerts, and dedup state
+- Transactional email for Tier 2 alerts
+
+## Key Invariants
+
+- Do not describe the product as diagnosing dementia or cognitive impairment.
+- Compare each person only against their own baseline.
+- Never send raw keystrokes, raw mouse coordinates, or text content to the API.
+- Treat absence or low usage as missing data, not decline.
+- Keep family alerts opt-in, confidence-gated, deduped, and non-alarming.
+- Preserve the detection-to-alert-publishing boundary.
+
+## Repo Map
+
+```text
+desktop/              Electron desktop app scaffold
+api/                  FastAPI service scaffold
+docs/                 Canonical documentation
+tasks/                Working plans and handovers
+```
+
+## Common Commands
+
+No repo-level commands exist yet. When package files are added, document exact install, test, lint, typecheck, build, and dev commands in `CLAUDE.md` and the relevant subproject guide.
+
+## Data Handling Rules
+
+- On-device only: raw events, text content, local NLP, optional embedding computation.
+- Cloud allowed: anonymous numeric feature vectors, baseline statistics, alert events, caregiver mapping, operational metadata approved in `docs/DATA_GOVERNANCE.md`.
+- Prohibited by default: raw text, key sequences, raw coordinates, private window titles, secrets, and sensitive logs.
+
+## Code Review Checklist
+
+- Privacy boundary: no raw content or raw events leave the device.
+- Schema/API compatibility: feature-vector and alert contracts match `docs/SCHEMAS.md` and `docs/API.md`.
+- Detection behavior: sustained drift, persistence filtering, and multi-signal confirmation are preserved.
+- Alert behavior: Tier 2 alerts are deduped, gated, and phrased as "worth a conversation/check-up", not diagnosis.
+- Demo isolation: synthetic drift and demo shortcuts cannot leak into production mode.
+- Configuration: new env vars are documented in `docs/CONFIGURATION.md`.
+- Tests: changes include or update tests for the affected behavior.
+- Documentation drift: update `docs/README.md` source-of-truth links when behavior changes.
+
+## Feature Development Guidance
+
+Prefer small vertical slices. Keep desktop capture, feature extraction, API ingestion, detection, notifications, and dashboard behavior behind clear boundaries. If a change crosses a privacy or trust boundary, update `docs/DATA_GOVERNANCE.md` in the same change.
+
+## References
+
+- `CLAUDE.md`
+- `ARCHITECTURE.md`
+- `docs/README.md`
+- `docs/DATA_GOVERNANCE.md`
+- `cognitive-fingerprint-design-doc.md`
+- `cognitive-fingerprint-architecture-hackathon.md`

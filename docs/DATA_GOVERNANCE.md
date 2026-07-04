@@ -1,0 +1,120 @@
+# Data Governance
+
+This document is the source of truth for privacy, consent, storage, logging, retention, and data-boundary rules.
+
+## Data Classification
+
+| Class | Examples | Allowed Location | Notes |
+|-------|----------|------------------|-------|
+| Raw input events | Key down/up events, mouse movement coordinates, click coordinates | Desktop memory only | Ephemeral; never uploaded |
+| Text content | Typed words, sentences, documents, field values | Desktop memory only | Process locally, then discard |
+| Local derived features | Per-session timing, linguistic, mouse, and usage features before upload | Desktop local storage if needed for buffering | Must contain no recoverable raw text or key sequence |
+| Cloud feature vectors | Daily anonymous numeric aggregates | API/Postgres | Allowed cloud payload |
+| Baseline statistics | Means, standard deviations, covariance, CUSUM state | API/Postgres | Allowed if tied to pseudonymous user/device id |
+| Alert events | Tier, timestamp, evidence summary, dedup state | API/Postgres, email summary | Avoid diagnostic wording |
+| Caregiver data | Email address, relationship, consent state | API/Postgres | Requires explicit opt-in flow |
+| Operational logs | Request ids, counts, status, errors | Desktop/API logs | Must not include raw text/events or secrets |
+
+## Data Flow
+
+1. Desktop captures raw keyboard and mouse events.
+2. Desktop derives per-session features and daily numeric aggregates.
+3. Desktop discards raw events and text after local processing.
+4. Desktop uploads only anonymous numeric feature vectors and alert events.
+5. API stores aggregates, baselines, consent/caregiver mappings, and alert dedup state.
+6. API sends high-confidence opt-in caregiver alerts through email.
+
+## Allowed Persistence
+
+Desktop may persist:
+
+- Upload buffer records containing numeric feature vectors only
+- Local app settings
+- Demo synthetic data
+- Local model assets
+- Non-sensitive operational logs
+
+Cloud may persist:
+
+- Pseudonymous user/device identifiers
+- Daily numeric feature vectors
+- Baseline statistics
+- Alert tier history
+- Caregiver email/contact fields
+- Consent state and audit timestamps
+- Alert deduplication and cooldown state
+- Non-sensitive operational metadata
+
+## Prohibited Persistence
+
+Do not persist, upload, log, email, or expose:
+
+- Raw text typed by the user
+- Password field content or sensitive field content
+- Raw key sequences
+- Raw key timing traces that could reconstruct text
+- Raw mouse coordinate streams
+- Full foreground window titles or document names
+- Secrets, API keys, database URLs, or auth tokens
+- Diagnostic claims or labels such as "has dementia"
+
+## Logging And Error Handling
+
+Logs may include:
+
+- Request ids
+- Endpoint names
+- HTTP status codes
+- Validation failure categories
+- Detection tier transitions
+- Alert send/dedup outcomes
+- Counts and coarse timing
+
+Logs must not include:
+
+- Full request payloads for ingestion
+- Raw feature arrays unless explicitly scrubbed and approved
+- Caregiver email addresses outside secure audit logs
+- Secrets or tokens
+- Stack traces returned to clients
+
+Client-facing errors should be generic and actionable. Internal errors should carry a correlation id for debugging.
+
+## Consent And Caregiver Access
+
+The monitored person must understand:
+
+- The app runs passively on their device.
+- Raw text and raw events stay on-device.
+- Anonymous numeric scores may be uploaded.
+- A selected caregiver may receive high-confidence alerts.
+- They can see or manage the caregiver relationship.
+
+Do not design flows that allow covert installation by a caregiver.
+
+## Retention And Deletion
+
+Retention is not implemented yet. Until a policy is chosen:
+
+- Treat raw data as ephemeral and never retained.
+- Keep aggregate feature data only as long as needed for baseline and dashboard behavior.
+- Keep alert history only as long as needed for deduplication, auditability, and user trust.
+- Support deletion of user/caregiver relationships and associated aggregate data before production use.
+
+## Transport And Storage Security
+
+Production requirements:
+
+- HTTPS for all desktop-to-API traffic.
+- Encrypted database storage or managed Postgres encryption.
+- Secrets stored outside the repository.
+- Principle-of-least-privilege database and email credentials.
+- Demo endpoints disabled outside demo/local modes.
+
+## Source References
+
+- `cognitive-fingerprint-design-doc.md`
+- `cognitive-fingerprint-architecture-hackathon.md`
+- `ARCHITECTURE.md`
+- `docs/API.md`
+- `docs/SCHEMAS.md`

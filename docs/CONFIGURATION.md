@@ -1,0 +1,74 @@
+# Configuration Reference
+
+This document is the source of truth for runtime configuration. The project is currently scaffolded, so the variables below define the intended configuration contract. When code introduces a variable, keep this document and the example environment file aligned with the implementation.
+
+## Runtime Modes
+
+| Mode | Purpose | Notes |
+|------|---------|-------|
+| `local` | Developer machine with local API and local database | Demo-only controls may be enabled explicitly |
+| `demo` | Hackathon demo deployment | Synthetic data and drift injection can be enabled |
+| `production` | Real user deployment | Demo endpoints disabled, stricter logging and auth required |
+
+## Environment Variables
+
+| Variable | Default | Required | Scope | Purpose |
+|----------|---------|----------|-------|---------|
+| `APP_ENV` | `local` | Yes | Desktop, API | Selects runtime mode |
+| `API_BASE_URL` | `http://localhost:8000` | Yes | Desktop | API origin for upload and dashboard calls |
+| `DATABASE_URL` | None | Yes | API | Postgres connection string |
+| `INGESTION_AUTH_SECRET` | None | Yes | API | Shared secret or temporary device-auth credential for hackathon ingestion |
+| `EMAIL_PROVIDER` | `mailpit` | API | API | Email backend, such as `mailpit`, `resend`, `postmark`, or `ses` |
+| `EMAIL_FROM` | None | API | API | Sender address for caregiver alerts |
+| `EMAIL_API_KEY` | None | API in non-local modes | API | Transactional email provider credential |
+| `DEMO_MODE` | `false` | No | Desktop, API | Enables demo-only data and controls |
+| `FEATURE_DEMO_DRIFT` | `false` | No | API | Enables synthetic drift injection endpoints |
+| `FEATURE_SEMANTIC_COHERENCE` | `false` | No | Desktop | Enables optional local embedding-based coherence feature |
+| `LOG_LEVEL` | `info` | No | Desktop, API | Logging verbosity |
+
+## Rules
+
+- Do not add a new environment variable without updating this document.
+- Do not include real secrets in examples, docs, logs, screenshots, or committed files.
+- Mark whether each value is build-time or runtime once package scaffolds exist.
+- Document whether a change requires rebuild, restart, redeploy, or no restart.
+- Keep demo-only flags disabled by default.
+
+## Local Development
+
+Local commands are not implemented yet. Once the API package exists, document:
+
+```bash
+# API install
+# API database setup
+# API dev server
+# API tests
+```
+
+Once the desktop package exists, document:
+
+```bash
+# Desktop install
+# Desktop dev app
+# Desktop tests
+# Desktop package/build
+```
+
+## Secrets And Credentials
+
+Expected sensitive values:
+
+- Database connection strings
+- Email provider API keys
+- Device or ingestion auth credentials
+
+Secrets must be loaded from local environment files, secret stores, or deployment configuration. They must not be committed.
+
+## Verification Checklist
+
+- [ ] `APP_ENV` is correct for the deployment target.
+- [ ] Demo flags are disabled outside local/demo modes.
+- [ ] `DATABASE_URL` points at the intended Postgres instance.
+- [ ] Email credentials are present only where real email should send.
+- [ ] Logs are configured to avoid raw feature payloads and sensitive content.
+- [ ] API auth configuration matches `docs/API.md`.

@@ -1,0 +1,174 @@
+# Schema Reference
+
+This document is the source of truth for public API models, persistence shapes, and event payloads. Schemas are planned until implementation code exists.
+
+## Machine Values
+
+### Alert Tier
+
+| Value | Meaning | User-facing action |
+|-------|---------|--------------------|
+| `tier_0` | Mild or early drift, internal accumulator | No family alert |
+| `tier_1` | Moderate sustained drift | Soft digest/self-view line |
+| `tier_2` | Strong sustained multi-signal drift | Opt-in caregiver alert |
+
+### Feature Groups
+
+| Value | Plain-language label |
+|-------|----------------------|
+| `keystroke` | Typing rhythm |
+| `linguistic` | Writing clarity |
+| `mouse` | Mouse steadiness |
+| `usage` | Routine shape |
+| `composite` | Overall steadiness |
+
+## DailyFeatureVector
+
+Uploaded by the desktop app to the API. Must contain aggregate numeric values only.
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "device_id": "dev_demo_001",
+  "date": "2026-07-04",
+  "schema_version": "2026-07-04",
+  "feature_groups": {
+    "keystroke": {
+      "flight_time_median_ms": 120.0,
+      "flight_time_iqr_ms": 40.0,
+      "hold_time_median_ms": 80.0,
+      "hold_time_iqr_ms": 20.0,
+      "typing_speed_keys_per_min": 180.0,
+      "backspace_rate_per_100_keys": 4.5,
+      "pause_rate_per_100_keys": 3.0
+    },
+    "linguistic": {
+      "idea_density": 0.42,
+      "moving_average_ttr": 0.68,
+      "pronoun_ratio": 0.12,
+      "noun_ratio": 0.24,
+      "mean_sentence_length": 15.2,
+      "filler_indefinite_rate": 0.03,
+      "self_correction_rate": 0.02,
+      "semantic_coherence": 0.76
+    },
+    "mouse": {
+      "movement_speed_mean": 420.0,
+      "movement_speed_variability": 110.0,
+      "path_efficiency": 0.74,
+      "pause_count": 22,
+      "pause_duration_mean_ms": 850.0,
+      "click_rate_per_min": 3.2,
+      "movement_count": 480
+    },
+    "usage": {
+      "active_minutes": 96.0,
+      "session_count": 4,
+      "session_length_mean_minutes": 24.0,
+      "routine_variability": 0.18
+    }
+  },
+  "quality": {
+    "usable_day": true,
+    "session_count": 4,
+    "source": "synthetic_demo"
+  }
+}
+```
+
+Prohibited fields:
+
+- `text`
+- `raw_text`
+- `keys`
+- `key_sequence`
+- `mouse_coordinates`
+- `window_title`
+- `document_name`
+
+## BaselineStats
+
+Persistence model for personal-baseline detection.
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "schema_version": "2026-07-04",
+  "baseline_start": "2026-05-01",
+  "baseline_end": "2026-06-30",
+  "feature_means": {},
+  "feature_standard_deviations": {},
+  "covariance_matrix_ref": "baseline_covariance_usr_demo_001_v1",
+  "cusum_state": {},
+  "updated_at": "2026-07-04T00:00:00Z"
+}
+```
+
+## DetectionResult
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "date": "2026-07-04",
+  "composite_deviation": 2.3,
+  "alert_tier": "tier_1",
+  "drifting_feature_groups": ["keystroke", "linguistic"],
+  "recovered_confound": false,
+  "plain_language_summary": "A few patterns have shifted from the usual baseline and are being watched."
+}
+```
+
+## AlertEvent
+
+```json
+{
+  "alert_id": "alt_123",
+  "user_id": "usr_demo_001",
+  "tier": "tier_2",
+  "created_at": "2026-07-04T00:00:00Z",
+  "dedup_key": "usr_demo_001:tier_2:2026-W27",
+  "delivery_status": "pending",
+  "message_category": "worth_checking"
+}
+```
+
+Alert copy must avoid diagnostic wording.
+
+## DashboardSummary
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "current_tier": "tier_1",
+  "overall_label": "Overall steadiness",
+  "trend_points": [],
+  "feature_group_summaries": [
+    {
+      "group": "keystroke",
+      "label": "Typing rhythm",
+      "direction": "shifted",
+      "confidence": "medium"
+    }
+  ],
+  "last_updated": "2026-07-04T00:00:00Z"
+}
+```
+
+## Migration Notes
+
+When changing schema versions:
+
+- Add migration notes here.
+- Update `docs/API.md`.
+- Update client-side types and validators.
+- Add compatibility tests for old and new payloads when needed.
+
+## Drift Tests
+
+Future tests should cover:
+
+- Ingestion rejects prohibited raw fields.
+- Daily feature payload validates required fields.
+- Detection tier machine values match this document.
+- Dashboard response uses plain-language labels.
+- Alert events include dedup keys.
