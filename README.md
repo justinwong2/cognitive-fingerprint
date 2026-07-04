@@ -20,6 +20,7 @@ Install and verify each subproject independently:
 ```bash
 cd api
 uv sync --extra dev
+uv run uvicorn app.main:app --reload
 uv run ruff check app tests
 uv run ruff format --check app tests
 uv run mypy app
@@ -29,6 +30,7 @@ uv run pytest --cov=app --cov-report=term-missing
 ```bash
 cd desktop
 npm ci
+npm run dev
 npm run check
 ```
 

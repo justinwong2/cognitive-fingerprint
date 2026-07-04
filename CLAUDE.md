@@ -45,6 +45,7 @@ API commands:
 ```bash
 cd api
 uv sync --extra dev
+uv run uvicorn app.main:app --reload
 uv run ruff check app tests
 uv run ruff format --check app tests
 uv run mypy app
@@ -56,10 +57,12 @@ Desktop commands:
 ```bash
 cd desktop
 npm ci
+npm run dev
 npm run lint
 npm run format
 npm run typecheck
 npm run test
+npm run build
 npm run check
 ```
 
@@ -111,7 +114,7 @@ tasks/                Plans, reviews, handovers, and working notes
 
 ## Core Runtime Paths
 
-These paths are planned until implementation code exists:
+Core runtime paths:
 
 - Desktop app entry point: `desktop/src/main/`
 - Desktop renderer entry point: `desktop/src/renderer/`

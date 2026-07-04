@@ -41,6 +41,7 @@ API commands:
 ```bash
 cd api
 uv sync --extra dev
+uv run uvicorn app.main:app --reload
 uv run ruff check app tests
 uv run ruff format --check app tests
 uv run mypy app
@@ -52,6 +53,8 @@ Desktop commands:
 ```bash
 cd desktop
 npm ci
+npm run dev
+npm run build
 npm run check
 ```
 
@@ -62,7 +65,7 @@ bash ./scripts/check.sh
 bash ./scripts/check.sh --skip-install
 ```
 
-API database setup, API dev server, desktop dev app, and desktop packaging commands should be added when those runtime surfaces land.
+API database setup and desktop packaging commands should be added when those runtime surfaces land.
 
 ## Secrets And Credentials
 

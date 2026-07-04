@@ -1,6 +1,6 @@
 # API Reference
 
-This document is the source of truth for API contracts. Endpoints are planned until the FastAPI service is implemented.
+This document is the source of truth for API contracts. Product endpoints are planned until their implementation slices land.
 
 ## Conventions
 
@@ -40,11 +40,25 @@ Do not return stack traces or sensitive validation details to clients.
 
 | Method | Path | Auth | Rate Limit | Purpose |
 |--------|------|------|------------|---------|
-| `GET` | `/health` | None | TBD | Health check |
+| `GET` | `/health` | None | TBD | Health check, implemented |
 | `POST` | `/v1/ingest/daily-features` | Device auth TBD | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip |
+
+## `GET /health`
+
+Returns coarse service status for local checks and deployment probes.
+
+Response:
+
+```json
+{
+  "status": "ok",
+  "service": "cognitive-fingerprint-api",
+  "version": "0.1.0"
+}
+```
 
 ## `POST /v1/ingest/daily-features`
 

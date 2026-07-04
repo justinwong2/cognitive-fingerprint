@@ -17,19 +17,22 @@ npm ci
 Run quality gates:
 
 ```bash
+npm run dev
 npm run lint
 npm run format
 npm run typecheck
 npm run test
+npm run build
 npm run check
 ```
 
-`npm run build` currently aliases TypeScript checking until Electron/Vite entry points land. Add dev and packaging commands when the Electron runtime is implemented.
+`npm run dev` starts the Electron/Vite desktop app. `npm run build` produces the Electron/Vite output under `out/`, and `npm run preview` launches that built output.
 
 ## Current Structure
 
 ```text
 src/main/       Electron main process, OS hooks, session detection
+src/preload/    Isolated preload bridge for future desktop APIs
 src/renderer/   UI, self-dashboard, demo controls
 src/features/   Keystroke, linguistic, mouse, and usage feature extraction
 src/sync/       Upload buffer, API client, retry behavior

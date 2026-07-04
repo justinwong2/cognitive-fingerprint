@@ -23,7 +23,13 @@ uv run mypy app
 uv run pytest --cov=app --cov-report=term-missing
 ```
 
-Add the FastAPI dev server and migration commands when `app/main.py` and database migrations land.
+Run the local FastAPI dev server:
+
+```bash
+uv run uvicorn app.main:app --reload
+```
+
+Add migration commands when database migrations land.
 
 ## Current Structure
 
@@ -32,6 +38,7 @@ app/routes/          API endpoints
 app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers
 app/db/              Persistence models and repositories
 app/notifications/   Alert publisher, dedup, email provider adapter
+app/main.py          FastAPI app factory and `/health` endpoint
 tests/               API and detection tests
 ```
 

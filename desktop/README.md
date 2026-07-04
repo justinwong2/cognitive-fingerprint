@@ -4,7 +4,7 @@ Planned Electron desktop app for Cognitive Fingerprint.
 
 ## Status
 
-Package and quality tooling are scaffolded. Product capture, renderer UI, upload, and packaging code have not been added yet.
+Package, quality tooling, and an Electron/Vite runtime shell are scaffolded. Product capture, dashboard UI, upload, and packaging code have not been added yet.
 
 ## Intended Responsibilities
 
@@ -36,9 +36,16 @@ Install dependencies:
 npm ci
 ```
 
+Run the local desktop app:
+
+```bash
+npm run dev
+```
+
 Run quality gates:
 
 ```bash
+npm run build
 npm run lint
 npm run format
 npm run typecheck
@@ -46,7 +53,7 @@ npm run test
 npm run check
 ```
 
-`npm run build` currently aliases TypeScript checking until Electron/Vite entry points land.
+`npm run preview` launches the built Electron/Vite output from `out/`.
 
 ## Privacy Boundary
 

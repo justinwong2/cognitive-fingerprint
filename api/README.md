@@ -4,7 +4,7 @@ Planned FastAPI service for Cognitive Fingerprint.
 
 ## Status
 
-Package and quality tooling are scaffolded. Product routes, persistence, detection, and notification code have not been added yet.
+Package and quality tooling are scaffolded. A FastAPI app factory and `/health` endpoint are available. Product ingestion routes, persistence, detection, and notification code have not been added yet.
 
 ## Intended Responsibilities
 
@@ -34,6 +34,12 @@ Install dependencies:
 
 ```bash
 uv sync --extra dev
+```
+
+Run the local API server:
+
+```bash
+uv run uvicorn app.main:app --reload
 ```
 
 Run quality gates:
