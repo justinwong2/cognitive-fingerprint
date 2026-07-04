@@ -51,7 +51,7 @@ The desktop app is planned as an Electron application:
 Primary feature groups:
 
 - Keystroke timing: hold time, flight time, variability, typing speed, pauses, backspace/delete patterns.
-- Timing plus content wedge features: pauses before low-frequency/content words and backspace bursts around word retrieval.
+- Timing plus content wedge features: pauses before low-frequency/content words and backspace bursts around word retrieval. These are a stretch feature (M6) and must never block the core pipeline; they are the differentiation story but are the only feature that requires on-device text buffering.
 - Linguistic features: idea density, lexical richness, POS ratios, sentence-complexity proxy, filler/indefinite-word rate, self-correction rate, optional semantic coherence.
 - Mouse features: movement speed, variability, path efficiency, pause count/duration, click rate, movement count.
 - Low-weight usage features: active minutes, session count, session length distribution, routine shape.

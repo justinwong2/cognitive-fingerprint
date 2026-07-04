@@ -88,14 +88,19 @@ Prohibited fields:
 
 ## BaselineStats
 
-Persistence model for personal-baseline detection.
+Persistence model for personal-baseline detection. The baseline is built from
+**21 usable days (hard minimum 14)** and is frozen for the MVP. `baseline_start`
+and `baseline_end` are calendar dates spanning that window, so the elapsed
+calendar range is normally wider than 21 days because unused/low-usage days do
+not count toward the usable-day total.
 
 ```json
 {
   "user_id": "usr_demo_001",
   "schema_version": "2026-07-04",
   "baseline_start": "2026-05-01",
-  "baseline_end": "2026-06-30",
+  "baseline_end": "2026-05-28",
+  "usable_days": 21,
   "feature_means": {},
   "feature_standard_deviations": {},
   "covariance_matrix_ref": "baseline_covariance_usr_demo_001_v1",

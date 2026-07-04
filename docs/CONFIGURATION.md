@@ -18,9 +18,9 @@ This document is the source of truth for runtime configuration. The project is c
 | `API_BASE_URL` | `http://localhost:8000` | Yes | Desktop | API origin for upload and dashboard calls |
 | `DATABASE_URL` | None | Yes | API | Postgres connection string |
 | `INGESTION_AUTH_SECRET` | None | Yes | API | Shared secret or temporary device-auth credential for hackathon ingestion |
-| `EMAIL_PROVIDER` | `mailpit` | API | API | Email backend, such as `mailpit`, `resend`, `postmark`, or `ses` |
-| `EMAIL_FROM` | None | API | API | Sender address for caregiver alerts |
-| `EMAIL_API_KEY` | None | API in non-local modes | API | Transactional email provider credential |
+| `EMAIL_PROVIDER` | `mailpit` | No | API | Email backend, such as `mailpit`, `resend`, `postmark`, or `ses` |
+| `EMAIL_FROM` | None | In non-local modes | API | Sender address for caregiver alerts |
+| `EMAIL_API_KEY` | None | In non-local modes | API | Transactional email provider credential |
 | `DEMO_MODE` | `false` | No | Desktop, API | Enables demo-only data and controls |
 | `FEATURE_DEMO_DRIFT` | `false` | No | API | Enables synthetic drift injection endpoints |
 | `FEATURE_SEMANTIC_COHERENCE` | `false` | No | Desktop | Enables optional local embedding-based coherence feature |

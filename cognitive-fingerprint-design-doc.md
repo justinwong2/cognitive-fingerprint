@@ -123,7 +123,8 @@ Two distinct senses of "drift" — keep them separate:
 These are the settled principles that make the system robust.
 
 1. **Personal baseline only.** The system emits **deviation from the person's own baseline**, never an absolute "cognitive score," never cross-person comparison. This is what makes low-education / ESL users safe (a low-but-*stable* baseline is fine; we flag drift *from it*) and is a clean ethics/privacy stance.
-   - Consequence: a **baseline-establishment window** (weeks) is required before detection can begin.
+   - Consequence: a **baseline-establishment window** is required before detection can begin. **(AGREED):** default **21 usable days** (spans weekday/weekend routine variation twice; enough data for a stable mean/SD/covariance), hard minimum 14. During the window the app shows a **"learning your rhythm"** calibrating state — progress indicator ("day 9 of 21"), live per-session stats, but no trend and explicitly no detection: "we don't look for changes until we know your normal" (which doubles as pitch copy for why the personal-baseline approach is credible). The caregiver view shows the same calibrating state; set that expectation in the invite email. For the demo this state can be a screenshot/slide beat, not a built flow.
+   - Consequence: the baseline is **frozen for MVP (AGREED).** A naive rolling baseline absorbs the very drift we detect — each day gets compared to a "normal" that already contains last month's deterioration, and CUSUM needs a fixed reference to accumulate small deviations against. The production fix is **guarded slow adaptation**: fold a day into the baseline only if it was *not* flagged, with a very long time constant — so the baseline can follow benign change (aging motor speed, new keyboard, new job) but structurally cannot follow flagged drift. Roadmap, not MVP.
    - Consequence: we are structurally **blind to decline that predates enrollment** — we only catch change from the install point.
 2. **In-session behavioural dynamics are the backbone.** Keystroke, mouse, and linguistic features are only measured *while the person is actually using the machine*. A two-week trip = "no data for two weeks," never "declined for two weeks." **Absence cannot masquerade as decline.** This neutralises most session confounds for free.
 3. **Session frequency is low-weight and confound-prone** — a secondary signal at most.
@@ -152,11 +153,30 @@ We want **both**, and the time dimension lets us get both without a pure tradeof
 | 1 | Moderate, sustained | Medium | Soft line in the weekly digest; no alarm |
 | 2 | Strong, sustained, multi-signal | High (specific) | The "worth getting checked" alert to family (high specificity reserved for the high-cost action) |
 
-**On Tier 0 (why it's a tier at all):** Tier 0 is a *state*, not an *action* — "we detect a faint signal but choose not to surface it." It earns its place for two reasons: (1) it's the **accumulator** — a Tier-0 signal that *persists* across weeks is exactly what escalates to Tier 1/2 via persistence filtering, so it must be represented internally even though nothing is sent; (2) it documents the sensitive end of the design (we catch weak/early signals; we just don't act yet). **Display decision (AGREED, leaning):** by default Tier 0 shows *no alert* and sends *nothing* to family; on the user's own self-view we *may* reflect it as a quiet trend line (the raw steadiness score moving) with no alarming language — which is also what makes the demo legible, since it's the visible "system is watching" runway before any alarm fires.
+**On Tier 0 (why it's a tier at all):** Tier 0 is a *state*, not an *action* — "we detect a faint signal but choose not to surface it." It earns its place for two reasons: (1) it's the **accumulator** — a Tier-0 signal that *persists* across weeks is exactly what escalates to Tier 1/2 via persistence filtering, so it must be represented internally even though nothing is sent; (2) it documents the sensitive end of the design (we catch weak/early signals; we just don't act yet). **Display decision (AGREED, updated):** Tier 0 sends *nothing* to anyone; the dashboard (shared by user and caregiver — §11) reflects it only as the quiet trend line (the raw steadiness score moving) with no alarming language — which is also what makes the demo legible, since it's the visible "system is watching" runway before any alarm fires.
 
 **Principle for the pitch:** the acceptable error tradeoff is set by *what the alert makes someone do*. Our positive outcome is "consider a check-up" — low-harm, reversible — so we lean sensitive at low tiers and reserve strict specificity for the tier that actually worries a family. Bias overall toward avoiding false alarms in the family context (a false "your mum may be declining" erodes trust fast) — but never at the cost of silently missing true, sustained, multi-signal decline.
 
 **Other tier inputs we can consider (OPEN):** deviation magnitude (σ / Mahalanobis distance), trend monotonicity/consistency, count of features drifting, a continuous concern score mapped to tier ranges (instead of hard cutoffs), hysteresis (a higher bar to *enter* a tier than to *leave* it, to stop flickering), and cool-down/dedup on Tier 2.
+
+**Tiers gate the push, not the pull (AGREED — supersedes the earlier "invisible to family" leaning):** the caregiver sees the **same dashboard as the user at all times** (§11); the tiers gate *notifications* — the escalating-cost actions. Visibility is always-on symmetric transparency; alerts escalate by confidence. The two remain coherent: the dashboard is transparency, the tiers are escalation.
+
+**Alert channels (AGREED):**
+
+- **Tier 1** — one soft line added to the (unconditional — §11) weekly digest email to the user, e.g. "typing rhythm has been a bit more variable than usual these past two weeks — nothing conclusive, we're keeping an eye on it." Nothing pushed to the caregiver beyond the shared dashboard.
+- **Tier 2** — a styled email to the **caregiver** (content in §7a), plus a **gentle desktop notification to the user** (Electron `Notification` API, fired on next sync): "We've noticed some changes in your patterns recently that may be worth a look. Open your dashboard when you have a moment." The notification (or the dashboard view it opens) **must disclose** that the caregiver was notified — "we've also shared this with [name], as you agreed." Dropping the email channel for the user is fine; dropping the *disclosure* would reintroduce the caregiver/user asymmetry we rejected.
+
+## 7a. Alert content & tone (AGREED)
+
+The Tier 2 email is the product's *entire output* — everything else exists to earn the right to send one message. It must be alarming enough to prompt action, never diagnostic. Skeleton:
+
+> *Subject: An update about [Name]'s steadiness patterns*
+>
+> "Over the past [6 weeks], several of [Name]'s computer-use patterns — typing rhythm, mouse steadiness, and writing flow — have shown a sustained change from their personal baseline. This is **not a diagnosis**; things like stress, medication, or illness can cause similar changes. Because the change has persisted across multiple signals, we think it's worth a gentle conversation, and possibly a routine check-up. [View the dashboard]"
+
+Required properties: plain-language signal names; states the duration; the confound disclaimer lives **in the alert itself**, not a FAQ; prescribes a *conversation* — not a doctor, not a disease. **Never** use the words decline, dementia, cognitive, or impairment in any email or notification.
+
+**Email presentation (AGREED direction; detailed visual design deferred):** author templates in **MJML** (or React Email), compiled to HTML at build time; FastAPI fills placeholders (Jinja2) and sends via the transactional provider — never hand-write email HTML. Calm wellness palette (warm off-white, one muted accent such as sage/teal — **never red or amber, even at Tier 2**; a red banner would undo the non-alarming copy), generous whitespace, short body, one CTA button ("View the dashboard"). **Keep data out of the email** — charts in email are fragile across clients and put trend data into inboxes, a worse privacy posture than keeping it behind the dashboard link; at most one server-rendered sparkline PNG in the digest. Two template variants: weekly digest, Tier 2 alert. The email's job is to earn a click; the dashboard's job is to inform.
 
 ---
 
@@ -173,9 +193,9 @@ A naming clarification first, because "backend" is overloaded: there are **two d
 3. **Future data value** — accumulating anonymous features over time is the only path to eventual validation/improvement.
 - **Stack:** FastAPI + a DB + transactional email (Resend / Postmark / SES). Python is a plus because any server-side stats/embedding work later has numpy/scipy/scikit-learn/sentence-transformers on hand.
 - **What leaves the device:** only the anonymous numeric feature vector + alert events. **Never** raw content/events.
-- **Database (OPEN — leaning Supabase for the hackathon):** Supabase (managed Postgres) wins on dev velocity and team collaboration; AWS (RDS / DynamoDB / Aurora) is more scalable but heavier setup (IAM, etc.) and slower for a team mid-hackathon. Both migratable later (Supabase→RDS is Postgres→Postgres). Recommendation: Supabase now, AWS as a productionise option. Final call deferred.
+- **Database (AGREED — local-first Postgres):** develop against **plain Postgres in Docker**, accessed via SQLAlchemy from FastAPI — instant resets (`docker compose down -v` + reseed), per-developer isolation, offline dev, no shared-DB collisions, no remote latency on every iteration, no pooler quirks (Supabase's pgbouncer transaction-mode gotchas with SQLAlchemy). The invariant that matters: **clients talk only to FastAPI; only FastAPI talks to Postgres.** For the deployed demo, swap `DATABASE_URL` to a hosted Postgres (Supabase-as-dumb-Postgres or Neon) at the deployment milestone (M6, §16) — because everything goes through SQLAlchemy this is a config change, not a migration. We use none of Supabase's other products (client-side auth, RLS, realtime, storage).
 
-**(3) Dashboard / UI.** Non-alarming weekly digest (tone OPEN — §13). **UI presentation note (AGREED):** the schema in §10 is the *internal* representation; raw features (flight-time IQR, propositional density, Mahalanobis distance) are technical and must be surfaced to users as **plain-language framings** — e.g. "typing rhythm," "writing clarity," "mouse steadiness," and one overall "steadiness" trend — never raw statistics.
+**(3) Dashboard / UI.** **One dashboard, two audiences (AGREED):** the caregiver sees the **exact same view** as the user — identical data, cosmetic differences only (third-person copy for the caregiver, e.g. "Mum's typing rhythm has been steady"; alert-delivery status). Never more detail for the caregiver than for the user. The weekly digest email is unconditional (§11); Tier 1 adds its soft line to it (§7). **UI presentation note (AGREED):** the schema in §10 is the *internal* representation; raw features (flight-time IQR, propositional density, Mahalanobis distance) are technical and must be surfaced to users as **plain-language framings** — e.g. "typing rhythm," "writing clarity," "mouse steadiness," and one overall "steadiness" trend — never raw statistics.
 
 *Everything-on-device is only viable for pure self-monitoring with no remote caregiver — which kills a core differentiator. So we need the server.*
 
@@ -224,7 +244,7 @@ A **session** = a bout of activity bounded by idle gaps over a **timeout (5 min)
 Computed per session, rolled up to a daily vector.
 
 - **Keystroke** — median + IQR hold/dwell time; **median + variability of flight time** (most cognitively informative; flight time beat hold time for MCI); typing speed; backspace/delete rate; pause rate (pauses > threshold per 100 keys).
-- **Wedge features (timing × content — our differentiation, §4.5)** — pause duration *before* low-frequency/content words; backspace-burst rate *around word retrieval*. A pure-timing competitor structurally can't see these; prioritise.
+- **Wedge features (timing × content — our differentiation, §4.5)** — pause duration *before* low-frequency/content words; backspace-burst rate *around word retrieval*. A pure-timing competitor structurally can't see these. **Build priority updated (AGREED): stretch (M6, §16)** — they are the differentiation *story*, but also the only feature requiring on-device text buffering (the ethically loaded path), and the demo narrative works fully without them; they must never block the pipeline. Pitch as designed-and-specced even if unbuilt.
 - **Linguistic (on-device, text discarded)** — propositional/idea density; type-token ratio / MATTR; POS ratios (pronoun↑, noun↓); mean sentence length / syntactic-complexity proxy; filler/indefinite-word rate; self-correction rate; **semantic coherence (embedding-based — optional, the only feature needing a model; §5a, §14)**.
 - **Mouse** — mean movement speed + variability; path efficiency (actual/straight-line); pause count/duration; click rate; movement count (Seelye: fewer, more variable, less efficient in MCI).
 - **Session / usage (low weight, confound-prone — Kaye)** — active minutes; session count; session-length distribution; time-of-day routine descriptor; day-to-day variability.
@@ -237,12 +257,26 @@ The above is the *internal* schema. In the frontend these must be surfaced as **
 
 ---
 
-## 11. Privacy, consent & ethics (OPEN — but flagged as important)
+## 11. Privacy, consent & ethics (AGREED)
 
-- **Content never leaves the device**; only anonymous aggregate features do. Marketing line shifts from "we never look at what you type" to "your text is analysed only on your own device and never leaves it — we only ever see anonymous scores." Put this in the consent flow.
-- **The covert-monitoring problem** — an adult child silently installing this on a parent is an ethical landmine and judges will poke it. Decide our stance: does the monitored person consent? See their own data? Get told a family member receives alerts? A clean, humane consent flow is itself a differentiator.
-- Data governance: encryption, retention, who-sees-what.
-- *Status: acknowledged as important; detailed flow deferred.*
+- **Content never leaves the device**; only anonymous aggregate features do. Marketing line shifts from "we never look at what you type" to "your text is analysed only on your own device and never leaves it — we only ever see anonymous scores." This goes in the consent flow.
+- Data governance detail (encryption, retention, who-sees-what): `docs/DATA_GOVERNANCE.md` is the source of truth.
+
+### Caregiver visibility model (AGREED)
+
+The caregiver sees the **exact same dashboard** as the monitored person — identical data, always available, cosmetic differences only (third-person copy; alert-delivery status). A caregiver view with *more* detail than the user's own is explicitly ruled out. Consequence: **continuous visibility is part of what the user consents to**, not just "alerts at Tier 2" — the consent flow must say "your chosen family member can view your trends anytime." The tiers gate the *push* (emails/notifications), never the *pull* (dashboard) — §7. The pitch line: "your family member sees exactly what you see, nothing more."
+
+### Consent & setup flow (AGREED — two-sided handshake)
+
+1. **Install happens on the monitored person's machine**, and the first-run screen is addressed to *them*, in plain language: what's captured (rhythm, not content), what leaves the device (numbers only), and who will see it — including the "anytime" dashboard access. **Capture does not start until they consent.**
+2. **Caregiver linking is invite-based from the user's app:** the user (or the adult child sitting with them — the realistic setup story) enters the caregiver's email; the caregiver receives a link to the read-only dashboard. The user's dashboard permanently shows **who has access**, with a remove button.
+3. **Hackathon scope:** one polished onboarding screen + a caregiver-email field; pseudonymous device ID + magic-link caregiver URL — no real account auth.
+
+### Visibility stance (AGREED — "silent on the machine, never secret to the person")
+
+- **No tray icon, no persistent on-screen presence.** A deliberate design choice, not a technical limitation (Electron runs headless trivially). A permanent "you are being monitored for cognitive decline" indicator is a daily stigma reminder and risks an observer effect — self-conscious typing contaminates the baseline. Invisibility-in-the-moment protects both dignity and data quality.
+- **The unconditional weekly digest email is the anti-covert mechanism.** Every week, even when all is well: "Your week looked steady. Reminder: [name] can view your dashboard. Manage access here." Monitoring can never stay secret for more than a week — and, critically for this demographic, the digest **re-affirms decaying consent on a schedule**: the target population is precisely the people whose memory of having consented may fade.
+- Net stance: *covert install is blocked by the consent gate; covert operation is blocked by the digest.*
 
 ---
 
@@ -278,6 +312,8 @@ We cannot build real passive capture + a trained model + validation in the time.
 4. **Trigger the escalation:** a "simulate week-9 drift" button swaps in the drifted synthetic data and re-runs detection live → watch it climb the tiers → Tier 2 fires → **email arrives in a real inbox shown on screen.** Frame honestly to judges: "detection runs on the longitudinal data; here we fast-forward to the flagged state." Keep live inference off the critical path.
 
 **Key scope decisions — now resolved:**
+
+- **Demo data pipeline — one pipeline, one user (AGREED).** Seed the DB with ~12 weeks of synthetic daily vectors for demo-user-1 **through the real ingestion path**; the Electron app runs under the same user ID, so live typing during the demo becomes today's (partial) daily vector via the real `POST /v1/ingest/daily-features`. The dashboard shows the synthetic history with today's live point appended. The drift/holiday buttons swap or append synthetic days for the same user and re-run detection. Judge-facing line: "everything after capture is one real pipeline; only the *history* is synthetic, because we can't wait 12 weeks."
 - **Embedded/local model — classic NLP for MVP; small *embedder* optional (AGREED).** All linguistic features are classic NLP (spaCy/NLTK) except semantic coherence, which needs a small off-the-shelf embedder (tens–hundreds of MB, CPU, ms-scale). Coherence is the marginal feature; include if time. **No generative LLM required.**
 - **Delivery vehicle — Electron desktop app (AGREED).** Required for local model + global hooks; an extension can't. (See §8.)
 - **Fine-tuning — OUT for MVP (AGREED).** See §14.
@@ -295,6 +331,43 @@ We cannot build real passive capture + a trained model + validation in the time.
 
 ---
 
+## 14a. Synthetic data & evaluation harness (AGREED)
+
+The synthetic-data generator is **one component with three jobs**: demo data (§13), threshold tuning, and evaluation. With no clinical ground truth, the harness *is* the middle layer of the validation story: **literature validates the signals (§5); synthetic evaluation validates the detector; clinical validation is future work.** Say it in exactly those layers.
+
+### What synthetic evaluation CAN and CANNOT establish
+
+**Can test:**
+
+- **Pipeline correctness** — CUSUM accumulates, tiers transition, hysteresis/dedup/cooldown behave as specified.
+- **Threshold sanity** — a quantified false-positive rate under realistic noise (CUSUM thresholds and tier gates are otherwise hand-waved; the harness is how they get set honestly).
+- **Discrimination** — drift-shaped patterns escalate while confound-shaped patterns (dip-and-recover) do not. This is *not* circular: the recovery logic must **distinguish two pattern classes**, not merely detect one.
+
+**Cannot test:**
+
+- Whether real cognitive decline actually looks like the generator's output. No synthetic setup fixes this; state it plainly to judges rather than let them discover it.
+
+### Generator rules (anti-leakage)
+
+The trap: if the generator says "drift = shift feature means by 1σ" and the detector says "drift = feature means shifted by 1σ," the evaluation proves arithmetic, not the product. Two rules prevent this:
+
+1. **Never tune and report on the same data.** Tune thresholds on one set of RNG seeds; report metrics on freshly generated users. Slide line: "we tuned thresholds on one synthetic cohort and report metrics on a fresh one." One line of code; cheap rigor judges notice.
+2. **Write the generator "world-first," not "detector-first."** The detector assumes roughly Gaussian features, independence across days, clean linear drift — so the generator must deliberately violate all of that the way reality would: per-user heterogeneity (each simulated user gets their own baseline means/variances), weekday/weekend structure, autocorrelated noise (tired weeks), occasional outlier days, correlated features (slow typing co-moves with more pauses), drift as a **noisy irregular ramp** rather than a clean slope, and confounds (holiday = step-down-then-recover) generated by their own rules that **never reference detection thresholds**. If the detector survives a generator messier than its own model, the evaluation means something.
+
+### Cohorts & targets
+
+| Cohort | Size | Contents | Target |
+|---|---|---|---|
+| Stable | ~100 users × 6 months | No drift; realistic noise + routine structure | **Zero Tier 2** (headline specificity number); Tier 1 touched in <~5% of user-weeks |
+| Drift | ~50 users | Sustained multi-signal ramp to ~1–1.5σ over 6–8 weeks (modelled on §5 effect sizes), known onset | **Tier 2 within 4–6 weeks of onset** (time-to-detection); sweep ramp size → minimum-detectable-drift curve |
+| Confound | ~50 users | Holiday dips, illness weeks, step-change-then-recover | **Zero Tier 2** — the quantified "we don't cry wolf on your vacation" |
+
+Compute cost is a non-issue: 100 users × 180 days ≈ 18k rows of ~20 numbers; generate + detect + score runs in seconds on a laptop. Cohort sizes are chosen for statistical meaning, not budget — the real effort is generator realism, which is fixed work regardless of how many users are sampled from it.
+
+These rules and the can/cannot boundary must also land in `docs/TESTING.md` and a synthetic-data spec when M2 (§16) is built.
+
+---
+
 ## 15. Open items checklist
 
 - [x] **Scope decision:** embedded local model — resolved: classic NLP for MVP; small embedder optional for coherence (§13, §14).
@@ -304,11 +377,14 @@ We cannot build real passive capture + a trained model + validation in the time.
 - [x] Delivery vehicle — resolved: Electron desktop app, Windows-first (§8).
 - [x] Backend stack — resolved: Electron main process (local, JS) + Python/FastAPI server (remote); email service TBD among Resend/Postmark/SES (§8).
 - [x] Fine-tuning — resolved: out for MVP (§14).
-- [ ] **Database:** Supabase (leaning) vs AWS — final call deferred (§8).
-- [ ] Consent & covert-monitoring stance; data governance (§11).
+- [x] **Database** — resolved: local Docker Postgres now; hosted Postgres (Supabase-as-dumb-Postgres / Neon) via `DATABASE_URL` swap at deployment (§8).
+- [x] Consent & covert-monitoring stance — resolved: two-sided handshake; no tray icon + unconditional weekly digest as the anti-covert mechanism (§11).
+- [x] Caregiver visibility — resolved: same dashboard for user and caregiver; tiers gate push, not pull (§7, §11).
+- [x] Baseline window — resolved: 21 usable days (min 14), frozen for MVP, guarded slow adaptation as roadmap, calibrating UI state (§6).
+- [x] Alert channels, content & email tone — resolved (§7, §7a). Detailed visual design of emails/dashboard deferred to build time.
+- [x] Success metrics — resolved: three-cohort evaluation harness with targets, tune/report seed split, generator anti-leakage rules (§14a).
 - [ ] Deeper confounder handling (§12).
-- [ ] Dashboard tone / non-alarming weekly-digest UX (§8, §13).
-- [ ] Success metrics: time-to-detection on simulated drift, false-positive rate on stable simulated users, minimum detectable drift magnitude (needed since no clinical ground truth).
+- [ ] Email/dashboard visual design execution (template look, palette, layout) — deferred, direction agreed in §7a.
 
 ## Settled decisions log
 
@@ -333,3 +409,83 @@ We cannot build real passive capture + a trained model + validation in the time.
 - English-only assumption; multilingualism out of scope — **settled**.
 - Device migration out of scope — **settled**.
 - **Gamification removed** — **settled**.
+- **Caregiver sees the same dashboard as the user**; tiers gate the push (notifications), never the pull (dashboard) (§7, §11) — **settled**.
+- **Consent = two-sided handshake** (first-run consent on the user's machine gates capture; invite-based caregiver magic link; visible access list with revoke) (§11) — **settled**.
+- **No tray icon; unconditional weekly digest email as the anti-covert / consent-re-affirmation mechanism** ("silent on the machine, never secret to the person") (§11) — **settled**.
+- **Baseline = 21 usable days (min 14), frozen for MVP**; guarded slow adaptation = roadmap; "learning your rhythm" calibrating state (§6) — **settled**.
+- **Tier 2 channels:** styled email to caregiver + gentle desktop notification to user, with disclosure that the caregiver was notified; Tier 1 = soft line in the digest (§7, §7a) — **settled**.
+- **Alert copy rules:** confound disclaimer inside the alert; prescribes a conversation; never "decline/dementia/cognitive/impairment"; MJML templates, calm palette, no data in emails (§7a) — **settled**.
+- **Demo = one pipeline, one synthetic user**; live capture appends as "today" through the real ingestion path (§13) — **settled**.
+- **Evaluation = three-cohort synthetic harness** (stable/drift/confound) with tune-vs-report seed split and world-first generator rules (§14a) — **settled**.
+- **Database = local Docker Postgres now, hosted Postgres at deploy**; clients talk only to FastAPI (§8) — **settled**.
+- **Wedge features re-prioritised to stretch (M6)** — differentiation story, but never blocks the pipeline (§10, §16) — **settled**.
+- **Milestones M1–M6 defined** (§16) — **settled**.
+
+---
+
+## 16. Milestones (AGREED)
+
+Feature-level, not implementation-level. Ordered so each milestone is independently demo-able and the riskiest integrations land first. Two deliberate ordering choices: **M2 before M3** (the detector can't be tuned or sanity-checked without the synthetic world, and building the generator second-guesses you into detector-first, leaky generation), and **wedge features in stretch** (see §10).
+
+### M1 — Walking skeleton (riskiest integration first)
+
+One thin vertical slice through the entire architecture, minimal features.
+
+- Electron app with global keyboard/mouse hooks capturing **timing only** (no text yet)
+- Session segmentation (5-min idle timeout); starter features: flight-time median/IQR, typing speed, backspace rate, mouse speed/pause counts
+- Daily rollup → `POST /v1/ingest/daily-features` → Postgres (local Docker)
+- Bare dashboard page showing "today's numbers arrived"
+- Live per-session stats window (keystroke count, current flight-time median) — the "it's real" demo beat, cheap to build now
+
+**Done when:** typing on the real machine produces a real feature vector in the database, visible on a page. *De-risks the two scariest unknowns (global hooks in Electron; end-to-end pipeline) in week one.*
+
+### M2 — Synthetic world (generator + evaluation harness)
+
+The component that is simultaneously demo data, tuning data, and evaluation (§14a).
+
+- World-first generator: per-user heterogeneity, weekday/weekend structure, autocorrelated noise, correlated features, outlier days
+- Drift injection (noisy ramps, configurable magnitude/onset); confound injection (holiday step-dip-recover, illness weeks)
+- Seed script populating the DB with demo-user history **through the real ingestion path**
+- Evaluation harness: three cohorts, reporting FP rate / time-to-detection / minimum-detectable-drift; tune-vs-report seed split
+- Documentation: generator rules + can/cannot-test boundary into `docs/TESTING.md` and a synthetic-data spec
+
+**Done when:** one command generates cohorts and prints the three metrics for a stub detector.
+
+### M3 — Detection engine
+
+The scientific core, tuned honestly against M2.
+
+- 21-usable-day frozen baseline (mean, SD, covariance) per user
+- Per-feature z-scores + Mahalanobis composite; per-feature CUSUM
+- Change-point/recovery logic (recovered dips retroactively excluded)
+- Tier state machine (0/1/2) with hysteresis, dedup, cooldown
+- Thresholds set via the harness; metrics slide produced from a fresh cohort
+
+**Done when:** the harness shows Tier 2 firing on drift cohorts within ~4–6 weeks of onset, and zero Tier 2 on stable and confound cohorts.
+
+### M4 — Dashboard (one view, two audiences)
+
+- Plain-language trend groups ("typing rhythm," "mouse steadiness," overall "steadiness") — no raw statistics
+- Month-by-month trend view over synthetic history, today's live point appended
+- Tier state surfaced in non-alarming copy; "calibrating" state designed (screenshot-grade is fine)
+- Same view for user and caregiver; caregiver copy in third person; visible access list ("who can see this")
+
+**Done when:** the full demo story is *visible*: flat baseline → holiday dip (no alarm) → sustained drift (tiers climb).
+
+### M5 — Caregiver loop, consent, and alerts
+
+- First-run consent screen addressed to the user (what's captured, what leaves, who sees)
+- Caregiver invite by email → magic-link read-only dashboard access; user can revoke
+- Weekly digest email (MJML template, calm palette) — unconditional, the anti-covert mechanism; Tier 1 adds its soft line
+- Tier 2: styled email to caregiver + gentle desktop notification to user (with "we've also shared this with [name]" disclosure)
+
+**Done when:** injecting drift end-to-end produces a real styled email in a real inbox and a desktop notification on the machine.
+
+### M6 — Demo assembly, deployment, and stretch features
+
+- `POST /v1/demo/inject-drift` and `/v1/demo/inject-holiday-dip` wired to demo buttons; demo-mode gating verified
+- Deploy: FastAPI on a small host + hosted Postgres (Supabase-as-dumb-Postgres or Neon; `DATABASE_URL` swap); email domain verified
+- Rehearse the four-beat demo script (§13); screenshots/slides for calibrating state and harness metrics
+- **Stretch, in priority order:** (1) wedge features (pause-before-content-words, backspace bursts — needs on-device text buffering with password-field exclusion), (2) classic-NLP linguistic features, (3) embedding-based semantic coherence
+
+**Done when:** the demo runs on the deployed stack twice in a row without intervention.
