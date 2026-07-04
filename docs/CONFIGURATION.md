@@ -36,23 +36,33 @@ This document is the source of truth for runtime configuration. The project is c
 
 ## Local Development
 
-Local commands are not implemented yet. Once the API package exists, document:
+API commands:
 
 ```bash
-# API install
-# API database setup
-# API dev server
-# API tests
+cd api
+uv sync --extra dev
+uv run ruff check app tests
+uv run ruff format --check app tests
+uv run mypy app
+uv run pytest --cov=app --cov-report=term-missing
 ```
 
-Once the desktop package exists, document:
+Desktop commands:
 
 ```bash
-# Desktop install
-# Desktop dev app
-# Desktop tests
-# Desktop package/build
+cd desktop
+npm ci
+npm run check
 ```
+
+Combined local gate:
+
+```bash
+bash ./scripts/check.sh
+bash ./scripts/check.sh --skip-install
+```
+
+API database setup, API dev server, desktop dev app, and desktop packaging commands should be added when those runtime surfaces land.
 
 ## Secrets And Credentials
 

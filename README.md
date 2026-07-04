@@ -11,11 +11,38 @@ This repository is currently being bootstrapped from the design documents:
 - `cognitive-fingerprint-design-doc.md`
 - `cognitive-fingerprint-architecture-hackathon.md`
 
-Implementation code has not landed yet. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
+Quality tooling and package scaffolds have landed for the API and desktop app. Product runtime code is still stubbed. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
 
 ## Quick Start
 
-There are no install or test commands yet because package scaffolds have not been added. Start with the documentation map below, then follow the subproject `README.md` files once implementation begins.
+Install and verify each subproject independently:
+
+```bash
+cd api
+uv sync --extra dev
+uv run ruff check app tests
+uv run ruff format --check app tests
+uv run mypy app
+uv run pytest --cov=app --cov-report=term-missing
+```
+
+```bash
+cd desktop
+npm ci
+npm run check
+```
+
+From the repo root, run the combined local quality gate:
+
+```bash
+bash ./scripts/check.sh
+```
+
+For repeat local checks after dependencies are installed:
+
+```bash
+bash ./scripts/check.sh --skip-install
+```
 
 ## Project Layout
 
@@ -28,6 +55,7 @@ There are no install or test commands yet because package scaffolds have not bee
   cognitive-fingerprint-*.md        Original design and hackathon architecture notes
   desktop/                          Planned Electron desktop app
   api/                              Planned FastAPI service
+  scripts/check.sh                  Local quality gate runner
   docs/                             Source-of-truth project documentation
   tasks/                            Working plans, handovers, and implementation notes
 ```

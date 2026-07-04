@@ -4,7 +4,7 @@ Planned Electron desktop app for Cognitive Fingerprint.
 
 ## Status
 
-Scaffold only. Package files and source code have not been added yet.
+Package and quality tooling are scaffolded. Product capture, renderer UI, upload, and packaging code have not been added yet.
 
 ## Intended Responsibilities
 
@@ -30,16 +30,23 @@ desktop/
 
 ## Commands
 
-No commands exist yet. When package scaffolding lands, add:
+Install dependencies:
 
 ```bash
-# install
-# dev
-# test
-# lint
-# typecheck
-# package
+npm ci
 ```
+
+Run quality gates:
+
+```bash
+npm run lint
+npm run format
+npm run typecheck
+npm run test
+npm run check
+```
+
+`npm run build` currently aliases TypeScript checking until Electron/Vite entry points land.
 
 ## Privacy Boundary
 

@@ -15,7 +15,7 @@ The repository is in bootstrap state. The source design docs are:
 - `cognitive-fingerprint-design-doc.md`
 - `cognitive-fingerprint-architecture-hackathon.md`
 
-Implementation folders exist as scaffolds only until package files and source code are added.
+Implementation folders currently contain package and quality-tooling scaffolds. Product runtime code is still stubbed until feature slices land.
 
 ## Read Order For Implementation
 
@@ -28,12 +28,47 @@ Implementation folders exist as scaffolds only until package files and source co
 
 ## Commands
 
-No repo-level install, test, lint, typecheck, or build command exists yet. Add commands here as soon as package scaffolds land.
+Run the full local quality gate from the repo root:
 
-Expected future command owners:
+```bash
+bash ./scripts/check.sh
+```
 
-- Desktop app commands: `desktop/README.md` and `desktop/CLAUDE.md`
-- API service commands: `api/README.md` and `api/CLAUDE.md`
+For repeat checks after dependencies are already installed:
+
+```bash
+bash ./scripts/check.sh --skip-install
+```
+
+API commands:
+
+```bash
+cd api
+uv sync --extra dev
+uv run ruff check app tests
+uv run ruff format --check app tests
+uv run mypy app
+uv run pytest --cov=app --cov-report=term-missing
+```
+
+Desktop commands:
+
+```bash
+cd desktop
+npm ci
+npm run lint
+npm run format
+npm run typecheck
+npm run test
+npm run check
+```
+
+Install and run root pre-commit hooks:
+
+```bash
+uvx pre-commit install
+uvx pre-commit run --all-files
+```
 
 ## Architecture
 
@@ -144,7 +179,7 @@ When implementation begins, changes should include focused tests for:
 - Privacy redaction in logs and responses
 - Demo-only endpoints or flags staying isolated from production paths
 
-Run the relevant subproject test suite before finishing any code change. Update this section with exact commands once package scaffolds exist.
+Run the relevant subproject test suite before finishing any code change. For cross-cutting changes, run `bash ./scripts/check.sh --skip-install` after dependencies are installed.
 
 ## Deployment Model
 

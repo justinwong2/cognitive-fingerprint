@@ -13,6 +13,8 @@ out/
 .vite/
 coverage/
 htmlcov/
+.coverage
+*.egg-info/
 
 # Local environment and secrets
 .env

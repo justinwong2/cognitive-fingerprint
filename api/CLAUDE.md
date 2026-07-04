@@ -8,7 +8,22 @@ The API service owns ingestion, persistence, drift detection, dashboard contract
 
 ## Commands
 
-No API package exists yet. Add exact install, dev, test, lint, typecheck, and migration commands here when `pyproject.toml` or equivalent package files are created.
+Install dependencies:
+
+```bash
+uv sync --extra dev
+```
+
+Run quality gates:
+
+```bash
+uv run ruff check app tests
+uv run ruff format --check app tests
+uv run mypy app
+uv run pytest --cov=app --cov-report=term-missing
+```
+
+Add the FastAPI dev server and migration commands when `app/main.py` and database migrations land.
 
 ## Current Structure
 

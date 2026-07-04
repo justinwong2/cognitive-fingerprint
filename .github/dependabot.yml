@@ -1,0 +1,56 @@
+version: 2
+
+updates:
+  - package-ecosystem: "uv"
+    directory: "/api"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels: ["dependencies", "python"]
+    groups:
+      api-web-framework:
+        patterns:
+          - "fastapi"
+          - "starlette"
+          - "uvicorn"
+          - "pydantic*"
+      api-quality-tools:
+        patterns:
+          - "httpx"
+          - "mypy"
+          - "pytest*"
+          - "ruff"
+      api-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/desktop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels: ["dependencies", "javascript"]
+    groups:
+      desktop-quality-tools:
+        patterns:
+          - "@eslint/*"
+          - "@types/node"
+          - "eslint"
+          - "prettier"
+          - "typescript"
+          - "typescript-eslint"
+          - "vitest"
+      desktop-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "@types/node"
+        versions: [">=23"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels: ["dependencies", "github-actions"]
+    groups:
+      github-actions:
+        update-types: ["minor", "patch"]

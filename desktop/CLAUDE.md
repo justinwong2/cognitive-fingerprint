@@ -8,7 +8,23 @@ The desktop app owns capture, on-device feature extraction, local demo/dashboard
 
 ## Commands
 
-No desktop package exists yet. Add exact install, dev, test, lint, typecheck, and package commands here when `package.json` is created.
+Install dependencies:
+
+```bash
+npm ci
+```
+
+Run quality gates:
+
+```bash
+npm run lint
+npm run format
+npm run typecheck
+npm run test
+npm run check
+```
+
+`npm run build` currently aliases TypeScript checking until Electron/Vite entry points land. Add dev and packaging commands when the Electron runtime is implemented.
 
 ## Current Structure
 

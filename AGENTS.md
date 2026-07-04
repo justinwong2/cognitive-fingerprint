@@ -37,7 +37,38 @@ tasks/                Working plans and handovers
 
 ## Common Commands
 
-No repo-level commands exist yet. When package files are added, document exact install, test, lint, typecheck, build, and dev commands in `CLAUDE.md` and the relevant subproject guide.
+Run all quality gates from the repo root:
+
+```bash
+bash ./scripts/check.sh
+bash ./scripts/check.sh --skip-install
+```
+
+API:
+
+```bash
+cd api
+uv sync --extra dev
+uv run ruff check app tests
+uv run ruff format --check app tests
+uv run mypy app
+uv run pytest --cov=app --cov-report=term-missing
+```
+
+Desktop:
+
+```bash
+cd desktop
+npm ci
+npm run check
+```
+
+Pre-commit hooks:
+
+```bash
+uvx pre-commit install
+uvx pre-commit run --all-files
+```
 
 ## Data Handling Rules
 

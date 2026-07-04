@@ -9,4 +9,3 @@ Recommended names:
 - `plan-feature-name.md`
 - `review-feature-name.md`
 - `slices-feature-name.md`
-

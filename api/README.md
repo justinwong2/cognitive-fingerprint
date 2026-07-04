@@ -4,7 +4,7 @@ Planned FastAPI service for Cognitive Fingerprint.
 
 ## Status
 
-Scaffold only. Package files and source code have not been added yet.
+Package and quality tooling are scaffolded. Product routes, persistence, detection, and notification code have not been added yet.
 
 ## Intended Responsibilities
 
@@ -30,16 +30,22 @@ api/
 
 ## Commands
 
-No commands exist yet. When Python package scaffolding lands, add:
+Install dependencies:
 
 ```bash
-# install
-# dev server
-# test
-# lint
-# typecheck
-# migrations
+uv sync --extra dev
 ```
+
+Run quality gates:
+
+```bash
+uv run ruff check app tests
+uv run ruff format --check app tests
+uv run mypy app
+uv run pytest --cov=app --cov-report=term-missing
+```
+
+The FastAPI dev server and migration commands should be added when `app/main.py` and database migrations land.
 
 ## Privacy Boundary
 
