@@ -1,0 +1,27 @@
+# Keep the build context minimal and deterministic.
+# Only pyproject.toml, uv.lock, README.md, and app/ are needed for the image.
+
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Test and tooling caches / artifacts
+tests/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+*.egg-info/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Docker + VCS noise
+Dockerfile
+.dockerignore
+.git/
+.gitignore

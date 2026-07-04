@@ -1,0 +1,84 @@
+# Local development stack for Cognitive Fingerprint.
+#
+# Mirrors the hackathon single-host deployment model: one FastAPI process,
+# Postgres, and a local email sink (Mailpit). The Electron desktop app is NOT
+# containerized — it runs on the user's machine and talks to the API at
+# http://localhost:8000.
+#
+# Usage:
+#   docker compose up --build          # build + start everything
+#   docker compose up -d               # start in the background
+#   docker compose logs -f api         # follow API logs
+#   docker compose down                # stop (keeps the Postgres volume)
+#   docker compose down -v             # stop and wipe the Postgres volume
+#
+# Overrides: create a root-level `.env` to set any of the ${VAR} values below.
+# Empty values fall back to the defaults thanks to the `:-` operator.
+
+name: cognitive-fingerprint
+
+services:
+  api:
+    build:
+      context: ./api
+    image: cognitive-fingerprint-api:local
+    environment:
+      # Only variables documented in docs/CONFIGURATION.md.
+      APP_ENV: ${APP_ENV:-local}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://cf_user:cf_password@postgres:5432/cognitive_fingerprint}
+      INGESTION_AUTH_SECRET: ${INGESTION_AUTH_SECRET:-local-dev-secret}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mailpit}
+      EMAIL_FROM: ${EMAIL_FROM:-alerts@cognitive-fingerprint.local}
+      EMAIL_API_KEY: ${EMAIL_API_KEY:-}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      FEATURE_DEMO_DRIFT: ${FEATURE_DEMO_DRIFT:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cf_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cf_password}
+      POSTGRES_DB: ${POSTGRES_DB:-cognitive_fingerprint}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "pg_isready -U ${POSTGRES_USER:-cf_user} -d ${POSTGRES_DB:-cognitive_fingerprint}"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  # Local email sink. SMTP on :1025, web UI on http://localhost:8025.
+  # Matches the EMAIL_PROVIDER=mailpit default; reachable at mailpit:1025
+  # on the compose network once the notification path lands.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
