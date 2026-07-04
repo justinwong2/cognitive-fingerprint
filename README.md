@@ -38,6 +38,13 @@ From the repo root, run the combined local quality gate:
 bash ./scripts/check.sh
 ```
 
+Install the Git pre-commit hooks:
+
+```bash
+uvx pre-commit install
+uvx pre-commit run --all-files
+```
+
 For repeat local checks after dependencies are installed:
 
 ```bash

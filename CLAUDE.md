@@ -169,6 +169,8 @@ Use plain-language UI labels such as "typing rhythm", "writing clarity", "mouse 
 
 ## Testing Expectations
 
+`docs/TESTING.md` defines the repository testing methodology and quality bar. Use it when deciding which layer should protect a behavior.
+
 When implementation begins, changes should include focused tests for:
 
 - Feature-vector schema compatibility
@@ -204,4 +206,5 @@ Do not log raw feature payloads unless explicitly approved in `docs/DATA_GOVERNA
 - `docs/DATA_GOVERNANCE.md`
 - `docs/API.md`
 - `docs/SCHEMAS.md`
+- `docs/TESTING.md`
 - `docs/CONFIGURATION.md`

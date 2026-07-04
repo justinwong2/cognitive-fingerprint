@@ -7,7 +7,8 @@ This index defines the current source-of-truth docs for Cognitive Fingerprint an
 1. Repository overview and quick start: `README.md`
 2. Primary agent implementation guide: `CLAUDE.md`
 3. Condensed agent guardrails and review checklist: `AGENTS.md`
-4. Runtime configuration source of truth: `docs/CONFIGURATION.md`
+4. Testing methodology and quality bar: `docs/TESTING.md`
+5. Runtime configuration source of truth: `docs/CONFIGURATION.md`
 
 ## Architecture And Contracts
 
@@ -94,6 +95,7 @@ Update:
 - `AGENTS.md` review checklist
 - `CLAUDE.md` security section
 - Redaction and error-handling tests
+- `docs/TESTING.md` if the testing methodology or quality bar changes
 
 ### Deployment Change
 
