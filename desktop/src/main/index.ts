@@ -31,8 +31,10 @@ function openMainWindow(): void {
 }
 
 void app.whenReady().then(() => {
-  registerDailyFeatureIpc();
-  liveStatsIpcRegistration = registerLiveStatsIpc();
+  const dailyFeatureRuntime = registerDailyFeatureIpc({ userDataPath: app.getPath("userData") });
+  liveStatsIpcRegistration = registerLiveStatsIpc(undefined, {
+    closedSessionSink: dailyFeatureRuntime.dayStateStore,
+  });
   openMainWindow();
 
   app.on("activate", () => {

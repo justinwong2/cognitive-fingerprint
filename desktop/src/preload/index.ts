@@ -7,7 +7,7 @@ import type { DailyFeatureReadback, IngestDailyFeatureResponse } from "../sync/d
 export interface CognitiveFingerprintRuntimeApi {
   status: "ready";
   dailyFeatures: {
-    sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
+    uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
     fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
   };
   liveStats: {
@@ -19,8 +19,8 @@ export interface CognitiveFingerprintRuntimeApi {
 const runtimeApi: CognitiveFingerprintRuntimeApi = {
   status: "ready",
   dailyFeatures: {
-    sendCannedDailyFeature: () =>
-      ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.sendCanned) as Promise<IngestDailyFeatureResponse>,
+    uploadTodayDailyFeature: () =>
+      ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.uploadToday) as Promise<IngestDailyFeatureResponse>,
     fetchLatestDailyFeature: () =>
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.fetchLatest) as Promise<DailyFeatureReadback>,
   },

@@ -160,13 +160,20 @@ Only the `keystroke`, `mouse`, and `usage` feature groups are populated (no
 
 ### Acceptance criteria
 
-- [ ] Closed sessions persist to `userData/day-state/<local-date>.json` and reload after an app restart.
-- [ ] Daily rollup pools within-session samples into daily median/IQR; counts summed; rates recomputed on daily totals.
-- [ ] The real rolled-up vector uploads via the Slice-1 pipeline and appears in Postgres.
-- [ ] The in-app dashboard displays the real captured daily numbers.
-- [ ] A generated `device_id` is created once and persisted in `userData`; reused across runs.
-- [ ] Session spanning local midnight is attributed to its close date (documented simplification).
-- [ ] Vitest covers rollup pooling/summing and day-state persistence round-trip.
+- [x] Closed sessions persist to `userData/day-state/<local-date>.json` and reload after an app restart.
+- [x] Daily rollup pools within-session samples into daily median/IQR; counts summed; rates recomputed on daily totals.
+- [x] The real rolled-up vector uploads via the Slice-1 pipeline and appears in Postgres.
+- [x] The in-app dashboard displays the real captured daily numbers.
+- [x] A generated `device_id` is created once and persisted in `userData`; reused across runs.
+- [x] Session spanning local midnight is attributed to its close date (documented simplification).
+- [x] Vitest covers rollup pooling/summing and day-state persistence round-trip.
+
+Implementation note: closed-session records are persisted by
+`desktop/src/sync/sessionRecorder.ts` + `desktop/src/sync/dayStore.ts` as local
+numeric rollup inputs only. The upload IPC now builds today's vector from the
+day-state store, posts it through the existing Slice-1 ingest client, and the
+renderer's primary action uploads today's captured aggregate instead of the old
+canned vector.
 
 ### Blocked by
 

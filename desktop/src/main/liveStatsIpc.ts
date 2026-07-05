@@ -8,17 +8,31 @@ import {
   type LiveInputStats,
 } from "../features/capture";
 import { LIVE_STATS_CHANNELS } from "../shared/ipcChannels";
+import {
+  createSessionFeatureRecorder,
+  type ClosedSessionSink,
+  type SessionFeatureRecorder,
+} from "../sync/sessionRecorder";
 
 export interface LiveStatsIpcRegistration {
   broadcaster: LiveStatsBroadcaster;
   capture: InputCapture;
+  sessionRecorder?: SessionFeatureRecorder;
   stop: () => void;
+}
+
+export interface LiveStatsIpcOptions {
+  closedSessionSink?: ClosedSessionSink;
 }
 
 export function registerLiveStatsIpc(
   capture: InputCapture = createInputCapture(),
+  options: LiveStatsIpcOptions = {},
 ): LiveStatsIpcRegistration {
   const broadcaster = createLiveStatsBroadcaster(capture, broadcastLiveStats);
+  const sessionRecorder = options.closedSessionSink
+    ? createSessionFeatureRecorder(capture, options.closedSessionSink)
+    : undefined;
 
   ipcMain.handle(LIVE_STATS_CHANNELS.fetchCurrent, () => broadcaster.getSnapshot());
 
@@ -30,7 +44,9 @@ export function registerLiveStatsIpc(
   return {
     broadcaster,
     capture,
+    ...(sessionRecorder ? { sessionRecorder } : {}),
     stop(): void {
+      sessionRecorder?.stop();
       broadcaster.stop();
       capture.stop();
       ipcMain.removeHandler(LIVE_STATS_CHANNELS.fetchCurrent);

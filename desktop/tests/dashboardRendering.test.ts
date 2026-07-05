@@ -1,21 +1,49 @@
 import { describe, expect, it } from "vitest";
 
-import { createCannedDailyFeatureVector } from "../src/sync/dailyFeatureClient";
 import { renderDailyFeatureMarkup, renderLiveStatsMarkup } from "../src/renderer/app";
+import { buildDailyFeatureVectorFromSessions } from "../src/sync/dayStore";
 
 describe("daily feature dashboard rendering", () => {
-  it("renders stored aggregate numbers for the latest daily vector", () => {
-    const vector = createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"));
+  it("renders stored aggregate numbers for the latest captured daily vector", () => {
+    const vector = buildDailyFeatureVectorFromSessions({
+      localDate: "2026-07-04",
+      deviceId: "dev_real_001",
+      sessions: [
+        {
+          sessionId: "session-1",
+          startedAt: 0,
+          endedAt: 60_000,
+          durationMs: 60_000,
+          keystrokeCount: 3,
+          backspaceCount: 1,
+          pauseCount: 1,
+          flightTimeSamplesMs: [120, 180],
+          holdTimeSamplesMs: [70, 90],
+          flightTimeMedianMs: 150,
+          flightTimeIqrMs: 60,
+          holdTimeMedianMs: 80,
+          holdTimeIqrMs: 20,
+          typingSpeedKeysPerMin: 3,
+          backspaceRatePer100: 33.333,
+          pauseRatePer100: 33.333,
+          mouseSpeedSamples: [10, 20],
+          mouseSpeedMean: 15,
+          mouseSpeedVariance: 25,
+          mousePauseCount: 1,
+          mouseMovementCount: 4,
+        },
+      ],
+    });
 
     const markup = renderDailyFeatureMarkup(vector);
 
     expect(markup).toContain("2026-07-04");
     expect(markup).toContain("Typing rhythm");
-    expect(markup).toContain("180");
+    expect(markup).toContain("3");
     expect(markup).toContain("Mouse steadiness");
-    expect(markup).toContain("420");
+    expect(markup).toContain("15");
     expect(markup).toContain("Routine shape");
-    expect(markup).toContain("96");
+    expect(markup).toContain("1");
     expect(markup).not.toContain("raw_text");
     expect(markup).not.toContain("mouse_coordinates");
     expect(markup).not.toContain("key_sequence");

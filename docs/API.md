@@ -104,7 +104,7 @@ Response:
   "user_id": "usr_demo_001",
   "daily_feature": {
     "user_id": "usr_demo_001",
-    "device_id": "dev_demo_001",
+    "device_id": "dev_11111111-2222-4333-8444-555555555555",
     "date": "2026-07-04",
     "schema_version": "2026-07-04",
     "feature_groups": {
@@ -121,7 +121,7 @@ Response:
     "quality": {
       "usable_day": true,
       "session_count": 4,
-      "source": "synthetic_demo"
+      "source": "captured_local"
     }
   }
 }

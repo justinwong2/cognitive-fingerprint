@@ -67,9 +67,9 @@ bash ./scripts/check.sh --skip-install
 
 API database setup and desktop packaging commands should be added when those runtime surfaces land.
 
-For the M1 canned-vector pipeline, set the same `INGESTION_AUTH_SECRET` for the
-API and the Electron main process. The desktop upload/readback client also
-consumes `API_BASE_URL` and defaults to `http://localhost:8000`.
+For the M1 desktop upload pipeline, set the same `INGESTION_AUTH_SECRET` for the
+API and the Electron main process. The desktop upload/readback client consumes
+`API_BASE_URL` and defaults to `http://localhost:8000`.
 
 ## Secrets And Credentials
 

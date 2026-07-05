@@ -48,6 +48,7 @@ export interface DailyFeatureClientConfig {
 }
 
 export interface DailyFeatureClient {
+  sendDailyFeature: (payload: DailyFeatureVector) => Promise<IngestDailyFeatureResponse>;
   sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
 }
@@ -100,23 +101,30 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
   const fetchImpl = config.fetchImpl ?? globalThis.fetch.bind(globalThis);
   const now = config.now ?? (() => new Date());
 
+  const sendDailyFeature = async (
+    payload: DailyFeatureVector,
+  ): Promise<IngestDailyFeatureResponse> => {
+    if (!config.ingestionSecret) {
+      throw new DailyFeatureClientError("INGESTION_AUTH_SECRET is required to send a vector.");
+    }
+
+    const response = await fetchImpl(`${baseUrl}/v1/ingest/daily-features`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.ingestionSecret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    return parseJsonResponse<IngestDailyFeatureResponse>(response);
+  };
+
   return {
+    sendDailyFeature,
+
     async sendCannedDailyFeature(): Promise<IngestDailyFeatureResponse> {
-      if (!config.ingestionSecret) {
-        throw new DailyFeatureClientError("INGESTION_AUTH_SECRET is required to send a vector.");
-      }
-
-      const payload = createCannedDailyFeatureVector(now());
-      const response = await fetchImpl(`${baseUrl}/v1/ingest/daily-features`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${config.ingestionSecret}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      return parseJsonResponse<IngestDailyFeatureResponse>(response);
+      return sendDailyFeature(createCannedDailyFeatureVector(now()));
     },
 
     async fetchLatestDailyFeature(): Promise<DailyFeatureReadback> {

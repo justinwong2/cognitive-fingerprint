@@ -19,6 +19,9 @@ export interface SessionFeatureRecord {
   durationMs: number;
   keystrokeCount: number;
   backspaceCount: number;
+  pauseCount: number;
+  flightTimeSamplesMs: number[];
+  holdTimeSamplesMs: number[];
   flightTimeMedianMs: number | null;
   flightTimeIqrMs: number | null;
   holdTimeMedianMs: number | null;
@@ -26,6 +29,7 @@ export interface SessionFeatureRecord {
   typingSpeedKeysPerMin: number;
   backspaceRatePer100: number;
   pauseRatePer100: number;
+  mouseSpeedSamples: number[];
   mouseSpeedMean: number | null;
   mouseSpeedVariance: number | null;
   mousePauseCount: number;
@@ -37,7 +41,7 @@ export interface SessionIngestResult {
   closedSession?: SessionFeatureRecord;
 }
 
-interface SessionFeatureTrackerOptions {
+export interface SessionFeatureTrackerOptions {
   idleTimeoutMs?: number;
   pauseThresholdMs?: number;
 }
@@ -251,6 +255,9 @@ function toSessionFeatureRecord(
     durationMs,
     keystrokeCount: session.keystrokeCount,
     backspaceCount: session.backspaceCount,
+    pauseCount: session.pauseCount,
+    flightTimeSamplesMs: sortAscending(session.flightTimesMs),
+    holdTimeSamplesMs: sortAscending(session.holdTimesMs),
     flightTimeMedianMs: median(session.flightTimesMs),
     flightTimeIqrMs: iqr(session.flightTimesMs),
     holdTimeMedianMs: median(session.holdTimesMs),
@@ -258,6 +265,7 @@ function toSessionFeatureRecord(
     typingSpeedKeysPerMin: durationMs > 0 ? session.keystrokeCount / (durationMs / 60_000) : 0,
     backspaceRatePer100: per100(session.backspaceCount, session.keystrokeCount),
     pauseRatePer100: per100(session.pauseCount, session.keystrokeCount),
+    mouseSpeedSamples: sortAscending(session.mouseSpeeds),
     mouseSpeedMean: mean(session.mouseSpeeds),
     mouseSpeedVariance: variance(session.mouseSpeeds),
     mousePauseCount: session.mousePauseCount,

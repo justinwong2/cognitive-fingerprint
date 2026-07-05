@@ -3,7 +3,7 @@ import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeat
 export const desktopRendererToolingStatus = "ready" as const;
 
 interface DailyFeatureBridge {
-  sendCannedDailyFeature: () => Promise<unknown>;
+  uploadTodayDailyFeature: () => Promise<unknown>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
 }
 
@@ -100,8 +100,8 @@ export function renderApp(root: HTMLElement): void {
         ${renderLiveStatsMarkup(EMPTY_LIVE_STATS)}
       </section>
       <section class="toolbar" aria-label="Daily feature controls">
-        <button class="primary-action" type="button" data-send-canned-vector>
-          Send canned vector
+        <button class="primary-action" type="button" data-upload-today-vector>
+          Upload today
         </button>
         <button class="secondary-action" type="button" data-refresh-latest>
           Refresh
@@ -117,13 +117,13 @@ export function renderApp(root: HTMLElement): void {
   const bridge = getDailyFeatureBridge();
   const content = root.querySelector<HTMLElement>("[data-dashboard-content]");
   const operationStatus = root.querySelector<HTMLElement>("[data-operation-status]");
-  const sendButton = root.querySelector<HTMLButtonElement>("[data-send-canned-vector]");
+  const uploadButton = root.querySelector<HTMLButtonElement>("[data-upload-today-vector]");
   const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh-latest]");
   const liveStatsPanel = root.querySelector<HTMLElement>("[data-live-stats-panel]");
 
   bindLiveStatsPanel(liveStatsPanel);
 
-  if (!bridge || !content || !operationStatus || !sendButton || !refreshButton) {
+  if (!bridge || !content || !operationStatus || !uploadButton || !refreshButton) {
     return;
   }
 
@@ -139,11 +139,11 @@ export function renderApp(root: HTMLElement): void {
     }
   };
 
-  sendButton.addEventListener("click", () => {
+  uploadButton.addEventListener("click", () => {
     void (async () => {
-      operationStatus.textContent = "Sending canned vector";
+      operationStatus.textContent = "Uploading today's vector";
       try {
-        await bridge.sendCannedDailyFeature();
+        await bridge.uploadTodayDailyFeature();
         await loadLatest();
       } catch {
         operationStatus.textContent = "Upload unavailable";

@@ -31,7 +31,7 @@ until the future local text-buffer and embedding milestone.
 ```json
 {
   "user_id": "usr_demo_001",
-  "device_id": "dev_demo_001",
+  "device_id": "dev_11111111-2222-4333-8444-555555555555",
   "date": "2026-07-04",
   "schema_version": "2026-07-04",
   "feature_groups": {
@@ -73,7 +73,7 @@ until the future local text-buffer and embedding milestone.
   "quality": {
     "usable_day": true,
     "session_count": 4,
-    "source": "synthetic_demo"
+    "source": "captured_local"
   }
 }
 ```
@@ -89,6 +89,19 @@ Prohibited fields:
 - `document_name`
 
 The API rejects those keys anywhere in the submitted JSON object.
+
+### M1 Desktop Day-State Shape
+
+The Electron app persists closed-session numeric summaries under
+`userData/day-state/<local-date>.json` before uploading a daily vector. The local
+date is the session close date; if a session spans local midnight, M1 attributes
+that session to the date it closes.
+
+Day-state records are local-only rollup inputs. They contain aggregate counts,
+per-session summary statistics, and sorted key-agnostic interval/speed samples
+needed to pool daily medians and IQRs. They must not contain typed text,
+keycodes, key sequences, buttons, raw mouse coordinates, window titles, or
+document names.
 
 ### M1 Persistence Shape
 
