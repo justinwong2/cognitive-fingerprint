@@ -11,7 +11,7 @@ This repository is currently being bootstrapped from the design documents:
 - `cognitive-fingerprint-design-doc.md`
 - `cognitive-fingerprint-architecture-hackathon.md`
 
-Quality tooling and package scaffolds have landed for the API and desktop app. Product runtime code is still stubbed. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
+Quality tooling and package scaffolds have landed for the API and desktop app. The desktop renderer now includes a static synthetic dashboard prototype for design review; capture, ingestion, detection, persistence, and alerting are still planned implementation slices. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
 
 ## Quick Start
 

@@ -4,7 +4,7 @@ Planned Electron desktop app for Cognitive Fingerprint.
 
 ## Status
 
-Package, quality tooling, and an Electron/Vite runtime shell are scaffolded. Product capture, dashboard UI, upload, and packaging code have not been added yet.
+Package, quality tooling, and an Electron/Vite runtime shell are scaffolded. A static synthetic dashboard prototype is available in the renderer to show the intended user/caregiver view. Product capture, upload, persistence, and packaging code have not been added yet.
 
 ## Intended Responsibilities
 
@@ -13,6 +13,18 @@ Package, quality tooling, and an Electron/Vite runtime shell are scaffolded. Pro
 - Discard raw events and text after feature extraction.
 - Show local dashboard and per-session demo statistics.
 - Buffer and upload anonymous numeric feature vectors to the API.
+
+## Dashboard Prototype
+
+The current renderer uses typed synthetic data to prototype the M4 dashboard shape:
+
+- Overall steadiness trend chart over recent weeks.
+- Plain-language feature group summaries: typing rhythm, writing clarity, mouse steadiness, and routine shape.
+- Current tier copy phrased as a non-diagnostic "worth a gentle check-in" state.
+- Local session summary showing aggregate-only status.
+- Caregiver access panel reflecting the same-view visibility model.
+
+This prototype does not connect to the API yet and does not implement raw capture. It is intended to guide design review before the ingestion, detection, and dashboard endpoints are wired in.
 
 ## Planned Structure
 

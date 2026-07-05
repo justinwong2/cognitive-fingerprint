@@ -84,6 +84,8 @@ Expected behavior:
 - Return overall steadiness trend.
 - Return plain-language feature group trends.
 - Return current alert tier and non-alarming copy.
+- Provide trend points suitable for weekly/monthly dashboard charts.
+- Include caregiver-visible access context once consent and auth are implemented.
 - Hide technical statistics unless a developer/debug mode explicitly allows them.
 
 ## Demo Endpoints

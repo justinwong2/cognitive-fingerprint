@@ -32,10 +32,23 @@ Build a demoable vertical slice:
 ### Desktop
 
 - Electron app with main process for capture and feature extraction.
-- Renderer displays self-dashboard, session stats, and demo controls.
+- Renderer displays the self/caregiver dashboard, session stats, and demo controls.
 - Local capture proves real input hooks work.
 - Classic NLP features are MVP default.
 - Optional semantic coherence uses a small local embedder if time permits.
+
+### Dashboard View
+
+The envisioned dashboard is one operational view shared by the monitored user and caregiver, with only cosmetic copy differences later:
+
+- Current state card using non-diagnostic language, such as "worth a gentle check-in."
+- Overall steadiness trend chart over recent weeks or months.
+- Plain-language feature group cards for typing rhythm, writing clarity, mouse steadiness, and routine shape.
+- Demo timeline showing stable baseline, recovered holiday dip, and sustained multi-signal shift.
+- Local session summary limited to aggregate status, never typed content or raw events.
+- Caregiver access panel showing who can view the dashboard.
+
+The first renderer prototype uses typed synthetic data and does not yet connect to the API. It is a design review target for M4 while capture, ingestion, detection, and persistence are still separate implementation slices.
 
 ### API
 

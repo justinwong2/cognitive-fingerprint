@@ -10,7 +10,13 @@ import {
   getRendererDevServerUrl,
   mainWindowOptions,
 } from "../src/main/window";
-import { desktopRendererToolingStatus, getRuntimeStatusText } from "../src/renderer/app";
+import {
+  dashboardPrototypeData,
+  desktopRendererToolingStatus,
+  getDashboardTitle,
+  getRuntimeStatusText,
+  renderApp,
+} from "../src/renderer/app";
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const desktopRoot = path.resolve(path.dirname(currentFilePath), "..");
@@ -41,7 +47,29 @@ describe("desktop tooling scaffold", () => {
   });
 
   it("exposes renderer runtime status text", () => {
-    expect(getRuntimeStatusText()).toBe("Runtime ready");
+    expect(getRuntimeStatusText()).toBe("Dashboard prototype ready");
+  });
+
+  it("labels the dashboard with plain-language user copy", () => {
+    expect(getDashboardTitle()).toBe("Mum's steadiness dashboard");
+    expect(dashboardPrototypeData.features.map((feature) => feature.label)).toEqual([
+      "Typing rhythm",
+      "Writing clarity",
+      "Mouse steadiness",
+      "Routine shape",
+    ]);
+  });
+
+  it("renders the dashboard without raw-content or diagnostic wording", () => {
+    const root = { innerHTML: "" } as HTMLElement;
+
+    renderApp(root);
+
+    const renderedText = root.innerHTML;
+    expect(renderedText).toContain("No typed content or raw input events are shown here.");
+    expect(renderedText).toContain("This is not a diagnosis");
+    expect(renderedText.toLowerCase()).not.toContain("dementia");
+    expect(renderedText.toLowerCase()).not.toContain("impairment");
   });
 
   it("points Electron at the built main process entry", () => {

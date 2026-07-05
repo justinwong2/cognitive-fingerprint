@@ -45,8 +45,10 @@ flowchart TB
 The desktop app is planned as an Electron application:
 
 - Main process: Windows-first global input hooks, idle/session detection, local feature extraction, optional local embedding batches, upload buffer.
-- Renderer process: self-dashboard, per-session stats window, demo controls.
+- Renderer process: self/caregiver dashboard, per-session stats window, demo controls.
 - Local processing: raw events and text content are ephemeral and never leave the device.
+
+The current renderer prototype is a static synthetic dashboard for design review. It shows the planned shared dashboard shape: an overall steadiness trend chart, plain-language feature group summaries, aggregate-only session status, demo story beats, and caregiver access visibility. It does not implement capture, ingestion, or detection.
 
 Primary feature groups:
 

@@ -141,12 +141,24 @@ Alert copy must avoid diagnostic wording.
 
 ## DashboardSummary
 
+Consumed by the shared user/caregiver dashboard. The dashboard should render
+plain-language labels and tier copy, not raw statistical feature names. Trend
+points should be sufficient for weekly/monthly charts without exposing raw
+feature payloads.
+
 ```json
 {
   "user_id": "usr_demo_001",
   "current_tier": "tier_1",
   "overall_label": "Overall steadiness",
-  "trend_points": [],
+  "trend_points": [
+    {
+      "date": "2026-07-04",
+      "label": "Jul W1",
+      "overall_score": 76.0,
+      "tier": "tier_1"
+    }
+  ],
   "feature_group_summaries": [
     {
       "group": "keystroke",

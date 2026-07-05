@@ -33,11 +33,23 @@ npm run check
 ```text
 src/main/       Electron main process, OS hooks, session detection
 src/preload/    Isolated preload bridge for future desktop APIs
-src/renderer/   UI, self-dashboard, demo controls
+src/renderer/   Synthetic dashboard prototype, future self-dashboard, demo controls
 src/features/   Keystroke, linguistic, mouse, and usage feature extraction
 src/sync/       Upload buffer, API client, retry behavior
 tests/          Desktop tests
 ```
+
+## Current Renderer Prototype
+
+The renderer currently contains a static, typed synthetic dashboard prototype. It shows:
+
+- Overall steadiness as a weekly trend chart.
+- Plain-language pattern groups, not raw statistical labels.
+- Current tier copy framed as a gentle check-in, not a diagnosis.
+- Local session status as aggregate-only information.
+- Caregiver access using the same-view model from the design doc.
+
+The prototype is not connected to the API and must not be treated as capture, ingestion, or detection implementation. When real dashboard data lands, keep the UI contract aligned with `docs/SCHEMAS.md#dashboardsummary` and preserve the non-diagnostic copy stance.
 
 ## Data Flow
 
@@ -56,6 +68,7 @@ tests/          Desktop tests
 - Upload payloads must match `docs/SCHEMAS.md#dailyfeaturevector`.
 - Demo controls must be disabled outside local/demo modes.
 - UI labels should be plain-language, not raw technical statistics, except in explicitly local developer/demo views.
+- Dashboard and alert copy should avoid clinical certainty and should present Tier 2 as "worth a conversation/check-up" rather than a diagnosis.
 
 ## Runtime Configuration
 
