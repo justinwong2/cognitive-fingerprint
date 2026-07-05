@@ -2,6 +2,10 @@ import type { CapturedInputEvent } from "./capture";
 
 export const DEFAULT_SESSION_IDLE_TIMEOUT_MS = 5 * 60 * 1_000;
 export const DEFAULT_PAUSE_THRESHOLD_MS = 2_000;
+// Rest between two mouse gestures that starts a new movement episode. Kept much
+// shorter than the pause threshold: a brief stop should split a movement without
+// being counted as a (deliberately long) keystroke/mouse "pause".
+export const DEFAULT_MOVEMENT_EPISODE_GAP_MS = 350;
 
 export interface CurrentSessionStats {
   sessionId: string;
@@ -54,6 +58,7 @@ export interface SessionIngestResult {
 export interface SessionFeatureTrackerOptions {
   idleTimeoutMs?: number;
   pauseThresholdMs?: number;
+  movementEpisodeGapMs?: number;
 }
 
 interface OpenSessionState {
@@ -70,6 +75,7 @@ interface OpenSessionState {
   mouseSpeeds: number[];
   mousePauseCount: number;
   mouseMovementCount: number;
+  movementEpisodeActive: boolean;
   mousePauseDurationsMs: number[];
   mousePathEfficiencySamples: number[];
   mouseClickCount: number;
@@ -89,12 +95,14 @@ const BACKSPACE_OR_DELETE_KEYCODES = new Set([14, 211]);
 export class SessionFeatureTracker {
   private readonly idleTimeoutMs: number;
   private readonly pauseThresholdMs: number;
+  private readonly movementEpisodeGapMs: number;
   private currentSession: OpenSessionState | undefined;
   private nextSessionSequence = 1;
 
   constructor(options: SessionFeatureTrackerOptions = {}) {
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_SESSION_IDLE_TIMEOUT_MS;
     this.pauseThresholdMs = options.pauseThresholdMs ?? DEFAULT_PAUSE_THRESHOLD_MS;
+    this.movementEpisodeGapMs = options.movementEpisodeGapMs ?? DEFAULT_MOVEMENT_EPISODE_GAP_MS;
   }
 
   ingest(event: CapturedInputEvent): SessionIngestResult {
@@ -158,6 +166,7 @@ export class SessionFeatureTracker {
       mouseSpeeds: [],
       mousePauseCount: 0,
       mouseMovementCount: 0,
+      movementEpisodeActive: false,
       mousePauseDurationsMs: [],
       mousePathEfficiencySamples: [],
       mouseClickCount: 0,
@@ -215,8 +224,21 @@ export class SessionFeatureTracker {
         session.mousePauseDurationsMs.push(elapsedMs);
       }
 
+      // A rest longer than the (shorter) episode gap ends the current movement
+      // episode so the next motion starts a fresh one. Separate from the pause
+      // threshold above, which stays deliberately long for pause counting.
+      if (elapsedMs > this.movementEpisodeGapMs) {
+        session.movementEpisodeActive = false;
+      }
+
       if (distance > 0) {
-        session.mouseMovementCount += 1;
+        // Count discrete movement episodes (gesture-level, matching Seelye's
+        // "number of moves"), not raw hardware samples: a continuous sweep is
+        // one episode; a new one is only counted after the mouse has rested.
+        if (!session.movementEpisodeActive) {
+          session.mouseMovementCount += 1;
+          session.movementEpisodeActive = true;
+        }
 
         if (elapsedMs > 0) {
           session.mouseSpeeds.push(distance / (elapsedMs / 1_000));

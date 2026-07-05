@@ -273,6 +273,15 @@ live mouse movement stats without storing raw coordinates or buttons. Daily
 rollup in `desktop/src/sync/dayStore.ts` populates the full M1 `mouse` group, and
 the renderer surfaces both stored mouse fields and local live mouse stats.
 
+Follow-up refinement (2026-07-05): `movement_count` now counts discrete movement
+*episodes* — a bout of motion bounded by a rest longer than a dedicated
+`movementEpisodeGapMs` (default 350 ms) — instead of one per raw hardware move
+sample. A continuous sweep is a single move regardless of pixel length or the
+hook's sampling rate, matching Seelye's gesture-level "number of moves" and
+making the live figure intuitive. The episode gap is a separate `SessionFeatureTracker`
+option, deliberately much shorter than the 2 s pause threshold so a brief stop
+splits a movement without inflating keystroke/mouse pause counts.
+
 ---
 
 ## Deferred (not in these slices — see plan §8)

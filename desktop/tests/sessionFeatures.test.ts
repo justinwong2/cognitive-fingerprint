@@ -168,6 +168,47 @@ describe("session feature tracker", () => {
     expect(afterIdle.closedSession?.mousePauseDurationMeanMs).toBe(1_500);
     expect(secondSession?.mousePauseDurationMeanMs).toBeNull();
   });
+
+  it("counts a continuous sweep as one movement episode and a post-pause sweep as another", () => {
+    const tracker = new SessionFeatureTracker({ pauseThresholdMs: 1_000 });
+
+    // One smooth sweep sampled as many small deltas: a single movement episode.
+    tracker.ingest({ type: "mouse-move", x: 0, y: 0, timestamp: 0 });
+    tracker.ingest({ type: "mouse-move", x: 10, y: 0, timestamp: 50 });
+    tracker.ingest({ type: "mouse-move", x: 20, y: 0, timestamp: 100 });
+    tracker.ingest({ type: "mouse-move", x: 30, y: 0, timestamp: 150 });
+
+    // Rest beyond the pause threshold, then move again: a second episode.
+    tracker.ingest({ type: "mouse-move", x: 40, y: 0, timestamp: 2_000 });
+    tracker.ingest({ type: "mouse-move", x: 50, y: 0, timestamp: 2_050 });
+
+    const closed = tracker.forceCloseCurrentSession(60_000);
+
+    expect(closed?.mouseMovementCount).toBe(2);
+    expect(closed?.mousePauseCount).toBe(1);
+  });
+
+  it("splits movement episodes on the configured gap, independent of the pause threshold", () => {
+    // A 500ms stop splits into two episodes when the episode gap is 400ms, and
+    // the stop is below the 2s pause threshold so it is not counted as a pause.
+    const fineTracker = new SessionFeatureTracker({ movementEpisodeGapMs: 400 });
+    fineTracker.ingest({ type: "mouse-move", x: 0, y: 0, timestamp: 0 });
+    fineTracker.ingest({ type: "mouse-move", x: 10, y: 0, timestamp: 100 });
+    fineTracker.ingest({ type: "mouse-move", x: 20, y: 0, timestamp: 600 });
+    const fine = fineTracker.forceCloseCurrentSession(60_000);
+
+    expect(fine?.mouseMovementCount).toBe(2);
+    expect(fine?.mousePauseCount).toBe(0);
+
+    // The same 500ms stop stays a single episode under a coarser 2s episode gap.
+    const coarseTracker = new SessionFeatureTracker({ movementEpisodeGapMs: 2_000 });
+    coarseTracker.ingest({ type: "mouse-move", x: 0, y: 0, timestamp: 0 });
+    coarseTracker.ingest({ type: "mouse-move", x: 10, y: 0, timestamp: 100 });
+    coarseTracker.ingest({ type: "mouse-move", x: 20, y: 0, timestamp: 600 });
+    const coarse = coarseTracker.forceCloseCurrentSession(60_000);
+
+    expect(coarse?.mouseMovementCount).toBe(1);
+  });
 });
 
 function collectObjectKeys(value: unknown): string[] {
