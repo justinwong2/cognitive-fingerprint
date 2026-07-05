@@ -117,6 +117,27 @@ describe("input capture", () => {
     });
   });
 
+  it("resets live timing stats when the open session is force-closed", () => {
+    const tracker = new LiveInputStatsTracker();
+
+    tracker.ingest({ type: "key-down", keycode: 30, timestamp: 1_000 });
+    tracker.ingest({ type: "key-up", keycode: 30, timestamp: 1_080 });
+
+    expect(tracker.forceCloseCurrentSession()).toEqual({
+      keystrokeCount: 0,
+      flightTimeMedianMs: null,
+      updatedAt: null,
+    });
+
+    tracker.ingest({ type: "key-down", keycode: 31, timestamp: 1_200 });
+
+    expect(tracker.getSnapshot()).toEqual({
+      keystrokeCount: 1,
+      flightTimeMedianMs: null,
+      updatedAt: 1_200,
+    });
+  });
+
   it("uses native event timestamps when the hook provides them", async () => {
     const hook = new FakeNativeInputHook();
     const capture = createInputCapture({

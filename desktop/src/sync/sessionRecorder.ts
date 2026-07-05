@@ -10,6 +10,7 @@ export interface ClosedSessionSink {
 }
 
 export interface SessionFeatureRecorder {
+  forceCloseCurrentSession: (endedAt?: number) => Promise<SessionFeatureRecord | undefined>;
   stop: () => void;
 }
 
@@ -19,16 +20,26 @@ export function createSessionFeatureRecorder(
   options: SessionFeatureTrackerOptions = {},
 ): SessionFeatureRecorder {
   const tracker = new SessionFeatureTracker(options);
+  const persistClosedSession = async (
+    session: SessionFeatureRecord,
+  ): Promise<SessionFeatureRecord> => {
+    await Promise.resolve(sink.appendClosedSession(session));
+    return session;
+  };
   const unsubscribe = capture.subscribe((event) => {
     const result = tracker.ingest(event);
     if (result.closedSession) {
-      void Promise.resolve(sink.appendClosedSession(result.closedSession)).catch(() => {
+      void persistClosedSession(result.closedSession).catch(() => {
         console.error("Closed session aggregate persistence failed.");
       });
     }
   });
 
   return {
+    async forceCloseCurrentSession(endedAt?: number): Promise<SessionFeatureRecord | undefined> {
+      const closedSession = tracker.forceCloseCurrentSession(endedAt);
+      return closedSession ? persistClosedSession(closedSession) : undefined;
+    },
     stop: unsubscribe,
   };
 }

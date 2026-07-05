@@ -2,13 +2,18 @@ import { app, BrowserWindow } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { registerDailyFeatureIpc } from "./dailyFeatureIpc";
+import {
+  registerDailyFeatureIpc,
+  startPeriodicDailyFeatureFlush,
+  type PeriodicDailyFeatureFlushRegistration,
+} from "./dailyFeatureIpc";
 import { registerLiveStatsIpc, type LiveStatsIpcRegistration } from "./liveStatsIpc";
 import { createMainWindowOptions, getRendererDevServerUrl } from "./window";
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const currentDirectory = path.dirname(currentFilePath);
 let liveStatsIpcRegistration: LiveStatsIpcRegistration | undefined;
+let periodicDailyFeatureFlushRegistration: PeriodicDailyFeatureFlushRegistration | undefined;
 
 export async function createMainWindow(): Promise<BrowserWindow> {
   const preloadPath = path.join(currentDirectory, "../preload/index.cjs");
@@ -31,10 +36,20 @@ function openMainWindow(): void {
 }
 
 void app.whenReady().then(() => {
-  const dailyFeatureRuntime = registerDailyFeatureIpc({ userDataPath: app.getPath("userData") });
+  const userDataPath = app.getPath("userData");
+  const dailyFeatureRuntime = registerDailyFeatureIpc({
+    userDataPath,
+    async forceCloseCurrentSession() {
+      const closedSession =
+        await liveStatsIpcRegistration?.sessionRecorder?.forceCloseCurrentSession();
+      liveStatsIpcRegistration?.broadcaster.forceCloseCurrentSession();
+      return closedSession;
+    },
+  });
   liveStatsIpcRegistration = registerLiveStatsIpc(undefined, {
     closedSessionSink: dailyFeatureRuntime.dayStateStore,
   });
+  periodicDailyFeatureFlushRegistration = startPeriodicDailyFeatureFlush(dailyFeatureRuntime);
   openMainWindow();
 
   app.on("activate", () => {
@@ -45,6 +60,8 @@ void app.whenReady().then(() => {
 });
 
 app.on("before-quit", () => {
+  periodicDailyFeatureFlushRegistration?.stop();
+  periodicDailyFeatureFlushRegistration = undefined;
   liveStatsIpcRegistration?.stop();
   liveStatsIpcRegistration = undefined;
 });

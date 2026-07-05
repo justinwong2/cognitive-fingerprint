@@ -142,6 +142,11 @@ export class LiveInputStatsTracker {
     return undefined;
   }
 
+  forceCloseCurrentSession(endedAt?: number): LiveInputStats | undefined {
+    const closedSession = this.sessionTracker.forceCloseCurrentSession(endedAt);
+    return closedSession ? this.getSnapshot() : undefined;
+  }
+
   getSnapshot(): LiveInputStats {
     const currentSession = this.sessionTracker.getCurrentSession();
 
@@ -154,6 +159,7 @@ export class LiveInputStatsTracker {
 }
 
 export interface LiveStatsBroadcaster {
+  forceCloseCurrentSession: (endedAt?: number) => LiveInputStats | undefined;
   getSnapshot: () => LiveInputStats;
   stop: () => void;
 }
@@ -171,6 +177,13 @@ export function createLiveStatsBroadcaster(
   });
 
   return {
+    forceCloseCurrentSession(endedAt?: number): LiveInputStats | undefined {
+      const stats = tracker.forceCloseCurrentSession(endedAt);
+      if (stats) {
+        publishStats(stats);
+      }
+      return stats;
+    },
     getSnapshot: () => tracker.getSnapshot(),
     stop: unsubscribe,
   };

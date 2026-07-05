@@ -3,7 +3,8 @@ import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeat
 export const desktopRendererToolingStatus = "ready" as const;
 
 interface DailyFeatureBridge {
-  uploadTodayDailyFeature: () => Promise<unknown>;
+  flushNow: () => Promise<unknown>;
+  uploadTodayDailyFeature?: () => Promise<unknown>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
 }
 
@@ -100,8 +101,8 @@ export function renderApp(root: HTMLElement): void {
         ${renderLiveStatsMarkup(EMPTY_LIVE_STATS)}
       </section>
       <section class="toolbar" aria-label="Daily feature controls">
-        <button class="primary-action" type="button" data-upload-today-vector>
-          Upload today
+        <button class="primary-action" type="button" data-flush-now>
+          Flush now
         </button>
         <button class="secondary-action" type="button" data-refresh-latest>
           Refresh
@@ -117,13 +118,13 @@ export function renderApp(root: HTMLElement): void {
   const bridge = getDailyFeatureBridge();
   const content = root.querySelector<HTMLElement>("[data-dashboard-content]");
   const operationStatus = root.querySelector<HTMLElement>("[data-operation-status]");
-  const uploadButton = root.querySelector<HTMLButtonElement>("[data-upload-today-vector]");
+  const flushButton = root.querySelector<HTMLButtonElement>("[data-flush-now]");
   const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh-latest]");
   const liveStatsPanel = root.querySelector<HTMLElement>("[data-live-stats-panel]");
 
   bindLiveStatsPanel(liveStatsPanel);
 
-  if (!bridge || !content || !operationStatus || !uploadButton || !refreshButton) {
+  if (!bridge || !content || !operationStatus || !flushButton || !refreshButton) {
     return;
   }
 
@@ -139,14 +140,14 @@ export function renderApp(root: HTMLElement): void {
     }
   };
 
-  uploadButton.addEventListener("click", () => {
+  flushButton.addEventListener("click", () => {
     void (async () => {
-      operationStatus.textContent = "Uploading today's vector";
+      operationStatus.textContent = "Flushing today's vector";
       try {
-        await bridge.uploadTodayDailyFeature();
+        await bridge.flushNow();
         await loadLatest();
       } catch {
-        operationStatus.textContent = "Upload unavailable";
+        operationStatus.textContent = "Flush unavailable";
       }
     })();
   });

@@ -1,4 +1,5 @@
 export const DAILY_FEATURE_CHANNELS = {
+  flushNow: "daily-features:flush-now",
   uploadToday: "daily-features:upload-today",
   fetchLatest: "daily-features:fetch-latest",
 } as const;

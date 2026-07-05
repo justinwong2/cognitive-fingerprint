@@ -197,11 +197,16 @@ flushes automatically so the app also behaves like a real client.
 
 ### Acceptance criteria
 
-- [ ] "Flush now" button force-closes the current session, re-rolls today's vector, and POSTs it.
-- [ ] Repeated presses update the same `(user_id, date)` row and the dashboard "today" point moves live.
-- [ ] A low-frequency periodic timer flushes automatically.
-- [ ] Upload payload contains only aggregate numerics + identifiers and the bearer header (no prohibited fields) — asserted by test.
-- [ ] Vitest covers the force-close → re-roll → upload path and payload shape.
+- [x] "Flush now" button force-closes the current session, re-rolls today's vector, and POSTs it.
+- [x] Repeated presses update the same `(user_id, date)` row and the dashboard "today" point moves live.
+- [x] A low-frequency periodic timer flushes automatically.
+- [x] Upload payload contains only aggregate numerics + identifiers and the bearer header (no prohibited fields) — asserted by test.
+- [x] Vitest covers the force-close → re-roll → upload path and payload shape.
+
+Implementation note: `desktop/src/sync/sessionRecorder.ts` exposes an awaited
+manual force-close path, `desktop/src/main/dailyFeatureIpc.ts` owns `flushNow()`
+and the low-frequency periodic flush timer, and the renderer's primary action now
+calls `dailyFeatures.flushNow()` before refreshing latest readback.
 
 ### Blocked by
 
