@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings, get_settings
 from app.main import create_app
 
-VALID_PAYLOAD = {"caregiver_email": "caregiver@example.test"}
+VALID_PAYLOAD = {"caregiver_email": "caregiver@example.com"}
 
 
 def _client_with_settings(**overrides: object) -> TestClient:
@@ -77,7 +77,7 @@ def test_send_tier2_alert_never_logs_caregiver_email(caplog: pytest.LogCaptureFi
 
         client.post(
             "/v1/demo/send-tier2-alert",
-            json={"caregiver_email": "secret-caregiver@example.test"},
+            json={"caregiver_email": "secret-caregiver@example.com"},
         )
 
-    assert "secret-caregiver@example.test" not in caplog.text
+    assert "secret-caregiver@example.com" not in caplog.text

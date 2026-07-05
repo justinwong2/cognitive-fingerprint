@@ -11,7 +11,7 @@
     <mj-section background-color="#FAF8F3" border-radius="12px" padding="40px 32px">
       <mj-column>
         <mj-text font-size="13px" letter-spacing="0.06em" color="#8AA399" text-transform="uppercase" padding-bottom="8px">
-          Cognitive Fingerprint
+          A steadiness check-in
         </mj-text>
 
         <mj-text font-size="21px" line-height="30px" color="#3A3E3B" padding-bottom="16px">
