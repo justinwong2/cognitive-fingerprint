@@ -26,6 +26,7 @@ def test_cli_evaluate_prints_table_and_report_path(capsys: pytest.CaptureFixture
     out = capsys.readouterr().out
     assert exit_code == 0
     assert "stub-zscore-v0" in out
+    assert "profile: tune" in out
     assert "report written:" in out
 
 
@@ -42,3 +43,24 @@ def test_cli_evaluate_reports_config_error_cleanly(
     captured = capsys.readouterr()
     assert exit_code == 2
     assert "error:" in captured.err
+
+
+@pytest.mark.synthetic
+@pytest.mark.integration
+def test_cli_evaluate_accepts_report_profile(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = cli.main(["evaluate", "--profile", "report"])
+
+    out = capsys.readouterr().out
+    assert exit_code == 0
+    assert "profile: report" in out
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_cli_rejects_seed_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["evaluate", "--seed", "123"])
+
+    captured = capsys.readouterr()
+    assert excinfo.value.code == 2
+    assert "unrecognized arguments" in captured.err

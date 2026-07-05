@@ -169,7 +169,6 @@ class SyntheticConfig(BaseModel):
     """Top-level synthetic-world configuration."""
 
     schema_version: str = Field(min_length=1, max_length=32)
-    master_seed: int = Field(ge=0)
     cohort: CohortConfig
     drift: DriftConfig
     confounds: ConfoundConfig

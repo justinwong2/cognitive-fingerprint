@@ -6,7 +6,6 @@
 # profile code owns tune/report namespaces.
 
 schema_version: "2026-07-04"
-master_seed: 20260705
 
 cohort:
   stable_users: 100

@@ -2,6 +2,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+import yaml
 
 from app.synthetic.config import (
     DEFAULT_CONFIG_PATH,
@@ -30,6 +31,7 @@ def test_default_config_loads_through_pydantic() -> None:
     assert config.cohort.drift_users == 50
     assert config.cohort.confound_users == 50
     assert config.cohort.duration_days == 180
+    assert "master_seed" not in config.model_dump(mode="json")
     assert config.drift.onset_start_day <= config.drift.onset_end_day
     assert 42 <= config.drift.ramp_min_days <= config.drift.ramp_max_days <= 56
 
@@ -93,3 +95,17 @@ def test_invalid_config_fails_with_clear_error(tmp_path: Path) -> None:
 def test_missing_config_file_raises_config_error(tmp_path: Path) -> None:
     with pytest.raises(ConfigError):
         load_config(tmp_path / "does-not-exist.yaml")
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_seed_is_not_settable_in_yaml(tmp_path: Path) -> None:
+    payload = yaml.safe_load(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
+    payload["master_seed"] = 123
+    seeded = tmp_path / "seeded.yaml"
+    seeded.write_text(yaml.safe_dump(payload), encoding="utf-8")
+
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(seeded)
+
+    assert "master_seed" in str(excinfo.value)

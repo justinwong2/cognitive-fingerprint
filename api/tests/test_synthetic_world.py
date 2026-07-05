@@ -56,8 +56,8 @@ def test_days_are_strictly_date_ascending(config) -> None:
 @pytest.mark.synthetic
 @pytest.mark.unit
 def test_same_seed_is_byte_identical_and_different_seed_differs(config) -> None:
-    first = generate_cohorts(config)
-    second = generate_cohorts(config)
+    first = generate_cohorts(config, master_seed=0)
+    second = generate_cohorts(config, master_seed=0)
 
     def snapshot(cohorts):
         return [
@@ -71,8 +71,7 @@ def test_same_seed_is_byte_identical_and_different_seed_differs(config) -> None:
 
     assert snapshot(first) == snapshot(second)
 
-    other = config.model_copy(update={"master_seed": config.master_seed + 1})
-    assert snapshot(generate_cohorts(other)) != snapshot(first)
+    assert snapshot(generate_cohorts(config, master_seed=1)) != snapshot(first)
 
 
 @pytest.mark.synthetic

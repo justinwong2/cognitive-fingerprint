@@ -1,7 +1,6 @@
 """CLI entry point: ``python -m app.synthetic evaluate``.
 
-Slice 1 wires only ``evaluate`` (in-memory, no DB, no Docker). ``seed-demo``
-lands in slice 6.
+``evaluate`` runs in memory (no DB, no Docker). ``seed-demo`` lands in slice 6.
 """
 
 from __future__ import annotations
@@ -27,6 +26,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Path to a synthetic config YAML (defaults to the packaged default.yaml).",
     )
+    evaluate.add_argument(
+        "--profile",
+        choices=("tune", "report"),
+        default="tune",
+        help="Evaluation seed profile; tune/report are disjoint code-owned namespaces.",
+    )
     return parser
 
 
@@ -41,7 +46,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 2
 
-        report = run_evaluation(config)
+        report = run_evaluation(config, profile=args.profile)
         path = write_report(report)
         print(format_console_table(report))
         print(f"\nreport written: {path}")

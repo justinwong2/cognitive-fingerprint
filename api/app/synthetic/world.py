@@ -69,6 +69,7 @@ class GeneratedUser:
 
     user_id: str
     device_id: str
+    generation_seed: tuple[int, int]
     cohort: str
     usage_rhythm: UsageRhythm
     drift_onset_day: int | None
@@ -284,12 +285,13 @@ def _is_in_window(day_index: int, start_day: int | None, end_day: int | None) ->
 def _generate_user(
     config: SyntheticConfig,
     *,
+    master_seed: int,
     user_index: int,
     cohort: str,
     is_drift: bool,
     confound_kind: ConfoundKind = ConfoundKind.NONE,
 ) -> GeneratedUser:
-    rng = _user_rng(config.master_seed, user_index)
+    rng = _user_rng(master_seed, user_index)
     baseline, noise_sds, loadings = _draw_user_priors(config, rng)
     usage_rhythm = _sample_usage_rhythm(config, rng)
     latent_state = rng.normal(0.0, config.latent_state.initial_sd)
@@ -307,10 +309,10 @@ def _generate_user(
 
     confound_start_day, confound_end_day = _draw_confound_window(config, rng, confound_kind)
     if confound_kind == ConfoundKind.NONE:
-        user_id = f"syn_{cohort}_{user_index:04d}"
+        user_id = f"syn_{master_seed:05d}_{cohort}_{user_index:04d}"
     else:
-        user_id = f"syn_{cohort}_{confound_kind.value}_{user_index:04d}"
-    device_id = f"dev_syn_{user_index:04d}"
+        user_id = f"syn_{master_seed:05d}_{cohort}_{confound_kind.value}_{user_index:04d}"
+    device_id = f"dev_syn_{master_seed:05d}_{user_index:04d}"
 
     ground_truth: list[GroundTruthDay] = []
     days: list[DailyFeatureVectorRequest] = []
@@ -429,6 +431,7 @@ def _generate_user(
     return GeneratedUser(
         user_id=user_id,
         device_id=device_id,
+        generation_seed=(master_seed, user_index),
         cohort=cohort,
         usage_rhythm=usage_rhythm,
         drift_onset_day=drift_onset_day,
@@ -443,22 +446,35 @@ def _generate_user(
     )
 
 
-def generate_cohorts(config: SyntheticConfig) -> Cohorts:
+def generate_cohorts(config: SyntheticConfig, *, master_seed: int = 0) -> Cohorts:
     """Generate stable, drift, and confound cohorts deterministically."""
 
     stable = [
-        _generate_user(config, user_index=i, cohort="stable", is_drift=False)
+        _generate_user(
+            config,
+            master_seed=master_seed,
+            user_index=i,
+            cohort="stable",
+            is_drift=False,
+        )
         for i in range(config.cohort.stable_users)
     ]
     drift_offset = config.cohort.stable_users
     drift = [
-        _generate_user(config, user_index=drift_offset + i, cohort="drift", is_drift=True)
+        _generate_user(
+            config,
+            master_seed=master_seed,
+            user_index=drift_offset + i,
+            cohort="drift",
+            is_drift=True,
+        )
         for i in range(config.cohort.drift_users)
     ]
     confound_offset = config.cohort.stable_users + config.cohort.drift_users
     confound = [
         _generate_user(
             config,
+            master_seed=master_seed,
             user_index=confound_offset + i,
             cohort="confound",
             is_drift=False,

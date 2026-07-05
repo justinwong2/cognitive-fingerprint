@@ -155,12 +155,12 @@ profile, sweep curve, and per-cohort breakdowns.
 
 ### Acceptance criteria
 
-- [ ] All metric definitions computed exactly as specified in plan §4 (unit tests on tiny hand-built tier timelines with known FP/TTD/user-week answers).
-- [ ] MDD sweep produces a detection-rate-per-magnitude curve and the derived MDD value.
-- [ ] `--profile tune` and `--profile report` generate provably disjoint user sets (test: zero seed overlap); report JSON records the profile.
-- [ ] Seeds are not settable via YAML or flags; attempting so fails.
-- [ ] All output labeled `detector: stub-zscore-v0`; stub's expected confound failures visibly reported, not hidden.
-- [ ] Full `evaluate --profile tune` (three cohorts + sweep) completes in well under a minute on a laptop.
+- [x] All metric definitions computed exactly as specified in plan §4 (unit tests on tiny hand-built tier timelines with known FP/TTD/user-week answers).
+- [x] MDD sweep produces a detection-rate-per-magnitude curve and the derived MDD value.
+- [x] `--profile tune` and `--profile report` generate provably disjoint user sets (test: zero seed overlap); report JSON records the profile.
+- [x] Seeds are not settable via YAML or flags; attempting so fails.
+- [x] All output labeled `detector: stub-zscore-v0`; stub's expected confound failures visibly reported, not hidden.
+- [x] Full `evaluate --profile tune` (three cohorts + sweep) completes in well under a minute on a laptop.
 
 ### Blocked by
 
