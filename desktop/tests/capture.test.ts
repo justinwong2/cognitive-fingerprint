@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  createInputCapture,
+  LiveInputStatsTracker,
+  type CapturedInputEvent,
+  type NativeInputHook,
+  type NativeInputHookEvent,
+} from "../src/features/capture";
+
+class FakeNativeInputHook implements NativeInputHook {
+  readonly listeners = new Map<NativeInputHookEvent, Array<(event: unknown) => void>>();
+  started = false;
+  stopped = false;
+
+  on(event: NativeInputHookEvent, listener: (event: unknown) => void): this {
+    const listeners = this.listeners.get(event) ?? [];
+    listeners.push(listener);
+    this.listeners.set(event, listeners);
+    return this;
+  }
+
+  off(event: NativeInputHookEvent, listener: (event: unknown) => void): this {
+    this.listeners.set(
+      event,
+      (this.listeners.get(event) ?? []).filter((candidate) => candidate !== listener),
+    );
+    return this;
+  }
+
+  start(): void {
+    this.started = true;
+  }
+
+  stop(): void {
+    this.stopped = true;
+  }
+
+  emit(event: NativeInputHookEvent, payload: unknown): void {
+    for (const listener of this.listeners.get(event) ?? []) {
+      listener(payload);
+    }
+  }
+}
+
+describe("input capture", () => {
+  it("normalizes keyboard and mouse events into a transient typed stream", async () => {
+    const hook = new FakeNativeInputHook();
+    const timestamps = [1000, 1015, 1030, 1045, 1060];
+    const capture = createInputCapture({
+      hook,
+      now: () => timestamps.shift() ?? 2000,
+    });
+    const events: CapturedInputEvent[] = [];
+
+    const unsubscribe = capture.subscribe((event) => {
+      events.push(event);
+    });
+
+    await capture.start();
+    hook.emit("keydown", { keycode: 30, x: 111, y: 222, text: "a" });
+    hook.emit("keyup", { keycode: 30 });
+    hook.emit("mousemove", { x: 12, y: 34, keycode: 30 });
+    hook.emit("mousedown", { button: 1, x: 12, y: 34 });
+    hook.emit("mouseup", { button: 1, x: 13, y: 35 });
+    unsubscribe();
+    capture.stop();
+
+    expect(hook.started).toBe(true);
+    expect(hook.stopped).toBe(true);
+    expect(events).toEqual([
+      { type: "key-down", keycode: 30, timestamp: 1000 },
+      { type: "key-up", keycode: 30, timestamp: 1015 },
+      { type: "mouse-move", x: 12, y: 34, timestamp: 1030 },
+      { type: "mouse-down", button: 1, x: 12, y: 34, timestamp: 1045 },
+      { type: "mouse-up", button: 1, x: 13, y: 35, timestamp: 1060 },
+    ]);
+    expect(JSON.stringify(events)).not.toContain("text");
+  });
+
+  it("computes keystroke count and release-to-press flight-time median", () => {
+    const tracker = new LiveInputStatsTracker();
+
+    expect(tracker.getSnapshot()).toEqual({
+      keystrokeCount: 0,
+      flightTimeMedianMs: null,
+      updatedAt: null,
+    });
+
+    tracker.ingest({ type: "key-up", keycode: 30, timestamp: 1000 });
+    tracker.ingest({ type: "key-down", keycode: 31, timestamp: 1130 });
+    tracker.ingest({ type: "key-up", keycode: 31, timestamp: 1190 });
+    tracker.ingest({ type: "key-down", keycode: 32, timestamp: 1290 });
+
+    expect(tracker.getSnapshot()).toEqual({
+      keystrokeCount: 2,
+      flightTimeMedianMs: 115,
+      updatedAt: 1290,
+    });
+  });
+
+  it("uses native event timestamps when the hook provides them", async () => {
+    const hook = new FakeNativeInputHook();
+    const capture = createInputCapture({
+      hook,
+      now: () => 5000,
+    });
+    const events: CapturedInputEvent[] = [];
+
+    capture.subscribe((event) => {
+      events.push(event);
+    });
+
+    await capture.start();
+    hook.emit("keydown", { keycode: 30, time: 1234 });
+
+    expect(events).toEqual([{ type: "key-down", keycode: 30, timestamp: 1234 }]);
+  });
+
+  it("detaches native listeners when startup fails before the hook is marked started", async () => {
+    const hook = new FakeNativeInputHook();
+    hook.start = () => {
+      throw new Error("native hook unavailable");
+    };
+    const capture = createInputCapture({ hook });
+
+    await expect(capture.start()).rejects.toThrow("native hook unavailable");
+    expect([...hook.listeners.values()].flat()).toHaveLength(5);
+
+    capture.stop();
+
+    expect([...hook.listeners.values()].flat()).toHaveLength(0);
+    expect(hook.stopped).toBe(false);
+  });
+});

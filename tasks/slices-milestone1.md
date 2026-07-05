@@ -84,9 +84,15 @@ verification on the actual machine before downstream work builds on it.
 
 - [ ] `uiohook-napi` builds and streams keyboard + mouse events in `dev` mode on Win11 x64 / Electron 43.
 - [ ] Same verified in packaged/`build` mode; any AV or permission prompt documented.
-- [ ] Live-stats panel in the renderer shows keystroke count and current flight-time median updating live via IPC.
-- [ ] Capture layer exposes a typed event-stream seam (documented) for a future text-buffer subscriber; no text assembled.
-- [ ] No raw keycodes, coordinates, or event payloads are logged (review/lint guard).
+- [x] Live-stats panel in the renderer shows keystroke count and current flight-time median updating live via IPC.
+- [x] Capture layer exposes a typed event-stream seam (documented) for a future text-buffer subscriber; no text assembled.
+- [x] No raw keycodes, coordinates, or event payloads are logged (review/lint guard).
+
+Implementation note: `uiohook-napi@1.5.5` is installed and wired through
+`desktop/src/features/capture.ts`, `desktop/src/main/liveStatsIpc.ts`,
+`desktop/src/preload/index.ts`, and the renderer live-stats panel. Remaining
+open items require HITL verification by running the app on the Win11 x64 demo
+machine in dev and built modes and typing/moving the mouse.
 
 ### Blocked by
 

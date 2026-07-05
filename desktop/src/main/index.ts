@@ -3,10 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { registerDailyFeatureIpc } from "./dailyFeatureIpc";
+import { registerLiveStatsIpc, type LiveStatsIpcRegistration } from "./liveStatsIpc";
 import { createMainWindowOptions, getRendererDevServerUrl } from "./window";
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const currentDirectory = path.dirname(currentFilePath);
+let liveStatsIpcRegistration: LiveStatsIpcRegistration | undefined;
 
 export async function createMainWindow(): Promise<BrowserWindow> {
   const preloadPath = path.join(currentDirectory, "../preload/index.cjs");
@@ -30,6 +32,7 @@ function openMainWindow(): void {
 
 void app.whenReady().then(() => {
   registerDailyFeatureIpc();
+  liveStatsIpcRegistration = registerLiveStatsIpc();
   openMainWindow();
 
   app.on("activate", () => {
@@ -37,6 +40,11 @@ void app.whenReady().then(() => {
       openMainWindow();
     }
   });
+});
+
+app.on("before-quit", () => {
+  liveStatsIpcRegistration?.stop();
+  liveStatsIpcRegistration = undefined;
 });
 
 app.on("window-all-closed", () => {

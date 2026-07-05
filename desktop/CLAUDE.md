@@ -39,6 +39,13 @@ src/sync/       Upload buffer, API client, retry behavior
 tests/          Desktop tests
 ```
 
+Current M1 capture paths:
+
+- `src/features/capture.ts` owns the `uiohook-napi` adapter, normalized in-memory input stream, and live timing stats.
+- `src/main/liveStatsIpc.ts` starts capture in the Electron main process and publishes aggregate live stats to renderer windows.
+- `src/preload/index.ts` exposes the isolated live-stats subscription bridge.
+- `src/renderer/app.ts` renders the local live-stats panel.
+
 ## Data Flow
 
 1. Capture raw local input events.
@@ -51,6 +58,7 @@ tests/          Desktop tests
 ## Invariants
 
 - Raw text and raw input events never leave the device.
+- Renderer live stats receive only aggregate counts/medians, never keycodes, buttons, coordinates, or raw event payloads.
 - Password fields and sensitive contexts must be excluded from text processing.
 - Foreground context should be coarse category only, not full private titles.
 - Upload payloads must match `docs/SCHEMAS.md#dailyfeaturevector`.

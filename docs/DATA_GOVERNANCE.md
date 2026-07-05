@@ -24,6 +24,11 @@ This document is the source of truth for privacy, consent, storage, logging, ret
 5. API stores aggregates, baselines, consent/caregiver mappings, and alert dedup state.
 6. API sends high-confidence opt-in caregiver alerts through email.
 
+M1 live-stats note: the Electron main process may normalize transient keycodes,
+buttons, coordinates, and timestamps in memory so local feature subscribers can
+compute timing aggregates. The renderer live-stats IPC channel receives only
+aggregate counts and medians.
+
 ## Allowed Persistence
 
 Desktop may persist:

@@ -32,7 +32,8 @@ body {
 }
 
 .dashboard-header,
-.toolbar {
+.toolbar,
+.live-stats {
   display: flex;
   width: 100%;
   align-items: center;
@@ -74,6 +75,41 @@ dl {
 
 .toolbar {
   justify-content: flex-start;
+}
+
+.live-stats {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.live-stats .section-heading {
+  margin-bottom: 14px;
+}
+
+.live-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.live-metric {
+  min-width: 0;
+  border: 1px solid #d7dde5;
+  border-radius: 8px;
+  background: #fbfcfd;
+  padding: 16px;
+}
+
+.live-metric p {
+  margin-bottom: 8px;
+  color: #536273;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.live-metric strong {
+  color: #1d3557;
+  font-size: 1.3rem;
 }
 
 button {
@@ -197,6 +233,10 @@ dd {
   }
 
   .metric-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .live-stats-grid {
     grid-template-columns: 1fr;
   }
 }
