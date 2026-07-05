@@ -120,7 +120,7 @@ describe("session feature tracker", () => {
       holdTimeMedianMs: 80,
       holdTimeIqrMs: 40,
       mouseSpeedMean: 5,
-      mouseSpeedVariance: 0,
+      mouseSpeedStdDev: 0,
       mousePauseCount: 1,
       mouseMovementCount: 2,
     });

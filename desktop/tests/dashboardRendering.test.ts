@@ -28,7 +28,7 @@ describe("daily feature dashboard rendering", () => {
           pauseRatePer100: 33.333,
           mouseSpeedSamples: [10, 20],
           mouseSpeedMean: 15,
-          mouseSpeedVariance: 25,
+          mouseSpeedStdDev: 5,
           mousePauseCount: 1,
           mouseMovementCount: 4,
           mousePauseDurationSamplesMs: [1_200],

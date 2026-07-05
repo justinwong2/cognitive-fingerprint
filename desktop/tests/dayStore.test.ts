@@ -114,7 +114,7 @@ describe("day-state store and rollup", () => {
       },
     });
     expect(vector.feature_groups.mouse.movement_speed_mean).toBe(20);
-    expect(vector.feature_groups.mouse.movement_speed_variability).toBeCloseTo(66.667, 3);
+    expect(vector.feature_groups.mouse.movement_speed_variability).toBeCloseTo(8.165, 3);
     expect(vector.feature_groups.mouse.path_efficiency).toBeCloseTo(0.583, 3);
     expect(vector.feature_groups.mouse.pause_count).toBe(3);
     expect(vector.feature_groups.mouse.pause_duration_mean_ms).toBe(3_000);
@@ -174,7 +174,7 @@ function makeSession(overrides: Partial<SessionFeatureRecord> = {}): SessionFeat
     pauseRatePer100: 0,
     mouseSpeedSamples: [],
     mouseSpeedMean: null,
-    mouseSpeedVariance: null,
+    mouseSpeedStdDev: null,
     mousePauseCount: 0,
     mouseMovementCount: 0,
     mousePauseDurationSamplesMs: [],

@@ -78,12 +78,16 @@ until the future local text-buffer and embedding milestone.
 }
 ```
 
-Field-semantics note: `mouse.movement_count` is the count of discrete mouse
-movement **episodes** (a bout of motion bounded by a rest longer than the
-movement-episode gap, a short threshold separate from and much shorter than the
-mouse pause threshold), not the number of raw hardware move samples. A single
-continuous sweep is one movement regardless of its pixel length or the hook's
-sampling rate.
+Field-semantics notes:
+
+- `mouse.movement_count` is the count of discrete mouse movement **episodes** (a
+  bout of motion bounded by a rest longer than the movement-episode gap, a short
+  threshold separate from and much shorter than the mouse pause threshold), not
+  the number of raw hardware move samples. A single continuous sweep is one
+  movement regardless of its pixel length or the hook's sampling rate.
+- `mouse.movement_speed_variability` is the **standard deviation** of per-sample
+  movement speed (same `px/s` unit as `movement_speed_mean`), not the variance,
+  so it is directly interpretable on the same scale as the mean.
 
 Prohibited fields:
 

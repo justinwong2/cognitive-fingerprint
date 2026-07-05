@@ -39,7 +39,7 @@ export interface SessionFeatureRecord {
   pauseRatePer100: number;
   mouseSpeedSamples: number[];
   mouseSpeedMean: number | null;
-  mouseSpeedVariance: number | null;
+  mouseSpeedStdDev: number | null;
   mousePauseCount: number;
   mouseMovementCount: number;
   mousePauseDurationSamplesMs: number[];
@@ -347,7 +347,7 @@ function toSessionFeatureRecord(
     pauseRatePer100: per100(session.pauseCount, session.keystrokeCount),
     mouseSpeedSamples: sortAscending(session.mouseSpeeds),
     mouseSpeedMean: mean(session.mouseSpeeds),
-    mouseSpeedVariance: variance(session.mouseSpeeds),
+    mouseSpeedStdDev: stddev(session.mouseSpeeds),
     mousePauseCount: session.mousePauseCount,
     mouseMovementCount: session.mouseMovementCount,
     mousePauseDurationSamplesMs: sortAscending(session.mousePauseDurationsMs),
@@ -395,6 +395,11 @@ function variance(values: number[]): number | null {
   }
 
   return values.reduce((sum, value) => sum + (value - valueMean) ** 2, 0) / values.length;
+}
+
+function stddev(values: number[]): number | null {
+  const valueVariance = variance(values);
+  return valueVariance === null ? null : Math.sqrt(valueVariance);
 }
 
 function iqr(values: number[]): number | null {

@@ -134,7 +134,7 @@ export function buildDailyFeatureVectorFromSessions(
       },
       mouse: {
         movement_speed_mean: metricOrZero(mean(mouseSpeedSamples)),
-        movement_speed_variability: metricOrZero(variance(mouseSpeedSamples)),
+        movement_speed_variability: metricOrZero(stddev(mouseSpeedSamples)),
         path_efficiency: metricOrZero(mean(mousePathEfficiencySamples)),
         pause_count: sum(sessions.map((session) => session.mousePauseCount)),
         pause_duration_mean_ms: metricOrZero(mean(mousePauseDurationSamples)),
@@ -264,7 +264,7 @@ function normalizeSessionFeatureRecord(value: unknown): SessionFeatureRecord | u
     pauseRatePer100: readNumberProperty(value, "pauseRatePer100") ?? 0,
     mouseSpeedSamples: readNumberArrayProperty(value, "mouseSpeedSamples"),
     mouseSpeedMean: readNullableNumberProperty(value, "mouseSpeedMean"),
-    mouseSpeedVariance: readNullableNumberProperty(value, "mouseSpeedVariance"),
+    mouseSpeedStdDev: readNullableNumberProperty(value, "mouseSpeedStdDev"),
     mousePauseCount: readNumberProperty(value, "mousePauseCount") ?? 0,
     mouseMovementCount: readNumberProperty(value, "mouseMovementCount") ?? 0,
     mousePauseDurationSamplesMs: readNumberArrayProperty(value, "mousePauseDurationSamplesMs"),
@@ -349,6 +349,11 @@ function variance(values: number[]): number | null {
   }
 
   return sum(values.map((value) => (value - valueMean) ** 2)) / values.length;
+}
+
+function stddev(values: number[]): number | null {
+  const valueVariance = variance(values);
+  return valueVariance === null ? null : Math.sqrt(valueVariance);
 }
 
 function iqr(values: number[]): number | null {
