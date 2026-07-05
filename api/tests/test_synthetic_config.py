@@ -23,6 +23,9 @@ def test_default_config_loads_through_pydantic() -> None:
     assert "mouse" in config.feature_groups
     assert "usage" in config.feature_groups
     assert config.stub_detector.baseline_usable_days == 21
+    assert 0.0 <= config.latent_state.ar_coefficient < 1.0
+    assert config.presence.weekday_rhythm_probability > 0.0
+    assert config.outliers.probability > 0.0
 
 
 @pytest.mark.synthetic

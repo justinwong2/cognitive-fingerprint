@@ -1,28 +1,29 @@
-# Synthetic-world configuration (Milestone 2, slice 1 tracer bullet).
+# Synthetic-world configuration (Milestone 2, slice 2 realism pass).
 #
 # All constants here are PLACEHOLDER-PLAUSIBLE. Slice 5 replaces them with
 # researched, computation-aware values and full source tags. Do not read these
-# numbers as calibrated. Seeds are intentionally absent: the harness owns seed
-# profiles so tuned-on and reported-on users can never overlap (design-doc §14a).
+# numbers as calibrated. Seed profiles are intentionally absent: later harness
+# profile code owns tune/report namespaces.
 
 schema_version: "2026-07-04"
 master_seed: 20260705
 
-# Slice-1 cohorts are small (fast tracer loop). Slice 3 grows these to
+# Slice-1 cohorts are still small (fast tracer loop). Slice 3 grows these to
 # 100 / 50 / 50 and adds the confound cohort.
 cohort:
   stable_users: 20
   drift_users: 10
   duration_days: 150
 
-# Crude linear ramp on every metric, sized in per-user daily-noise σ. High
-# enough that the untuned stub reliably detects, so the TTD column is non-empty.
+# The slice-1 drift stub remains only so the existing harness TTD column has a
+# signal. It is now applied through the hidden state rather than per-feature
+# mean shifts; slice 3 replaces it with noisy irregular onset/ramp rules.
 drift:
-  magnitude_sigma: 3.0
+  magnitude_sigma: 5.0
   onset_day: 90
   ramp_days: 42
 
-# Naive z-score stub thresholds — explicitly untuned placeholders (plan §4).
+# Naive z-score stub thresholds - explicitly untuned placeholders (plan section 4).
 stub_detector:
   baseline_usable_days: 21
   rolling_window_days: 7
@@ -31,83 +32,183 @@ stub_detector:
   tier2_threshold: 2.5
   tier2_sustain_days: 5
 
+# Hidden sluggishness process. State units are per-user daily-noise sigma before
+# per-metric loadings are applied.
+latent_state:
+  ar_coefficient: 0.86
+  innovation_sd: 0.55
+  initial_sd: 1.0
+
+# Personal usage rhythm. Weekday-rhythm users are much less likely to emit
+# weekend vectors; random absences are one-off gaps; thin days emit a vector but
+# mark quality.usable_day false.
+presence:
+  weekday_rhythm_probability: 0.40
+  daily_presence_probability: 0.96
+  weekday_presence_probability: 0.97
+  weekend_presence_probability: 0.35
+  random_absence_probability: 0.02
+  thin_day_probability: 0.05
+  thin_day_usage_multiplier: 0.35
+
+# Rare whole-day shocks. They are intentionally sparse and untuned.
+outliers:
+  probability: 0.03
+  magnitude_sigma: 2.5
+
 # 18 metrics across keystroke (7) + mouse (7) + usage (4). Each carries:
-#   population_mean  - cohort-wide center for the metric
-#   between_user_sd  - spread of per-user baseline means around that center
-#   daily_noise_sd   - within-user day-to-day noise (the per-user σ unit)
+#   population_mean     - cohort-wide center for the metric
+#   between_user_sd     - spread of per-user baseline means around that center
+#   daily_noise_sd      - within-user day-to-day noise population prior
+#   state_loading       - direction/strength of the hidden sluggishness effect
+#   loading_user_sd     - per-user loading variation
+#   weekday_multiplier  - weekday structural multiplier on the personal baseline
+#   weekend_multiplier  - weekend structural multiplier on the personal baseline
 feature_groups:
   keystroke:
     flight_time_median_ms:
       population_mean: 120.0
       between_user_sd: 25.0
       daily_noise_sd: 12.0
+      state_loading: 1.00
+      loading_user_sd: 0.12
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     flight_time_iqr_ms:
       population_mean: 40.0
       between_user_sd: 10.0
       daily_noise_sd: 6.0
+      state_loading: 0.75
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     hold_time_median_ms:
       population_mean: 80.0
       between_user_sd: 15.0
       daily_noise_sd: 8.0
+      state_loading: 0.60
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     hold_time_iqr_ms:
       population_mean: 20.0
       between_user_sd: 6.0
       daily_noise_sd: 4.0
+      state_loading: 0.70
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     typing_speed_keys_per_min:
       population_mean: 180.0
       between_user_sd: 40.0
       daily_noise_sd: 18.0
+      state_loading: -1.00
+      loading_user_sd: 0.12
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.98
     backspace_rate_per_100_keys:
       population_mean: 4.5
       between_user_sd: 1.5
       daily_noise_sd: 1.0
+      state_loading: 0.75
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     pause_rate_per_100_keys:
       population_mean: 3.0
       between_user_sd: 1.0
       daily_noise_sd: 0.8
+      state_loading: 0.95
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
   mouse:
     movement_speed_mean:
       population_mean: 420.0
       between_user_sd: 90.0
       daily_noise_sd: 45.0
+      state_loading: -0.90
+      loading_user_sd: 0.12
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.98
     movement_speed_variability:
       population_mean: 110.0
       between_user_sd: 30.0
       daily_noise_sd: 18.0
+      state_loading: 0.90
+      loading_user_sd: 0.12
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     path_efficiency:
       population_mean: 0.74
       between_user_sd: 0.08
       daily_noise_sd: 0.05
+      state_loading: -0.60
+      loading_user_sd: 0.08
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     pause_count:
       population_mean: 22.0
       between_user_sd: 6.0
       daily_noise_sd: 4.0
+      state_loading: 0.90
+      loading_user_sd: 0.12
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     pause_duration_mean_ms:
       population_mean: 850.0
       between_user_sd: 180.0
       daily_noise_sd: 100.0
+      state_loading: 0.80
+      loading_user_sd: 0.12
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
     click_rate_per_min:
       population_mean: 3.2
       between_user_sd: 1.0
       daily_noise_sd: 0.6
+      state_loading: -0.50
+      loading_user_sd: 0.08
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.95
     movement_count:
       population_mean: 480.0
       between_user_sd: 120.0
       daily_noise_sd: 60.0
+      state_loading: -0.70
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.92
   usage:
     active_minutes:
       population_mean: 96.0
       between_user_sd: 30.0
       daily_noise_sd: 20.0
+      state_loading: -0.70
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.72
     session_count:
       population_mean: 4.0
       between_user_sd: 1.5
       daily_noise_sd: 1.0
+      state_loading: -0.40
+      loading_user_sd: 0.08
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.75
     session_length_mean_minutes:
       population_mean: 24.0
       between_user_sd: 8.0
       daily_noise_sd: 5.0
+      state_loading: -0.45
+      loading_user_sd: 0.08
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.92
     routine_variability:
       population_mean: 0.18
       between_user_sd: 0.06
       daily_noise_sd: 0.04
+      state_loading: 0.60
+      loading_user_sd: 0.08
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.10

@@ -29,6 +29,10 @@ class MetricConstants(BaseModel):
     population_mean: float
     between_user_sd: float = Field(ge=0.0)
     daily_noise_sd: float = Field(ge=0.0)
+    state_loading: float
+    loading_user_sd: float = Field(ge=0.0)
+    weekday_multiplier: float = Field(gt=0.0)
+    weekend_multiplier: float = Field(gt=0.0)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -70,6 +74,39 @@ class StubDetectorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class LatentStateConfig(BaseModel):
+    """AR(1) hidden sluggishness process shared by a user's feature metrics."""
+
+    ar_coefficient: float = Field(ge=0.0, lt=1.0)
+    innovation_sd: float = Field(gt=0.0)
+    initial_sd: float = Field(ge=0.0)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class PresenceConfig(BaseModel):
+    """Personal usage rhythm and low-usage/absence probabilities."""
+
+    weekday_rhythm_probability: float = Field(ge=0.0, le=1.0)
+    daily_presence_probability: float = Field(ge=0.0, le=1.0)
+    weekday_presence_probability: float = Field(ge=0.0, le=1.0)
+    weekend_presence_probability: float = Field(ge=0.0, le=1.0)
+    random_absence_probability: float = Field(ge=0.0, le=1.0)
+    thin_day_probability: float = Field(ge=0.0, le=1.0)
+    thin_day_usage_multiplier: float = Field(ge=0.0, le=1.0)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class OutlierConfig(BaseModel):
+    """Rare whole-day shocks layered on top of the latent state."""
+
+    probability: float = Field(ge=0.0, le=1.0)
+    magnitude_sigma: float = Field(ge=0.0)
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class SyntheticConfig(BaseModel):
     """Top-level synthetic-world configuration."""
 
@@ -78,6 +115,9 @@ class SyntheticConfig(BaseModel):
     cohort: CohortConfig
     drift: DriftStubConfig
     stub_detector: StubDetectorConfig
+    latent_state: LatentStateConfig
+    presence: PresenceConfig
+    outliers: OutlierConfig
     feature_groups: dict[str, dict[str, MetricConstants]]
 
     model_config = ConfigDict(extra="forbid")

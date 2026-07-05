@@ -89,12 +89,12 @@ refines the numbers without touching this code.
 
 ### Acceptance criteria
 
-- [ ] Same master seed ⇒ byte-identical cohort; different seeds ⇒ different users (determinism test).
-- [ ] Features driven by the shared hidden state actually correlate across days within a user (sanity test with loose bounds).
-- [ ] Consecutive days are autocorrelated (tired weeks exist); shuffled-day comparison shows the AR structure (loose statistical test, fixed seed).
-- [ ] Weekend/weekday usage differs for users with weekday rhythms; absent days produce no vector; thin days carry `usable_day: false`.
-- [ ] Stub's 21-usable-day baseline correctly skips absent and thin days (test).
-- [ ] All generated days still validate through `DailyFeatureVectorRequest`; harness output from slice 1 still runs unchanged.
+- [x] Same master seed ⇒ byte-identical cohort; different seeds ⇒ different users (determinism test).
+- [x] Features driven by the shared hidden state actually correlate across days within a user (sanity test with loose bounds).
+- [x] Consecutive days are autocorrelated (tired weeks exist); shuffled-day comparison shows the AR structure (loose statistical test, fixed seed).
+- [x] Weekend/weekday usage differs for users with weekday rhythms; absent days produce no vector; thin days carry `usable_day: false`.
+- [x] Stub's 21-usable-day baseline correctly skips absent and thin days (test).
+- [x] All generated days still validate through `DailyFeatureVectorRequest`; harness output from slice 1 still runs unchanged.
 
 ### Blocked by
 

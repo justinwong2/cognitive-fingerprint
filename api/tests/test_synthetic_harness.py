@@ -97,7 +97,7 @@ def test_harness_streams_days_in_order_without_look_ahead(config) -> None:
         detector.observe_day(day)
 
     assert seen_dates == sorted(seen_dates)
-    assert len(seen_dates) == config.cohort.duration_days
+    assert seen_dates == [day.date.isoformat() for day in user.days]
 
 
 @pytest.mark.synthetic

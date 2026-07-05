@@ -104,9 +104,13 @@ def test_non_usable_days_do_not_count_toward_baseline(
     rng = np.random.default_rng(3)
     detector = ZScoreStubDetector(stub_config)
 
-    # 20 usable + several thin days: baseline must not freeze yet.
+    # 20 usable + absent calendar days + several thin days: baseline must not
+    # freeze until the 21st usable vector.
     for _ in range(20):
         detector.observe_day(_build_day(rng))
+    # Absent days produce no vector, so the detector is deliberately not called.
+    for _ in range(10):
+        pass
     for _ in range(5):
         state = detector.observe_day(_build_day(rng, usable=False))
         assert state.tier == Tier.TIER_0
