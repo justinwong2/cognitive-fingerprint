@@ -1,0 +1,86 @@
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from app.synthetic.config import (
+    DEFAULT_CONFIG_PATH,
+    ConfigError,
+    SyntheticConfig,
+    load_config,
+)
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_default_config_loads_through_pydantic() -> None:
+    config = load_config()
+
+    assert isinstance(config, SyntheticConfig)
+    # keystroke(7) + mouse(7) + usage(4) == 18 metrics, per plan decision 3.
+    assert config.metric_count == 18
+    assert "keystroke" in config.feature_groups
+    assert "mouse" in config.feature_groups
+    assert "usage" in config.feature_groups
+    assert config.stub_detector.baseline_usable_days == 21
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_config_hash_is_stable_and_content_addressed() -> None:
+    config = load_config()
+
+    assert config.config_hash() == load_config().config_hash()
+    assert len(config.config_hash()) == 64
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_default_config_path_points_at_packaged_yaml() -> None:
+    assert DEFAULT_CONFIG_PATH.name == "default.yaml"
+    assert DEFAULT_CONFIG_PATH.exists()
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_invalid_config_fails_with_clear_error(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(
+        textwrap.dedent(
+            """
+            schema_version: "2026-07-04"
+            master_seed: -1
+            cohort:
+              stable_users: 5
+              drift_users: 3
+              duration_days: 150
+            drift:
+              magnitude_sigma: 3.0
+              onset_day: 90
+              ramp_days: 42
+            stub_detector:
+              baseline_usable_days: 21
+              rolling_window_days: 7
+              tier1_threshold: 1.5
+              tier1_sustain_days: 3
+              tier2_threshold: 2.5
+              tier2_sustain_days: 5
+            feature_groups: {}
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(bad)
+
+    message = str(excinfo.value)
+    assert str(bad) in message
+    assert "master_seed" in message
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_missing_config_file_raises_config_error(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError):
+        load_config(tmp_path / "does-not-exist.yaml")
