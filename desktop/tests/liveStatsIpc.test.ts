@@ -22,12 +22,29 @@ describe("live stats broadcaster", () => {
       {
         keystrokeCount: 0,
         flightTimeMedianMs: null,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
         updatedAt: 1000,
       },
       {
         keystrokeCount: 1,
         flightTimeMedianMs: 120,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
         updatedAt: 1120,
+      },
+      {
+        keystrokeCount: 1,
+        flightTimeMedianMs: 120,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
+        updatedAt: 1130,
       },
     ]);
     expect(collectObjectKeys(sentStats)).not.toEqual(expect.arrayContaining(["keycode", "x", "y"]));
@@ -39,7 +56,7 @@ describe("live stats broadcaster", () => {
       timestamp: 1300,
     } satisfies CapturedInputEvent);
 
-    expect(sentStats).toHaveLength(2);
+    expect(sentStats).toHaveLength(3);
   });
 });
 

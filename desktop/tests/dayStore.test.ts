@@ -59,6 +59,9 @@ describe("day-state store and rollup", () => {
       mouseSpeedSamples: [10, 20],
       mousePauseCount: 1,
       mouseMovementCount: 4,
+      mousePauseDurationSamplesMs: [1_000],
+      mousePathEfficiencySamples: [0.5, 1],
+      mouseClickCount: 2,
     });
     const secondSession = makeSession({
       sessionId: "session-2",
@@ -73,6 +76,9 @@ describe("day-state store and rollup", () => {
       mouseSpeedSamples: [30],
       mousePauseCount: 2,
       mouseMovementCount: 5,
+      mousePauseDurationSamplesMs: [3_000, 5_000],
+      mousePathEfficiencySamples: [0.25],
+      mouseClickCount: 4,
     });
 
     const vector = buildDailyFeatureVectorFromSessions({
@@ -109,7 +115,10 @@ describe("day-state store and rollup", () => {
     });
     expect(vector.feature_groups.mouse.movement_speed_mean).toBe(20);
     expect(vector.feature_groups.mouse.movement_speed_variability).toBeCloseTo(66.667, 3);
+    expect(vector.feature_groups.mouse.path_efficiency).toBeCloseTo(0.583, 3);
     expect(vector.feature_groups.mouse.pause_count).toBe(3);
+    expect(vector.feature_groups.mouse.pause_duration_mean_ms).toBe(3_000);
+    expect(vector.feature_groups.mouse.click_rate_per_min).toBe(3);
     expect(vector.feature_groups.mouse.movement_count).toBe(9);
     expect(vector.feature_groups).not.toHaveProperty("linguistic");
     expect(hasProhibitedRawFields(vector)).toBe(false);
@@ -168,6 +177,12 @@ function makeSession(overrides: Partial<SessionFeatureRecord> = {}): SessionFeat
     mouseSpeedVariance: null,
     mousePauseCount: 0,
     mouseMovementCount: 0,
+    mousePauseDurationSamplesMs: [],
+    mousePauseDurationMeanMs: null,
+    mousePathEfficiencySamples: [],
+    pathEfficiency: null,
+    mouseClickCount: 0,
+    clickRatePerMin: 0,
     ...overrides,
   };
 }

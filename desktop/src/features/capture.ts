@@ -20,7 +20,14 @@ export type CapturedInputEvent =
       timestamp: number;
     }
   | {
-      type: "mouse-down" | "mouse-up";
+      type: "mouse-down";
+      button?: number | string;
+      x: number;
+      y: number;
+      timestamp: number;
+    }
+  | {
+      type: "mouse-up";
       button?: number | string;
       x: number;
       y: number;
@@ -30,6 +37,10 @@ export type CapturedInputEvent =
 export interface LiveInputStats {
   keystrokeCount: number;
   flightTimeMedianMs: number | null;
+  mouseMovementCount: number;
+  mouseSpeedMean: number | null;
+  mousePauseCount: number;
+  clickRatePerMin: number;
   updatedAt: number | null;
 }
 
@@ -165,7 +176,7 @@ export class LiveInputStatsTracker {
   ingest(event: CapturedInputEvent): LiveInputStats | undefined {
     this.sessionTracker.ingest(event);
 
-    if (event.type === "key-up" || event.type === "key-down") {
+    if (event.type === "key-up" || event.type === "key-down" || hasMouseCoordinates(event)) {
       return this.getSnapshot();
     }
 
@@ -183,6 +194,10 @@ export class LiveInputStatsTracker {
     return {
       keystrokeCount: currentSession?.keystrokeCount ?? 0,
       flightTimeMedianMs: currentSession?.flightTimeMedianMs ?? null,
+      mouseMovementCount: currentSession?.mouseMovementCount ?? 0,
+      mouseSpeedMean: currentSession?.mouseSpeedMean ?? null,
+      mousePauseCount: currentSession?.mousePauseCount ?? 0,
+      clickRatePerMin: currentSession?.clickRatePerMin ?? 0,
       updatedAt: currentSession?.updatedAt ?? null,
     };
   }
@@ -259,6 +274,12 @@ function normalizeNativeInputEvent(
     y,
     timestamp,
   };
+}
+
+function hasMouseCoordinates(
+  event: CapturedInputEvent,
+): event is Extract<CapturedInputEvent, { type: "mouse-move" | "mouse-down" | "mouse-up" }> {
+  return "x" in event && "y" in event;
 }
 
 function detachNativeListener(

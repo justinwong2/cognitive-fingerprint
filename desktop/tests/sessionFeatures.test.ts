@@ -131,6 +131,43 @@ describe("session feature tracker", () => {
       expect.arrayContaining(["keycode", "button", "x", "y"]),
     );
   });
+
+  it("computes click-to-click path efficiency and skips zero-movement reaches", () => {
+    const tracker = new SessionFeatureTracker();
+
+    tracker.ingest({ type: "mouse-down", button: 1, x: 0, y: 0, timestamp: 0 });
+    tracker.ingest({ type: "mouse-move", x: 3, y: 0, timestamp: 500 });
+    tracker.ingest({ type: "mouse-move", x: 3, y: 4, timestamp: 1_000 });
+    tracker.ingest({ type: "mouse-down", button: 1, x: 6, y: 4, timestamp: 1_500 });
+    tracker.ingest({ type: "mouse-down", button: 1, x: 6, y: 4, timestamp: 1_600 });
+    tracker.ingest({ type: "mouse-move", x: 20, y: 20, timestamp: 2_000 });
+
+    const closed = tracker.forceCloseCurrentSession(60_000);
+
+    expect(closed?.mousePathEfficiencySamples).toHaveLength(1);
+    expect(closed?.mousePathEfficiencySamples[0]).toBeCloseTo(Math.hypot(6, 4) / 10, 3);
+    expect(closed?.pathEfficiency).toBeCloseTo(Math.hypot(6, 4) / 10, 3);
+    expect(closed?.mouseClickCount).toBe(3);
+    expect(closed?.clickRatePerMin).toBe(3);
+    expect(collectObjectKeys(closed)).not.toEqual(expect.arrayContaining(["button", "x", "y"]));
+  });
+
+  it("averages only within-session mouse pause durations and excludes the idle boundary", () => {
+    const tracker = new SessionFeatureTracker({
+      idleTimeoutMs: 5_000,
+      pauseThresholdMs: 1_000,
+    });
+
+    tracker.ingest({ type: "mouse-move", x: 0, y: 0, timestamp: 0 });
+    tracker.ingest({ type: "mouse-move", x: 1, y: 0, timestamp: 1_500 });
+    const afterIdle = tracker.ingest({ type: "mouse-move", x: 2, y: 0, timestamp: 6_500 });
+    const secondSession = tracker.forceCloseCurrentSession();
+
+    expect(afterIdle.closedSession?.mousePauseCount).toBe(1);
+    expect(afterIdle.closedSession?.mousePauseDurationSamplesMs).toEqual([1_500]);
+    expect(afterIdle.closedSession?.mousePauseDurationMeanMs).toBe(1_500);
+    expect(secondSession?.mousePauseDurationMeanMs).toBeNull();
+  });
 });
 
 function collectObjectKeys(value: unknown): string[] {

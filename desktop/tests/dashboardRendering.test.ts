@@ -31,6 +31,12 @@ describe("daily feature dashboard rendering", () => {
           mouseSpeedVariance: 25,
           mousePauseCount: 1,
           mouseMovementCount: 4,
+          mousePauseDurationSamplesMs: [1_200],
+          mousePauseDurationMeanMs: 1_200,
+          mousePathEfficiencySamples: [0.75],
+          pathEfficiency: 0.75,
+          mouseClickCount: 2,
+          clickRatePerMin: 2,
         },
       ],
     });
@@ -42,6 +48,11 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("3");
     expect(markup).toContain("Mouse steadiness");
     expect(markup).toContain("15");
+    expect(markup).toContain("Path efficiency");
+    expect(markup).toContain("0.8");
+    expect(markup).toContain("Pause count");
+    expect(markup).toContain("Pause duration");
+    expect(markup).toContain("Click rate");
     expect(markup).toContain("Routine shape");
     expect(markup).toContain("1");
     expect(markup).not.toContain("raw_text");
@@ -53,6 +64,10 @@ describe("daily feature dashboard rendering", () => {
     const markup = renderLiveStatsMarkup({
       keystrokeCount: 7,
       flightTimeMedianMs: 115,
+      mouseMovementCount: 12,
+      mouseSpeedMean: 42,
+      mousePauseCount: 2,
+      clickRatePerMin: 1.5,
       updatedAt: 1_788_477_600_000,
     });
 
@@ -61,6 +76,13 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("7");
     expect(markup).toContain("Flight median");
     expect(markup).toContain("115 ms");
+    expect(markup).toContain("Mouse moves");
+    expect(markup).toContain("12");
+    expect(markup).toContain("Mouse speed");
+    expect(markup).toContain("42 px/s");
+    expect(markup).toContain("Mouse pauses");
+    expect(markup).toContain("Click rate");
+    expect(markup).toContain("1.5 /min");
     expect(markup).not.toContain("keycode");
     expect(markup).not.toContain("mouse_coordinates");
     expect(markup).not.toContain("raw_text");

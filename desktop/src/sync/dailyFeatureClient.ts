@@ -79,7 +79,10 @@ export function createCannedDailyFeatureVector(now = new Date()): DailyFeatureVe
       mouse: {
         movement_speed_mean: 420,
         movement_speed_variability: 110,
+        path_efficiency: 0.74,
         pause_count: 22,
+        pause_duration_mean_ms: 850,
+        click_rate_per_min: 3.2,
         movement_count: 480,
       },
       usage: {

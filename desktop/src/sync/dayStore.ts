@@ -109,6 +109,13 @@ export function buildDailyFeatureVectorFromSessions(
   const flightTimeSamples = sessions.flatMap((session) => session.flightTimeSamplesMs);
   const holdTimeSamples = sessions.flatMap((session) => session.holdTimeSamplesMs);
   const mouseSpeedSamples = sessions.flatMap((session) => session.mouseSpeedSamples);
+  const mousePauseDurationSamples = sessions.flatMap(
+    (session) => session.mousePauseDurationSamplesMs,
+  );
+  const mousePathEfficiencySamples = sessions.flatMap(
+    (session) => session.mousePathEfficiencySamples,
+  );
+  const mouseClickCount = sum(sessions.map((session) => session.mouseClickCount));
 
   return {
     user_id: DEMO_USER_ID,
@@ -128,7 +135,10 @@ export function buildDailyFeatureVectorFromSessions(
       mouse: {
         movement_speed_mean: metricOrZero(mean(mouseSpeedSamples)),
         movement_speed_variability: metricOrZero(variance(mouseSpeedSamples)),
+        path_efficiency: metricOrZero(mean(mousePathEfficiencySamples)),
         pause_count: sum(sessions.map((session) => session.mousePauseCount)),
+        pause_duration_mean_ms: metricOrZero(mean(mousePauseDurationSamples)),
+        click_rate_per_min: activeMinutes > 0 ? mouseClickCount / activeMinutes : 0,
         movement_count: sum(sessions.map((session) => session.mouseMovementCount)),
       },
       usage: {
@@ -257,6 +267,12 @@ function normalizeSessionFeatureRecord(value: unknown): SessionFeatureRecord | u
     mouseSpeedVariance: readNullableNumberProperty(value, "mouseSpeedVariance"),
     mousePauseCount: readNumberProperty(value, "mousePauseCount") ?? 0,
     mouseMovementCount: readNumberProperty(value, "mouseMovementCount") ?? 0,
+    mousePauseDurationSamplesMs: readNumberArrayProperty(value, "mousePauseDurationSamplesMs"),
+    mousePauseDurationMeanMs: readNullableNumberProperty(value, "mousePauseDurationMeanMs"),
+    mousePathEfficiencySamples: readNumberArrayProperty(value, "mousePathEfficiencySamples"),
+    pathEfficiency: readNullableNumberProperty(value, "pathEfficiency"),
+    mouseClickCount: readNumberProperty(value, "mouseClickCount") ?? 0,
+    clickRatePerMin: readNumberProperty(value, "clickRatePerMin") ?? 0,
   };
 }
 

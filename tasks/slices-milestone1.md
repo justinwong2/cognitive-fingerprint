@@ -14,6 +14,7 @@ Note: Vertical tracer-bullet slices. Not published as GitHub issues (per instruc
 | 3 | Session segmentation + per-session feature extraction | AFK | 2 |
 | 4 | Day-state store, daily rollup, real captured vector end-to-end | AFK | 1, 3 |
 | 5 | Manual flush control: force-close session, live upsert, timer | AFK | 4 |
+| 6 | Mouse feature completion: path efficiency, pause duration, click rate | AFK | 5 |
 
 Slices 1 and 2 are independent and can run in parallel — they isolate the two
 riskiest unknowns (the end-to-end pipeline and the native global hook) so a
@@ -211,6 +212,66 @@ calls `dailyFeatures.flushNow()` before refreshing latest readback.
 ### Blocked by
 
 - Slice 4 (real daily vector + upload path).
+
+---
+
+## Slice 6 — Mouse feature completion: path efficiency, pause duration, click rate
+
+**Type:** AFK · **Blocked by:** Slice 5
+
+### What to build
+
+Fill out the remaining three `mouse` feature-group fields from the design-doc
+feature catalog (`cognitive-fingerprint-design-doc.md` §Feature vector) and
+`docs/SCHEMAS.md` that M1's starter set skipped: `path_efficiency`,
+`pause_duration_mean_ms`, and `click_rate_per_min`. Extraction stays per-session
+in `desktop/src/features/session.ts` and rolls up per day in
+`desktop/src/sync/dayStore.ts`, exactly like the existing mouse metrics. Raw
+coordinates are still used only transiently to derive these aggregates and then
+discarded — no new raw fields are captured, stored, or uploaded.
+
+Design decisions (settled 2026-07-05):
+
+- **`path_efficiency` = straight-line ÷ actual path length**, in `[0, 1]` where
+  `1.0` is a perfectly direct movement and lower is more meandering. This matches
+  the `docs/SCHEMAS.md` example (`0.74`) and the "higher = steadier" convention.
+  The design-doc prose currently says "actual/straight-line" (the inverse) — that
+  is the contradiction being resolved; fix the prose to "straight-line/actual".
+- **Segment = one click-to-click reach.** Accumulate the actual path length of
+  mouse movement between two consecutive clicks (any button), take the
+  straight-line distance between the two click positions, and compute the ratio
+  per reach. The session/day value is the mean of per-reach ratios. Reaches with
+  zero actual movement (e.g. a double-click in place) are skipped, not counted as
+  `0`. Movement before the first click or after the last click in a session is
+  ignored.
+- **`click_rate_per_min` = all mouse-down events (left/right/middle) ÷ active
+  minutes**, computed on session duration and rolled up on daily totals — mirrors
+  how `typing_speed_keys_per_min` is derived.
+- **`pause_duration_mean_ms`** = mean of the inter-move gaps that exceed the mouse
+  pause threshold **but stay within the open session**. A gap large enough to
+  cross the 5-min idle boundary closes the session and is a boundary, not a mouse
+  pause — it is excluded, preserving "absence ≠ decline". This complements the
+  existing `mousePauseCount`.
+
+### Acceptance criteria
+
+- [x] `path_efficiency` computed as mean per-reach `straight-line ÷ actual` over click-to-click reaches; zero-movement reaches skipped; value clamped to `[0, 1]`.
+- [x] `pause_duration_mean_ms` averages only within-session above-threshold mouse gaps; the session-closing idle gap is excluded (test asserts it is not counted).
+- [x] `click_rate_per_min` counts all mouse-down buttons over active minutes and rolls up on daily totals.
+- [x] All three fields populate the daily `mouse` group and match the `docs/SCHEMAS.md#dailyfeaturevector` field names; upload still carries aggregates only (no raw coordinates/buttons) — asserted by test.
+- [x] The renderer "Mouse steadiness" card surfaces the new fields (and the previously hidden `pause_count`) so nothing uploaded stays invisible.
+- [x] Design-doc prose corrected from "actual/straight-line" to "straight-line/actual" so it agrees with the schema.
+- [x] Vitest covers per-reach efficiency math, the double-click/zero-movement skip, within-session-only pause duration, and click-rate normalization.
+
+### Blocked by
+
+- Slice 5 (real captured mouse aggregates flowing through the daily vector + upload path).
+
+Implementation note: `desktop/src/features/session.ts` now derives click-to-click
+path efficiency, within-session mouse pause durations, click counts/rates, and
+live mouse movement stats without storing raw coordinates or buttons. Daily
+rollup in `desktop/src/sync/dayStore.ts` populates the full M1 `mouse` group, and
+the renderer surfaces both stored mouse fields and local live mouse stats.
 
 ---
 

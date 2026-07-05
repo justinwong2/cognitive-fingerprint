@@ -84,6 +84,10 @@ describe("input capture", () => {
     expect(tracker.getSnapshot()).toEqual({
       keystrokeCount: 0,
       flightTimeMedianMs: null,
+      mouseMovementCount: 0,
+      mouseSpeedMean: null,
+      mousePauseCount: 0,
+      clickRatePerMin: 0,
       updatedAt: null,
     });
 
@@ -95,8 +99,37 @@ describe("input capture", () => {
     expect(tracker.getSnapshot()).toEqual({
       keystrokeCount: 2,
       flightTimeMedianMs: 115,
+      mouseMovementCount: 0,
+      mouseSpeedMean: null,
+      mousePauseCount: 0,
+      clickRatePerMin: 0,
       updatedAt: 1290,
     });
+  });
+
+  it("computes live mouse movement stats from aggregate session data", () => {
+    const tracker = new LiveInputStatsTracker({ pauseThresholdMs: 1_000 });
+
+    expect(tracker.ingest({ type: "mouse-move", x: 0, y: 0, timestamp: 1_000 })).toMatchObject({
+      mouseMovementCount: 0,
+      mouseSpeedMean: null,
+      mousePauseCount: 0,
+      clickRatePerMin: 0,
+      updatedAt: 1_000,
+    });
+    tracker.ingest({ type: "mouse-move", x: 3, y: 4, timestamp: 2_000 });
+    const stats = tracker.ingest({ type: "mouse-down", button: 1, x: 6, y: 8, timestamp: 4_000 });
+
+    expect(stats).toMatchObject({
+      keystrokeCount: 0,
+      flightTimeMedianMs: null,
+      mouseMovementCount: 2,
+      mousePauseCount: 1,
+      clickRatePerMin: 20,
+      updatedAt: 4_000,
+    });
+    expect(stats?.mouseSpeedMean).toBeCloseTo(3.75);
+    expect(collectObjectKeys(stats)).not.toEqual(expect.arrayContaining(["button", "x", "y"]));
   });
 
   it("resets live timing stats when a new session starts after the idle timeout", () => {
@@ -113,6 +146,10 @@ describe("input capture", () => {
     expect(afterIdle).toEqual({
       keystrokeCount: 1,
       flightTimeMedianMs: null,
+      mouseMovementCount: 0,
+      mouseSpeedMean: null,
+      mousePauseCount: 0,
+      clickRatePerMin: 0,
       updatedAt: 301_080,
     });
   });
@@ -126,6 +163,10 @@ describe("input capture", () => {
     expect(tracker.forceCloseCurrentSession()).toEqual({
       keystrokeCount: 0,
       flightTimeMedianMs: null,
+      mouseMovementCount: 0,
+      mouseSpeedMean: null,
+      mousePauseCount: 0,
+      clickRatePerMin: 0,
       updatedAt: null,
     });
 
@@ -134,6 +175,10 @@ describe("input capture", () => {
     expect(tracker.getSnapshot()).toEqual({
       keystrokeCount: 1,
       flightTimeMedianMs: null,
+      mouseMovementCount: 0,
+      mouseSpeedMean: null,
+      mousePauseCount: 0,
+      clickRatePerMin: 0,
       updatedAt: 1_200,
     });
   });
@@ -196,3 +241,18 @@ describe("input capture", () => {
     expect(hook.stopped).toBe(false);
   });
 });
+
+function collectObjectKeys(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => collectObjectKeys(item));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, nestedValue]) => [
+      key,
+      ...collectObjectKeys(nestedValue),
+    ]);
+  }
+
+  return [];
+}

@@ -68,9 +68,19 @@ describe("daily feature client", () => {
     }
 
     const body = JSON.parse(requestBody) as {
-      feature_groups: { mouse: { movement_speed_mean: number } };
+      feature_groups: {
+        mouse: {
+          click_rate_per_min: number;
+          movement_speed_mean: number;
+          path_efficiency: number;
+          pause_duration_mean_ms: number;
+        };
+      };
     };
     expect(body.feature_groups.mouse.movement_speed_mean).toBe(420);
+    expect(body.feature_groups.mouse.path_efficiency).toBe(0.74);
+    expect(body.feature_groups.mouse.pause_duration_mean_ms).toBe(850);
+    expect(body.feature_groups.mouse.click_rate_per_min).toBe(3.2);
     expect(hasProhibitedRawFields(body)).toBe(false);
   });
 
@@ -107,7 +117,10 @@ describe("daily feature client", () => {
         mouse: {
           movement_speed_mean: 20,
           movement_speed_variability: 66.666,
+          path_efficiency: 0.75,
           pause_count: 3,
+          pause_duration_mean_ms: 1_200,
+          click_rate_per_min: 3,
           movement_count: 9,
         },
         usage: {

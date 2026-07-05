@@ -11,6 +11,10 @@ interface DailyFeatureBridge {
 interface LiveStatsSnapshot {
   keystrokeCount: number;
   flightTimeMedianMs: number | null;
+  mouseMovementCount: number;
+  mouseSpeedMean: number | null;
+  mousePauseCount: number;
+  clickRatePerMin: number;
   updatedAt: number | null;
 }
 
@@ -32,6 +36,10 @@ declare global {
 const EMPTY_LIVE_STATS: LiveStatsSnapshot = {
   keystrokeCount: 0,
   flightTimeMedianMs: null,
+  mouseMovementCount: 0,
+  mouseSpeedMean: null,
+  mousePauseCount: 0,
+  clickRatePerMin: 0,
   updatedAt: null,
 };
 
@@ -59,6 +67,10 @@ export function renderDailyFeatureMarkup(vector: DailyFeatureVector): string {
         ${renderMetricGroup("Mouse steadiness", [
           ["Speed mean", mouse.movement_speed_mean, "px/s"],
           ["Speed variability", mouse.movement_speed_variability, "px/s"],
+          ["Path efficiency", mouse.path_efficiency, ""],
+          ["Pause count", mouse.pause_count, ""],
+          ["Pause duration", mouse.pause_duration_mean_ms, "ms"],
+          ["Click rate", mouse.click_rate_per_min, "/min"],
           ["Movement count", mouse.movement_count, ""],
         ])}
         ${renderMetricGroup("Routine shape", [
@@ -83,6 +95,10 @@ export function renderLiveStatsMarkup(stats: LiveStatsSnapshot): string {
     <div class="live-stats-grid">
       ${renderLiveMetric("Keystrokes", stats.keystrokeCount.toString())}
       ${renderLiveMetric("Flight median", formatNullableMetricValue(stats.flightTimeMedianMs, "ms"))}
+      ${renderLiveMetric("Mouse moves", stats.mouseMovementCount.toString())}
+      ${renderLiveMetric("Mouse speed", formatNullableMetricValue(stats.mouseSpeedMean, "px/s"))}
+      ${renderLiveMetric("Mouse pauses", stats.mousePauseCount.toString())}
+      ${renderLiveMetric("Click rate", formatMetricValue(stats.clickRatePerMin, "/min"))}
     </div>
   `;
 }

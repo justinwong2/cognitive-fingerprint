@@ -9,6 +9,10 @@ export interface CurrentSessionStats {
   lastActivityAt: number;
   keystrokeCount: number;
   flightTimeMedianMs: number | null;
+  mouseMovementCount: number;
+  mouseSpeedMean: number | null;
+  mousePauseCount: number;
+  clickRatePerMin: number;
   updatedAt: number;
 }
 
@@ -34,6 +38,12 @@ export interface SessionFeatureRecord {
   mouseSpeedVariance: number | null;
   mousePauseCount: number;
   mouseMovementCount: number;
+  mousePauseDurationSamplesMs: number[];
+  mousePauseDurationMeanMs: number | null;
+  mousePathEfficiencySamples: number[];
+  pathEfficiency: number | null;
+  mouseClickCount: number;
+  clickRatePerMin: number;
 }
 
 export interface SessionIngestResult {
@@ -60,6 +70,11 @@ interface OpenSessionState {
   mouseSpeeds: number[];
   mousePauseCount: number;
   mouseMovementCount: number;
+  mousePauseDurationsMs: number[];
+  mousePathEfficiencySamples: number[];
+  mouseClickCount: number;
+  activeMouseReachPathLength: number;
+  lastMouseClickPosition: MousePosition | undefined;
   lastMousePosition: MousePosition | undefined;
 }
 
@@ -143,6 +158,11 @@ export class SessionFeatureTracker {
       mouseSpeeds: [],
       mousePauseCount: 0,
       mouseMovementCount: 0,
+      mousePauseDurationsMs: [],
+      mousePathEfficiencySamples: [],
+      mouseClickCount: 0,
+      activeMouseReachPathLength: 0,
+      lastMouseClickPosition: undefined,
       lastMousePosition: undefined,
     };
 
@@ -192,6 +212,7 @@ export class SessionFeatureTracker {
 
       if (elapsedMs > this.pauseThresholdMs) {
         session.mousePauseCount += 1;
+        session.mousePauseDurationsMs.push(elapsedMs);
       }
 
       if (distance > 0) {
@@ -201,6 +222,14 @@ export class SessionFeatureTracker {
           session.mouseSpeeds.push(distance / (elapsedMs / 1_000));
         }
       }
+
+      if (session.lastMouseClickPosition) {
+        session.activeMouseReachPathLength += distance;
+      }
+    }
+
+    if (event.type === "mouse-down") {
+      applyMouseDown(session, event);
     }
 
     session.lastMousePosition = {
@@ -217,6 +246,14 @@ export class SessionFeatureTracker {
       lastActivityAt: session.lastActivityAt,
       keystrokeCount: session.keystrokeCount,
       flightTimeMedianMs: median(session.flightTimesMs),
+      mouseMovementCount: session.mouseMovementCount,
+      mouseSpeedMean: mean(session.mouseSpeeds),
+      mousePauseCount: session.mousePauseCount,
+      clickRatePerMin: clickRatePerMin(
+        session.mouseClickCount,
+        session.startedAt,
+        session.lastActivityAt,
+      ),
       updatedAt: session.lastActivityAt,
     };
   }
@@ -239,6 +276,27 @@ function applyKeyUp(
 
   session.keyDownTimestamps.delete(event.keycode);
   session.lastKeyUpTimestamp = event.timestamp;
+}
+
+function applyMouseDown(
+  session: OpenSessionState,
+  event: Extract<CapturedInputEvent, { type: "mouse-down" }>,
+): void {
+  session.mouseClickCount += 1;
+
+  if (session.lastMouseClickPosition && session.activeMouseReachPathLength > 0) {
+    const straightLineDistance = distanceBetween(session.lastMouseClickPosition, event);
+    session.mousePathEfficiencySamples.push(
+      clamp(straightLineDistance / session.activeMouseReachPathLength, 0, 1),
+    );
+  }
+
+  session.lastMouseClickPosition = {
+    x: event.x,
+    y: event.y,
+    timestamp: event.timestamp,
+  };
+  session.activeMouseReachPathLength = 0;
 }
 
 function toSessionFeatureRecord(
@@ -270,6 +328,12 @@ function toSessionFeatureRecord(
     mouseSpeedVariance: variance(session.mouseSpeeds),
     mousePauseCount: session.mousePauseCount,
     mouseMovementCount: session.mouseMovementCount,
+    mousePauseDurationSamplesMs: sortAscending(session.mousePauseDurationsMs),
+    mousePauseDurationMeanMs: mean(session.mousePauseDurationsMs),
+    mousePathEfficiencySamples: sortAscending(session.mousePathEfficiencySamples),
+    pathEfficiency: mean(session.mousePathEfficiencySamples),
+    mouseClickCount: session.mouseClickCount,
+    clickRatePerMin: durationMs > 0 ? session.mouseClickCount / (durationMs / 60_000) : 0,
   };
 }
 
@@ -281,8 +345,17 @@ function distanceBetween(left: MousePosition, right: MousePosition): number {
   return Math.hypot(right.x - left.x, right.y - left.y);
 }
 
+function clickRatePerMin(clickCount: number, startedAt: number, lastActivityAt: number): number {
+  const durationMs = Math.max(0, lastActivityAt - startedAt);
+  return durationMs > 0 ? clickCount / (durationMs / 60_000) : 0;
+}
+
 function per100(count: number, total: number): number {
   return total > 0 ? (count / total) * 100 : 0;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function mean(values: number[]): number | null {

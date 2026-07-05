@@ -27,7 +27,7 @@ This document is the source of truth for privacy, consent, storage, logging, ret
 M1 live-stats note: the Electron main process may normalize transient keycodes,
 buttons, coordinates, and timestamps in memory so local feature subscribers can
 compute timing aggregates. The renderer live-stats IPC channel receives only
-aggregate counts and medians.
+aggregate counts, rates, and summary statistics.
 
 M1 day-state note: the Electron app may persist closed-session numeric summaries
 and sorted, key-agnostic interval/speed samples in `userData/day-state/` so a

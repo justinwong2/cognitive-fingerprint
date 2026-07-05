@@ -66,6 +66,26 @@ describe("manual daily feature flush", () => {
 
     capture.publishForTest({ type: "key-down", keycode: 30, timestamp: sessionStartedAt });
     capture.publishForTest({ type: "key-up", keycode: 30, timestamp: sessionStartedAt + 120 });
+    capture.publishForTest({
+      type: "mouse-down",
+      button: 1,
+      x: 0,
+      y: 0,
+      timestamp: sessionStartedAt + 200,
+    });
+    capture.publishForTest({
+      type: "mouse-move",
+      x: 3,
+      y: 4,
+      timestamp: sessionStartedAt + 1_200,
+    });
+    capture.publishForTest({
+      type: "mouse-down",
+      button: 2,
+      x: 6,
+      y: 8,
+      timestamp: sessionStartedAt + 2_200,
+    });
 
     await runtime.flushNow();
     await runtime.flushNow();
@@ -91,6 +111,11 @@ describe("manual daily feature flush", () => {
           keystroke: {
             hold_time_median_ms: 120,
           },
+          mouse: {
+            path_efficiency: 1,
+            pause_duration_mean_ms: 0,
+            movement_count: 2,
+          },
           usage: {
             session_count: 1,
           },
@@ -102,6 +127,10 @@ describe("manual daily feature flush", () => {
         },
       });
       expect(hasProhibitedRawFields(body)).toBe(false);
+      expect(
+        (body as { feature_groups: { mouse: { click_rate_per_min: number } } }).feature_groups.mouse
+          .click_rate_per_min,
+      ).toBeCloseTo(54.545, 3);
       expect(collectObjectKeys(body)).not.toEqual(
         expect.arrayContaining([
           "keycode",
@@ -112,6 +141,9 @@ describe("manual daily feature flush", () => {
           "flightTimeSamplesMs",
           "holdTimeSamplesMs",
           "mouseSpeedSamples",
+          "mousePauseDurationSamplesMs",
+          "mousePathEfficiencySamples",
+          "mouseClickCount",
         ]),
       );
     }
