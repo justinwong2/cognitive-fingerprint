@@ -1,9 +1,17 @@
-# Synthetic-world configuration (Milestone 2, slice 3 drift/confound pass).
+# Synthetic-world configuration (Milestone 2, slice 5 calibration pass).
 #
-# All constants here are PLACEHOLDER-PLAUSIBLE. Slice 5 replaces them with
-# researched, computation-aware values and full source tags. Do not read these
-# numbers as calibrated. Seed profiles are intentionally absent: later harness
-# profile code owns tune/report namespaces.
+# These constants are plausible, computation-aware defaults for the synthetic
+# evaluation world. They are not clinical parameters and must not be interpreted
+# as diagnostic cutoffs. Source tags are intentionally kept in comments because
+# the pydantic config model accepts only runtime knobs.
+#
+# Source tag vocabulary:
+#   researched - anchored to cited typing/computer-use literature or public HCI norms.
+#   design-doc target - directional effect comes from project research notes.
+#   assumed - engineering prior chosen for plausible synthetic data only.
+#
+# Seed profiles are intentionally absent: harness code owns tune/report seed
+# namespaces so thresholds are never tuned and reported on the same users.
 
 schema_version: "2026-07-04"
 
@@ -13,9 +21,9 @@ cohort:
   confound_users: 50
   duration_days: 180
 
-# Drift is applied only to the hidden sluggishness state. Onset and ramp length
-# are sampled per user, recorded as ground truth, and never derived from detector
-# thresholds.
+# source_tag: design-doc target.
+# Drift stays in hidden-state sigma units: noisy 6-8 week ramp, never
+# detector-derived and never a scripted per-feature shift.
 drift:
   magnitude_sigma: 5.0
   onset_start_day: 75
@@ -24,8 +32,9 @@ drift:
   ramp_max_days: 56
   daily_jitter_sd: 0.35
 
-# Confounds are generator-only patterns the detector should eventually learn not
-# to treat as sustained drift: a holiday dip and a short illness/recovery beat.
+# source_tag: design-doc target.
+# Confounds encode "absence/temporary illness is not decline": holiday removes
+# or thins vectors, illness degrades briefly and recovers.
 confounds:
   holiday:
     start_min_day: 75
@@ -41,7 +50,9 @@ confounds:
     magnitude_sigma: 3.5
     usage_multiplier: 0.50
 
-# Naive z-score stub thresholds - explicitly untuned placeholders (plan section 4).
+# source_tag: design-doc target.
+# Naive z-score stub thresholds are explicitly untuned; M2 evaluates the
+# harness mechanics, not production detector quality.
 stub_detector:
   baseline_usable_days: 21
   rolling_window_days: 7
@@ -50,29 +61,32 @@ stub_detector:
   tier2_threshold: 2.5
   tier2_sustain_days: 5
 
-# Hidden sluggishness process. State units are per-user daily-noise sigma before
-# per-metric loadings are applied.
+# source_tag: assumed.
+# AR(1) autocorrelation creates "tired weeks"; innovation keeps day-to-day
+# movement visible without swamping personal baselines.
 latent_state:
-  ar_coefficient: 0.86
-  innovation_sd: 0.55
-  initial_sd: 1.0
+  ar_coefficient: 0.88
+  innovation_sd: 0.48
+  initial_sd: 0.90
 
-# Personal usage rhythm. Weekday-rhythm users are much less likely to emit
-# weekend vectors; random absences are one-off gaps; thin days emit a vector but
-# mark quality.usable_day false.
+# source_tag: assumed.
+# Mix daily users with weekday-rhythm users; absent days emit no vector and thin
+# days emit quality.usable_day=false so missingness cannot masquerade as decline.
 presence:
-  weekday_rhythm_probability: 0.40
-  daily_presence_probability: 0.96
-  weekday_presence_probability: 0.97
-  weekend_presence_probability: 0.35
-  random_absence_probability: 0.02
-  thin_day_probability: 0.05
-  thin_day_usage_multiplier: 0.35
+  weekday_rhythm_probability: 0.45
+  daily_presence_probability: 0.94
+  weekday_presence_probability: 0.96
+  weekend_presence_probability: 0.42
+  random_absence_probability: 0.018
+  thin_day_probability: 0.055
+  thin_day_usage_multiplier: 0.40
 
-# Rare whole-day shocks. They are intentionally sparse and untuned.
+# source_tag: assumed.
+# Rare whole-day shocks create realistic messy days without becoming the main
+# signal the detector learns.
 outliers:
-  probability: 0.03
-  magnitude_sigma: 2.5
+  probability: 0.025
+  magnitude_sigma: 2.20
 
 # 18 metrics across keystroke (7) + mouse (7) + usage (4). Each carries:
 #   population_mean     - cohort-wide center for the metric
@@ -84,149 +98,203 @@ outliers:
 #   weekend_multiplier  - weekend structural multiplier on the personal baseline
 feature_groups:
   keystroke:
+    # source_tag: researched.
+    # population mean / between-user / daily noise: release-to-press latency in ms, broad enough for passive cadence variation.
+    # rationale: flight latency is the primary timing signal; sluggishness lengthens release-to-press gaps.
     flight_time_median_ms:
-      population_mean: 120.0
-      between_user_sd: 25.0
-      daily_noise_sd: 12.0
+      population_mean: 145.0
+      between_user_sd: 35.0
+      daily_noise_sd: 18.0
       state_loading: 1.00
       loading_user_sd: 0.12
       weekday_multiplier: 1.00
       weekend_multiplier: 1.00
+    # source_tag: researched.
+    # population mean / between-user / daily noise: IQR in the same ms unit, wider than median drift because variability is the signal.
+    # rationale: cadence inconsistency is emphasized in the keystroke literature and project design notes.
     flight_time_iqr_ms:
-      population_mean: 40.0
+      population_mean: 70.0
+      between_user_sd: 25.0
+      daily_noise_sd: 12.0
+      state_loading: 0.85
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
+    # source_tag: researched.
+    # population mean / between-user / daily noise: dwell times are usually shorter and less cognitive than flight times.
+    # rationale: hold time remains useful as a motor-control companion signal with weaker sluggishness loading.
+    hold_time_median_ms:
+      population_mean: 92.0
+      between_user_sd: 18.0
+      daily_noise_sd: 10.0
+      state_loading: 0.45
+      loading_user_sd: 0.09
+      weekday_multiplier: 1.00
+      weekend_multiplier: 1.00
+    # source_tag: researched.
+    # population mean / between-user / daily noise: IQR of hold durations, positive ms spread with smaller range than flight IQR.
+    # rationale: degraded fine-motor steadiness should increase dwell variability, but modestly.
+    hold_time_iqr_ms:
+      population_mean: 34.0
       between_user_sd: 10.0
       daily_noise_sd: 6.0
-      state_loading: 0.75
-      loading_user_sd: 0.10
+      state_loading: 0.55
+      loading_user_sd: 0.09
       weekday_multiplier: 1.00
       weekend_multiplier: 1.00
-    hold_time_median_ms:
-      population_mean: 80.0
-      between_user_sd: 15.0
-      daily_noise_sd: 8.0
-      state_loading: 0.60
-      loading_user_sd: 0.10
-      weekday_multiplier: 1.00
-      weekend_multiplier: 1.00
-    hold_time_iqr_ms:
-      population_mean: 20.0
-      between_user_sd: 6.0
-      daily_noise_sd: 4.0
-      state_loading: 0.70
-      loading_user_sd: 0.10
-      weekday_multiplier: 1.00
-      weekend_multiplier: 1.00
+    # source_tag: researched.
+    # population mean / between-user / daily noise: 34 WPM converted with the standard 5 keys/word convention.
+    # rationale: slower typing is a broad signal, but per-person baseline protects against population scoring.
     typing_speed_keys_per_min:
-      population_mean: 180.0
-      between_user_sd: 40.0
-      daily_noise_sd: 18.0
+      population_mean: 170.0
+      between_user_sd: 35.0
+      daily_noise_sd: 22.0
       state_loading: -1.00
       loading_user_sd: 0.12
       weekday_multiplier: 1.00
-      weekend_multiplier: 0.98
+      weekend_multiplier: 0.96
+    # source_tag: assumed.
+    # population mean / between-user / daily noise: per-100-key correction rate, broad enough for varied typing skill.
+    # rationale: correction burden should rise with planning/search difficulty but is keyboard/user dependent.
     backspace_rate_per_100_keys:
-      population_mean: 4.5
-      between_user_sd: 1.5
-      daily_noise_sd: 1.0
+      population_mean: 5.5
+      between_user_sd: 2.2
+      daily_noise_sd: 1.4
       state_loading: 0.75
       loading_user_sd: 0.10
       weekday_multiplier: 1.00
       weekend_multiplier: 1.00
+    # source_tag: design-doc target.
+    # population mean / between-user / daily noise: per-100-key long-pause rate, not session absence.
+    # rationale: in-session pauses are meaningful; between-session absence remains missing data.
     pause_rate_per_100_keys:
-      population_mean: 3.0
-      between_user_sd: 1.0
-      daily_noise_sd: 0.8
+      population_mean: 4.0
+      between_user_sd: 1.6
+      daily_noise_sd: 1.1
       state_loading: 0.95
       loading_user_sd: 0.10
       weekday_multiplier: 1.00
       weekend_multiplier: 1.00
   mouse:
+    # source_tag: assumed.
+    # population mean / between-user / daily noise: px/s depends on display, pointer settings, and sampling, so only the order is calibrated.
+    # rationale: sluggishness lowers mean movement speed in the project mouse-steadiness model.
     movement_speed_mean:
-      population_mean: 420.0
-      between_user_sd: 90.0
-      daily_noise_sd: 45.0
+      population_mean: 480.0
+      between_user_sd: 150.0
+      daily_noise_sd: 70.0
       state_loading: -0.90
       loading_user_sd: 0.12
       weekday_multiplier: 1.00
-      weekend_multiplier: 0.98
+      weekend_multiplier: 0.97
+    # source_tag: design-doc target.
+    # population mean / between-user / daily noise: SD of per-sample px/s speeds, same unit as movement_speed_mean.
+    # rationale: design notes cite more variable mouse movement; use SD, not variance.
     movement_speed_variability:
-      population_mean: 110.0
-      between_user_sd: 30.0
-      daily_noise_sd: 18.0
+      population_mean: 170.0
+      between_user_sd: 60.0
+      daily_noise_sd: 35.0
       state_loading: 0.90
       loading_user_sd: 0.12
       weekday_multiplier: 1.00
       weekend_multiplier: 1.00
+    # source_tag: design-doc target.
+    # population mean / between-user / daily noise: straight-line distance divided by actual path, clamped to [0, 1].
+    # rationale: lower efficiency reflects less direct movement, matching schema semantics.
     path_efficiency:
-      population_mean: 0.74
-      between_user_sd: 0.08
-      daily_noise_sd: 0.05
-      state_loading: -0.60
+      population_mean: 0.78
+      between_user_sd: 0.07
+      daily_noise_sd: 0.035
+      state_loading: -0.65
       loading_user_sd: 0.08
       weekday_multiplier: 1.00
       weekend_multiplier: 1.00
+    # source_tag: design-doc target.
+    # population mean / between-user / daily noise: daily count of mouse pause episodes, not raw event samples.
+    # rationale: sluggish days produce more stops within active use.
     pause_count:
-      population_mean: 22.0
-      between_user_sd: 6.0
-      daily_noise_sd: 4.0
+      population_mean: 30.0
+      between_user_sd: 12.0
+      daily_noise_sd: 7.0
       state_loading: 0.90
       loading_user_sd: 0.12
       weekday_multiplier: 1.00
-      weekend_multiplier: 1.00
+      weekend_multiplier: 0.96
+    # source_tag: design-doc target.
+    # population mean / between-user / daily noise: mean duration of mouse pause episodes in ms.
+    # rationale: longer pauses are a mouse analogue of in-session hesitation.
     pause_duration_mean_ms:
-      population_mean: 850.0
-      between_user_sd: 180.0
-      daily_noise_sd: 100.0
-      state_loading: 0.80
+      population_mean: 1100.0
+      between_user_sd: 300.0
+      daily_noise_sd: 180.0
+      state_loading: 0.85
       loading_user_sd: 0.12
       weekday_multiplier: 1.00
       weekend_multiplier: 1.00
+    # source_tag: assumed.
+    # population mean / between-user / daily noise: clicks per active minute, context dependent and weakly loaded.
+    # rationale: click rate is retained as a light companion feature, not a primary drift driver.
     click_rate_per_min:
-      population_mean: 3.2
-      between_user_sd: 1.0
-      daily_noise_sd: 0.6
-      state_loading: -0.50
+      population_mean: 2.8
+      between_user_sd: 1.1
+      daily_noise_sd: 0.7
+      state_loading: -0.20
+      loading_user_sd: 0.08
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.93
+    # source_tag: design-doc target.
+    # population mean / between-user / daily noise: count of movement episodes bounded by the 350 ms episode gap.
+    # rationale: this is gesture count, not hardware sample count; sluggishness reduces movement episodes.
+    movement_count:
+      population_mean: 600.0
+      between_user_sd: 180.0
+      daily_noise_sd: 90.0
+      state_loading: -0.70
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.88
+  usage:
+    # source_tag: assumed.
+    # population mean / between-user / daily noise: active captured minutes per present day, not wall-clock computer ownership.
+    # rationale: usage is a confound-aware support signal; low usage alone is missingness, not decline.
+    active_minutes:
+      population_mean: 120.0
+      between_user_sd: 35.0
+      daily_noise_sd: 22.0
+      state_loading: -0.55
+      loading_user_sd: 0.10
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.70
+    # source_tag: assumed.
+    # population mean / between-user / daily noise: closed sessions per present day.
+    # rationale: session count varies heavily by routine and should only weakly follow sluggishness.
+    session_count:
+      population_mean: 5.0
+      between_user_sd: 2.0
+      daily_noise_sd: 1.2
+      state_loading: -0.35
+      loading_user_sd: 0.08
+      weekday_multiplier: 1.00
+      weekend_multiplier: 0.74
+    # source_tag: assumed.
+    # population mean / between-user / daily noise: active_minutes divided by session_count.
+    # rationale: session length helps distinguish many short check-ins from longer work blocks.
+    session_length_mean_minutes:
+      population_mean: 22.0
+      between_user_sd: 9.0
+      daily_noise_sd: 6.0
+      state_loading: -0.30
       loading_user_sd: 0.08
       weekday_multiplier: 1.00
       weekend_multiplier: 0.95
-    movement_count:
-      population_mean: 480.0
-      between_user_sd: 120.0
-      daily_noise_sd: 60.0
-      state_loading: -0.70
-      loading_user_sd: 0.10
-      weekday_multiplier: 1.00
-      weekend_multiplier: 0.92
-  usage:
-    active_minutes:
-      population_mean: 96.0
-      between_user_sd: 30.0
-      daily_noise_sd: 20.0
-      state_loading: -0.70
-      loading_user_sd: 0.10
-      weekday_multiplier: 1.00
-      weekend_multiplier: 0.72
-    session_count:
-      population_mean: 4.0
-      between_user_sd: 1.5
-      daily_noise_sd: 1.0
-      state_loading: -0.40
-      loading_user_sd: 0.08
-      weekday_multiplier: 1.00
-      weekend_multiplier: 0.75
-    session_length_mean_minutes:
-      population_mean: 24.0
-      between_user_sd: 8.0
-      daily_noise_sd: 5.0
-      state_loading: -0.45
-      loading_user_sd: 0.08
-      weekday_multiplier: 1.00
-      weekend_multiplier: 0.92
+    # source_tag: assumed.
+    # population mean / between-user / daily noise: unit interval routine irregularity score, clamped to [0, 1].
+    # rationale: higher values mean less predictable routine shape, but this is a synthetic-only proxy today.
     routine_variability:
-      population_mean: 0.18
-      between_user_sd: 0.06
+      population_mean: 0.20
+      between_user_sd: 0.07
       daily_noise_sd: 0.04
-      state_loading: 0.60
+      state_loading: 0.55
       loading_user_sd: 0.08
       weekday_multiplier: 1.00
-      weekend_multiplier: 1.10
+      weekend_multiplier: 1.08

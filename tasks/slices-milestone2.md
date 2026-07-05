@@ -194,11 +194,11 @@ as a smoke check.
 
 ### Acceptance criteria
 
-- [ ] Every one of the 18 metrics has mean / between-user spread / daily-noise constants with a comment and source tag in `default.yaml`.
-- [ ] Values respect each metric's unit and computation (spot-checked against `docs/SCHEMAS.md` field-semantics notes).
-- [ ] Latent-model knobs (loadings, AR coefficient, weekday multipliers, outlier rate, presence rates) documented the same way.
+- [x] Every one of the 18 metrics has mean / between-user spread / daily-noise constants with a comment and source tag in `default.yaml`.
+- [x] Values respect each metric's unit and computation (spot-checked against `docs/SCHEMAS.md` field-semantics notes).
+- [x] Latent-model knobs (loadings, AR coefficient, weekday multipliers, outlier rate, presence rates) documented the same way.
 - [ ] A generated stable user's daily vectors look plausible next to the owner's real captured rows (manual eyeball, findings noted).
-- [ ] Constants table + rationale captured for the spec (slice 7 consumes it).
+- [x] Constants table + rationale captured for the spec (slice 7 consumes it).
 
 ### Blocked by
 
