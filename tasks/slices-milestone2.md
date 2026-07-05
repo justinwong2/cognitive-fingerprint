@@ -263,10 +263,10 @@ touch `docs/CONFIGURATION.md` only if seed-demo introduced new env vars.
 
 ### Acceptance criteria
 
-- [ ] Spec covers model, constants + sources, cohorts, metrics, seed-split, CLI, and the can/cannot-test boundary.
-- [ ] `docs/TESTING.md` gains the synthetic-evaluation section with both §14a anti-leakage rules and a link to the spec.
-- [ ] `api/CLAUDE.md` and `docs/README.md` list the new package and commands.
-- [ ] A newcomer can run `evaluate` and `seed-demo` from the docs alone.
+- [x] Spec covers model, constants + sources, cohorts, metrics, seed-split, CLI, and the can/cannot-test boundary.
+- [x] `docs/TESTING.md` gains the synthetic-evaluation section with both §14a anti-leakage rules and a link to the spec.
+- [x] `api/CLAUDE.md` and `docs/README.md` list the new package and commands.
+- [x] A newcomer can run `evaluate` and `seed-demo` from the docs alone.
 
 ### Blocked by
 

@@ -29,6 +29,21 @@ Run the local FastAPI dev server:
 uv run uvicorn app.main:app --reload
 ```
 
+Run the synthetic evaluation harness:
+
+```bash
+uv run python -m app.synthetic evaluate --profile tune
+uv run python -m app.synthetic evaluate --profile report
+```
+
+Seed one demo history through the real ingestion route:
+
+```bash
+uv run python -m app.synthetic seed-demo --scenario stable
+uv run python -m app.synthetic seed-demo --scenario holiday-dip
+uv run python -m app.synthetic seed-demo --scenario drift
+```
+
 Add migration commands when database migrations land.
 
 ## Current Structure
@@ -38,6 +53,7 @@ app/routes/          API endpoints
 app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers
 app/db/              Persistence models and repositories
 app/notifications/   Alert publisher, dedup, email provider adapter
+app/synthetic/       Synthetic world generator, evaluation harness, demo seeding
 app/main.py          FastAPI app factory and `/health` endpoint
 tests/               API and detection tests
 ```
@@ -77,6 +93,10 @@ Expected API variables:
 - `FEATURE_DEMO_DRIFT`
 - `LOG_LEVEL`
 
+The `seed-demo` synthetic CLI also reads `INGESTION_AUTH_SECRET` and, unless
+`--api-base-url` is passed, `API_BASE_URL` to post through the real ingestion
+endpoint.
+
 ## API Contracts
 
 Canonical contract docs:
@@ -95,6 +115,7 @@ Future API tests should cover:
 - Detection stays stable for baseline data.
 - Temporary recovered dip does not escalate to Tier 2.
 - Sustained multi-signal drift escalates to Tier 2.
+- Synthetic generator and harness invariants from `../docs/specs/2026-07-05-synthetic-data.md`.
 - Alert dedup prevents repeated emails for the same episode.
 - Demo endpoints are disabled when flags are off.
 
@@ -106,3 +127,4 @@ Future API tests should cover:
 - `../docs/API.md`
 - `../docs/SCHEMAS.md`
 - `../docs/specs/2026-07-04-hackathon-mvp-design.md`
+- `../docs/specs/2026-07-05-synthetic-data.md`

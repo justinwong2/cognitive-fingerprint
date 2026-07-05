@@ -22,6 +22,7 @@ This index defines the current source-of-truth docs for Cognitive Fingerprint an
 1. Original working design doc: `cognitive-fingerprint-design-doc.md`
 2. Original hackathon architecture note: `cognitive-fingerprint-architecture-hackathon.md`
 3. MVP implementation spec: `docs/specs/2026-07-04-hackathon-mvp-design.md`
+4. Synthetic data and evaluation spec: `docs/specs/2026-07-05-synthetic-data.md`
 
 The original design docs are retained as high-context source material. When implementation behavior diverges, the canonical docs above should be updated first.
 
@@ -35,6 +36,12 @@ The original design docs are retained as high-context source material. When impl
 2. API service guide: `api/CLAUDE.md`
 
 Add new subproject guides when a directory has its own package manager, runtime, deployment target, test suite, or sensitive boundary.
+
+## Implementation Path Map
+
+1. API runtime package: `api/app/`
+2. Synthetic world, evaluation harness, and demo seeding: `api/app/synthetic/`
+3. Desktop runtime package: `desktop/src/`
 
 ## Working Notes
 
