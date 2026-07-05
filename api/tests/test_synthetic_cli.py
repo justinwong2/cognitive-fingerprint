@@ -64,3 +64,40 @@ def test_cli_rejects_seed_flag(capsys: pytest.CaptureFixture[str]) -> None:
     captured = capsys.readouterr()
     assert excinfo.value.code == 2
     assert "unrecognized arguments" in captured.err
+
+
+@pytest.mark.synthetic
+@pytest.mark.integration
+def test_cli_seed_demo_prints_seed_summary(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResult:
+        scenario = "stable"
+        user_id = "usr_demo_001"
+        device_id = "dev_real_001"
+        start_date = "2026-03-07"
+        end_date = "2026-07-04"
+        posted_count = 120
+        skipped_absent_days = 0
+
+    def fake_run_seed_demo(*_args, **_kwargs):  # noqa: ANN002, ANN003, ANN202
+        return FakeResult()
+
+    monkeypatch.setattr(cli, "run_seed_demo", fake_run_seed_demo)
+
+    exit_code = cli.main(
+        [
+            "seed-demo",
+            "--scenario",
+            "stable",
+            "--device-id",
+            "dev_real_001",
+        ]
+    )
+
+    out = capsys.readouterr().out
+    assert exit_code == 0
+    assert "seeded 120 synthetic_demo rows" in out
+    assert "usr_demo_001" in out
+    assert "2026-03-07..2026-07-04" in out

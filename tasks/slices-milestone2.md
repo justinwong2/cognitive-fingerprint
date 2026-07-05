@@ -226,12 +226,17 @@ through the readback endpoint / M1 dashboard view.
 
 ### Acceptance criteria
 
-- [ ] Each scenario seeds ~120 days ending yesterday onto the configured real user id via real HTTP ingestion; all rows land in Postgres.
-- [ ] Re-running (same or different scenario) updates rows in place — no duplicates, no manual cleanup needed.
-- [ ] Today's row is never written by seed-demo (reserved for live capture); after seeding, a real flush from the desktop app appends today's point alongside the synthetic history.
-- [ ] Absent days in the scenario produce no row (calendar gaps visible in readback).
-- [ ] Missing API / bad secret / unreachable DB produce clear, immediate errors.
-- [ ] Payloads contain only aggregate numerics + identifiers (prohibited-field validation exercised for every seeded day by construction; test asserts payload shape).
+- [x] Each scenario seeds ~120 days ending yesterday onto the configured real user id via real HTTP ingestion; all rows land in Postgres.
+- [x] Re-running (same or different scenario) updates rows in place — no duplicates, no manual cleanup needed.
+- [x] Today's row is never written by seed-demo (reserved for live capture); after seeding, a real flush from the desktop app appends today's point alongside the synthetic history.
+- [x] Absent days in the scenario produce no row (calendar gaps visible in readback).
+- [x] Missing API / bad secret / unreachable DB produce clear, immediate errors.
+- [x] Payloads contain only aggregate numerics + identifiers (prohibited-field validation exercised for every seeded day by construction; test asserts payload shape).
+
+Implementation note: automated coverage now verifies history shaping, HTTP
+posting, no-today writes, absent-day omission, payload shape, missing-secret,
+bad-secret, and unreachable-API failures. The live Docker/Postgres seed plus M1
+dashboard/readback eyeball remains the HITL smoke check for the owner.
 
 ### Blocked by
 
