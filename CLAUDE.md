@@ -105,6 +105,7 @@ See `ARCHITECTURE.md` for the stable architecture reference.
 ```text
 desktop/              Planned Electron app
 api/                  Planned FastAPI app
+api/emails/           Build-time-only Node workspace: MJML email source compiled to static HTML
 docs/                 Canonical project docs
 docs/adr/             Architecture decision records
 docs/specs/           Feature design specs
@@ -138,6 +139,7 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 | `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat) |
+| `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Send a Tier 2 caregiver alert email for demo/testing, implemented |
 | `GET` | `/health` | None | Health check |
 
 Do not add endpoints that accept raw keystrokes, raw mouse coordinates, or raw text.

@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from app import __version__
+from app.routes import demo as demo_routes
 
 
 def create_app() -> FastAPI:
@@ -17,6 +18,8 @@ def create_app() -> FastAPI:
             "service": "cognitive-fingerprint-api",
             "version": __version__,
         }
+
+    app.include_router(demo_routes.router)
 
     return app
 

@@ -34,12 +34,15 @@ Add migration commands when database migrations land.
 ## Current Structure
 
 ```text
-app/routes/          API endpoints
-app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers
-app/db/              Persistence models and repositories
-app/notifications/   Alert publisher, dedup, email provider adapter
-app/main.py          FastAPI app factory and `/health` endpoint
-tests/               API and detection tests
+app/routes/                        API endpoints (demo.py implemented; ingestion/dashboard planned)
+app/detection/                     Baselines, Mahalanobis scoring, CUSUM, tiers (planned)
+app/db/                            Persistence models and repositories (planned)
+app/notifications/                 Alert publisher, email provider adapter, Jinja2 renderer
+app/notifications/templates/       Compiled email HTML (source: ../../emails/, MJML)
+app/config.py                      pydantic-settings Settings (env var contract)
+app/main.py                        FastAPI app factory, `/health`, router wiring
+emails/                             Build-time-only Node workspace: MJML source -> compiled HTML
+tests/                              API and detection tests
 ```
 
 ## Data Flow
@@ -73,6 +76,8 @@ Expected API variables:
 - `EMAIL_PROVIDER`
 - `EMAIL_FROM`
 - `EMAIL_API_KEY`
+- `EMAIL_SMTP_HOST`
+- `EMAIL_SMTP_PORT`
 - `DEMO_MODE`
 - `FEATURE_DEMO_DRIFT`
 - `LOG_LEVEL`

@@ -30,6 +30,8 @@ services:
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mailpit}
       EMAIL_FROM: ${EMAIL_FROM:-alerts@cognitive-fingerprint.local}
       EMAIL_API_KEY: ${EMAIL_API_KEY:-}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-mailpit}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-1025}
       DEMO_MODE: ${DEMO_MODE:-false}
       FEATURE_DEMO_DRIFT: ${FEATURE_DEMO_DRIFT:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
