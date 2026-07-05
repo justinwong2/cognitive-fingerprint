@@ -1,3 +1,5 @@
+import { SessionFeatureTracker } from "./session";
+
 export type NativeInputHookEvent = "keydown" | "keyup" | "mousemove" | "mousedown" | "mouseup";
 
 export type CapturedInputEvent =
@@ -124,24 +126,16 @@ export function createInputCapture(options: InputCaptureOptions = {}): InputCapt
 }
 
 export class LiveInputStatsTracker {
-  private readonly flightTimesMs: number[] = [];
-  private keystrokeCount = 0;
-  private lastKeyUpTimestamp: number | null = null;
-  private updatedAt: number | null = null;
+  private readonly sessionTracker: SessionFeatureTracker;
+
+  constructor(options: ConstructorParameters<typeof SessionFeatureTracker>[0] = {}) {
+    this.sessionTracker = new SessionFeatureTracker(options);
+  }
 
   ingest(event: CapturedInputEvent): LiveInputStats | undefined {
-    if (event.type === "key-up") {
-      this.lastKeyUpTimestamp = event.timestamp;
-      this.updatedAt = event.timestamp;
-      return this.getSnapshot();
-    }
+    this.sessionTracker.ingest(event);
 
-    if (event.type === "key-down") {
-      this.keystrokeCount += 1;
-      if (this.lastKeyUpTimestamp !== null && event.timestamp >= this.lastKeyUpTimestamp) {
-        this.flightTimesMs.push(event.timestamp - this.lastKeyUpTimestamp);
-      }
-      this.updatedAt = event.timestamp;
+    if (event.type === "key-up" || event.type === "key-down") {
       return this.getSnapshot();
     }
 
@@ -149,10 +143,12 @@ export class LiveInputStatsTracker {
   }
 
   getSnapshot(): LiveInputStats {
+    const currentSession = this.sessionTracker.getCurrentSession();
+
     return {
-      keystrokeCount: this.keystrokeCount,
-      flightTimeMedianMs: median(this.flightTimesMs),
-      updatedAt: this.updatedAt,
+      keystrokeCount: currentSession?.keystrokeCount ?? 0,
+      flightTimeMedianMs: currentSession?.flightTimeMedianMs ?? null,
+      updatedAt: currentSession?.updatedAt ?? null,
     };
   }
 }
@@ -255,25 +251,4 @@ function readButtonProperty(value: unknown): number | string | undefined {
   }
 
   return typeof button === "string" ? button : undefined;
-}
-
-function median(values: number[]): number | null {
-  if (values.length === 0) {
-    return null;
-  }
-
-  const sorted = [...values].sort((left, right) => left - right);
-  const midpoint = Math.floor(sorted.length / 2);
-
-  if (sorted.length % 2 === 1) {
-    return sorted[midpoint] ?? null;
-  }
-
-  const left = sorted[midpoint - 1];
-  const right = sorted[midpoint];
-  if (left === undefined || right === undefined) {
-    return null;
-  }
-
-  return (left + right) / 2;
 }

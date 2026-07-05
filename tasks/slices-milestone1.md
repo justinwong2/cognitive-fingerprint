@@ -120,12 +120,18 @@ Verifiable via unit tests and the live-stats panel reflecting session boundaries
 
 ### Acceptance criteria
 
-- [ ] Activity extends the current session; ≥5-min idle closes it; subsequent activity opens a new session.
-- [ ] `forceCloseCurrentSession()` finalizes the open session on demand.
-- [ ] Flight/hold pairing never spans a session boundary (test asserts no cross-gap pairing).
-- [ ] All listed per-session aggregates computed and exposed as a typed per-session record.
-- [ ] Mouse coordinates used only to derive speed/counts, then discarded (not stored).
-- [ ] Vitest covers segmentation transitions, within-session pairing, and aggregate math.
+- [x] Activity extends the current session; ≥5-min idle closes it; subsequent activity opens a new session.
+- [x] `forceCloseCurrentSession()` finalizes the open session on demand.
+- [x] Flight/hold pairing never spans a session boundary (test asserts no cross-gap pairing).
+- [x] All listed per-session aggregates computed and exposed as a typed per-session record.
+- [x] Mouse coordinates used only to derive speed/counts, then discarded (not stored).
+- [x] Vitest covers segmentation transitions, within-session pairing, and aggregate math.
+
+Implementation note: session segmentation and aggregate extraction live in
+`desktop/src/features/session.ts`. `LiveInputStatsTracker` now reports the open
+session's aggregate key count and flight median, so the renderer live-stats panel
+resets at the 5-minute idle boundary. Closed session records expose aggregate
+metrics only and do not include raw keycodes, buttons, or coordinates.
 
 ### Blocked by
 

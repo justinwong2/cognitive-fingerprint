@@ -99,6 +99,24 @@ describe("input capture", () => {
     });
   });
 
+  it("resets live timing stats when a new session starts after the idle timeout", () => {
+    const tracker = new LiveInputStatsTracker();
+
+    tracker.ingest({ type: "key-down", keycode: 30, timestamp: 1_000 });
+    tracker.ingest({ type: "key-up", keycode: 30, timestamp: 1_080 });
+    const afterIdle = tracker.ingest({
+      type: "key-down",
+      keycode: 31,
+      timestamp: 301_080,
+    });
+
+    expect(afterIdle).toEqual({
+      keystrokeCount: 1,
+      flightTimeMedianMs: null,
+      updatedAt: 301_080,
+    });
+  });
+
   it("uses native event timestamps when the hook provides them", async () => {
     const hook = new FakeNativeInputHook();
     const capture = createInputCapture({

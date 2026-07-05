@@ -42,6 +42,7 @@ tests/          Desktop tests
 Current M1 capture paths:
 
 - `src/features/capture.ts` owns the `uiohook-napi` adapter, normalized in-memory input stream, and live timing stats.
+- `src/features/session.ts` owns 5-minute idle segmentation, manual session close, and per-session aggregate feature extraction.
 - `src/main/liveStatsIpc.ts` starts capture in the Electron main process and publishes aggregate live stats to renderer windows.
 - `src/preload/index.ts` exposes the isolated live-stats subscription bridge.
 - `src/renderer/app.ts` renders the local live-stats panel.
