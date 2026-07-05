@@ -26,6 +26,12 @@ def test_default_config_loads_through_pydantic() -> None:
     assert 0.0 <= config.latent_state.ar_coefficient < 1.0
     assert config.presence.weekday_rhythm_probability > 0.0
     assert config.outliers.probability > 0.0
+    assert config.cohort.stable_users == 100
+    assert config.cohort.drift_users == 50
+    assert config.cohort.confound_users == 50
+    assert config.cohort.duration_days == 180
+    assert config.drift.onset_start_day <= config.drift.onset_end_day
+    assert 42 <= config.drift.ramp_min_days <= config.drift.ramp_max_days <= 56
 
 
 @pytest.mark.synthetic

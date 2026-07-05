@@ -1,4 +1,4 @@
-# Synthetic-world configuration (Milestone 2, slice 2 realism pass).
+# Synthetic-world configuration (Milestone 2, slice 3 drift/confound pass).
 #
 # All constants here are PLACEHOLDER-PLAUSIBLE. Slice 5 replaces them with
 # researched, computation-aware values and full source tags. Do not read these
@@ -8,20 +8,39 @@
 schema_version: "2026-07-04"
 master_seed: 20260705
 
-# Slice-1 cohorts are still small (fast tracer loop). Slice 3 grows these to
-# 100 / 50 / 50 and adds the confound cohort.
 cohort:
-  stable_users: 20
-  drift_users: 10
-  duration_days: 150
+  stable_users: 100
+  drift_users: 50
+  confound_users: 50
+  duration_days: 180
 
-# The slice-1 drift stub remains only so the existing harness TTD column has a
-# signal. It is now applied through the hidden state rather than per-feature
-# mean shifts; slice 3 replaces it with noisy irregular onset/ramp rules.
+# Drift is applied only to the hidden sluggishness state. Onset and ramp length
+# are sampled per user, recorded as ground truth, and never derived from detector
+# thresholds.
 drift:
   magnitude_sigma: 5.0
-  onset_day: 90
-  ramp_days: 42
+  onset_start_day: 75
+  onset_end_day: 95
+  ramp_min_days: 42
+  ramp_max_days: 56
+  daily_jitter_sd: 0.35
+
+# Confounds are generator-only patterns the detector should eventually learn not
+# to treat as sustained drift: a holiday dip and a short illness/recovery beat.
+confounds:
+  holiday:
+    start_min_day: 75
+    start_max_day: 105
+    duration_min_days: 7
+    duration_max_days: 14
+    thin_probability: 0.55
+  illness:
+    start_min_day: 75
+    start_max_day: 105
+    duration_min_days: 6
+    duration_max_days: 9
+    magnitude_sigma: 3.5
+    usage_multiplier: 0.50
 
 # Naive z-score stub thresholds - explicitly untuned placeholders (plan section 4).
 stub_detector:

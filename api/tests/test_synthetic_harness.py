@@ -21,7 +21,12 @@ def config():
     return base.model_copy(
         update={
             "cohort": base.cohort.model_copy(
-                update={"stable_users": 4, "drift_users": 3, "duration_days": 150}
+                update={
+                    "stable_users": 4,
+                    "drift_users": 3,
+                    "confound_users": 4,
+                    "duration_days": 150,
+                }
             )
         }
     )
@@ -35,8 +40,10 @@ def test_run_evaluation_produces_structured_report(config) -> None:
     assert isinstance(report, EvaluationReport)
     assert report.detector == "stub-zscore-v0"
     assert report.config_hash == config.config_hash()
-    assert report.cohort_sizes == {"stable": 4, "drift": 3}
+    assert report.cohort_sizes == {"stable": 4, "drift": 3, "confound": 4}
     assert "false_positive" in report.metrics
+    assert "per_cohort" in report.metrics
+    assert set(report.metrics["per_cohort"]) == {"stable", "drift", "confound"}
     assert "time_to_detection" in report.metrics
     assert report.config_snapshot["schema_version"] == config.schema_version
 
@@ -67,8 +74,9 @@ def test_write_report_emits_json_with_required_fields(config, tmp_path: Path) ->
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload["detector"] == "stub-zscore-v0"
     assert payload["config_hash"] == config.config_hash()
-    assert payload["cohort_sizes"] == {"stable": 4, "drift": 3}
+    assert payload["cohort_sizes"] == {"stable": 4, "drift": 3, "confound": 4}
     assert payload["metrics"]["false_positive"]["stable_pct_users_ever_tier2"] == 0.0
+    assert "confound_pct_users_ever_tier2" in payload["metrics"]["false_positive"]
     assert payload["config_snapshot"]["master_seed"] == config.master_seed
 
 
@@ -108,4 +116,5 @@ def test_console_table_labels_detector_and_targets(config) -> None:
 
     assert "stub-zscore-v0" in table
     assert "false positive" in table
+    assert "confound cohort" in table
     assert "time to detection" in table

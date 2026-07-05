@@ -11,10 +11,10 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 DEFAULT_CONFIG_PATH = Path(__file__).parent / "config" / "default.yaml"
 
@@ -40,23 +40,81 @@ class MetricConstants(BaseModel):
 class CohortConfig(BaseModel):
     """Sizes and length of the generated cohorts."""
 
-    stable_users: int = Field(ge=1)
+    stable_users: int = Field(ge=0)
     drift_users: int = Field(ge=0)
+    confound_users: int = Field(ge=0)
     duration_days: int = Field(ge=1)
 
     model_config = ConfigDict(extra="forbid")
 
 
-class DriftStubConfig(BaseModel):
-    """Crude slice-1 drift: a linear ramp on every metric, magnitude in σ units.
-
-    The real noisy, irregular ramp on a hidden state lands in slice 3; this stub
-    only needs the harness's time-to-detection column to have something to read.
-    """
+class DriftConfig(BaseModel):
+    """Noisy irregular drift ramp applied to the hidden sluggishness state."""
 
     magnitude_sigma: float = Field(ge=0.0)
-    onset_day: int = Field(ge=0)
-    ramp_days: int = Field(ge=1)
+    onset_start_day: int = Field(ge=0)
+    onset_end_day: int = Field(ge=0)
+    ramp_min_days: int = Field(ge=1)
+    ramp_max_days: int = Field(ge=1)
+    daily_jitter_sd: float = Field(ge=0.0)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def validate_ranges(self) -> Self:
+        if self.onset_end_day < self.onset_start_day:
+            raise ValueError("drift.onset_end_day must be >= onset_start_day")
+        if self.ramp_max_days < self.ramp_min_days:
+            raise ValueError("drift.ramp_max_days must be >= ramp_min_days")
+        return self
+
+
+class HolidayConfoundConfig(BaseModel):
+    """Temporary absence/thin-day block with normal return afterward."""
+
+    start_min_day: int = Field(ge=0)
+    start_max_day: int = Field(ge=0)
+    duration_min_days: int = Field(ge=1)
+    duration_max_days: int = Field(ge=1)
+    thin_probability: float = Field(ge=0.0, le=1.0)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def validate_ranges(self) -> Self:
+        if self.start_max_day < self.start_min_day:
+            raise ValueError("confounds.holiday.start_max_day must be >= start_min_day")
+        if self.duration_max_days < self.duration_min_days:
+            raise ValueError("confounds.holiday.duration_max_days must be >= duration_min_days")
+        return self
+
+
+class IllnessConfoundConfig(BaseModel):
+    """Temporary degraded-but-present week with reduced usage and recovery."""
+
+    start_min_day: int = Field(ge=0)
+    start_max_day: int = Field(ge=0)
+    duration_min_days: int = Field(ge=1)
+    duration_max_days: int = Field(ge=1)
+    magnitude_sigma: float = Field(ge=0.0)
+    usage_multiplier: float = Field(ge=0.0, le=1.0)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def validate_ranges(self) -> Self:
+        if self.start_max_day < self.start_min_day:
+            raise ValueError("confounds.illness.start_max_day must be >= start_min_day")
+        if self.duration_max_days < self.duration_min_days:
+            raise ValueError("confounds.illness.duration_max_days must be >= duration_min_days")
+        return self
+
+
+class ConfoundConfig(BaseModel):
+    """Generator-only confounds the detector must distinguish from drift."""
+
+    holiday: HolidayConfoundConfig
+    illness: IllnessConfoundConfig
 
     model_config = ConfigDict(extra="forbid")
 
@@ -113,7 +171,8 @@ class SyntheticConfig(BaseModel):
     schema_version: str = Field(min_length=1, max_length=32)
     master_seed: int = Field(ge=0)
     cohort: CohortConfig
-    drift: DriftStubConfig
+    drift: DriftConfig
+    confounds: ConfoundConfig
     stub_detector: StubDetectorConfig
     latent_state: LatentStateConfig
     presence: PresenceConfig
