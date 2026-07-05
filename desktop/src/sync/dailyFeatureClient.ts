@@ -1,0 +1,153 @@
+export const DEMO_USER_ID = "usr_demo_001";
+export const DEMO_DEVICE_ID = "dev_demo_001";
+export const DAILY_FEATURE_SCHEMA_VERSION = "2026-07-04";
+
+const PROHIBITED_RAW_FIELDS = new Set([
+  "text",
+  "raw_text",
+  "keys",
+  "key_sequence",
+  "mouse_coordinates",
+  "window_title",
+  "document_name",
+]);
+
+export type FeatureGroups = Record<string, Record<string, number>>;
+
+export interface DailyFeatureVector {
+  user_id: string;
+  device_id: string;
+  date: string;
+  schema_version: string;
+  feature_groups: FeatureGroups;
+  quality: {
+    usable_day: boolean;
+    session_count: number;
+    source: string;
+  };
+}
+
+export interface IngestDailyFeatureResponse {
+  status: "accepted";
+  user_id: string;
+  date: string;
+}
+
+export interface DailyFeatureReadback {
+  user_id: string;
+  daily_feature: DailyFeatureVector;
+}
+
+export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+export interface DailyFeatureClientConfig {
+  apiBaseUrl: string;
+  ingestionSecret: string;
+  fetchImpl?: FetchLike;
+  now?: () => Date;
+}
+
+export interface DailyFeatureClient {
+  sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
+  fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
+}
+
+export class DailyFeatureClientError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DailyFeatureClientError";
+  }
+}
+
+export function createCannedDailyFeatureVector(now = new Date()): DailyFeatureVector {
+  return {
+    user_id: DEMO_USER_ID,
+    device_id: DEMO_DEVICE_ID,
+    date: now.toISOString().slice(0, 10),
+    schema_version: DAILY_FEATURE_SCHEMA_VERSION,
+    feature_groups: {
+      keystroke: {
+        flight_time_median_ms: 120,
+        flight_time_iqr_ms: 40,
+        hold_time_median_ms: 80,
+        hold_time_iqr_ms: 20,
+        typing_speed_keys_per_min: 180,
+        backspace_rate_per_100_keys: 4.5,
+        pause_rate_per_100_keys: 3,
+      },
+      mouse: {
+        movement_speed_mean: 420,
+        movement_speed_variability: 110,
+        pause_count: 22,
+        movement_count: 480,
+      },
+      usage: {
+        active_minutes: 96,
+        session_count: 4,
+        session_length_mean_minutes: 24,
+      },
+    },
+    quality: {
+      usable_day: true,
+      session_count: 4,
+      source: "synthetic_demo",
+    },
+  };
+}
+
+export function createDailyFeatureClient(config: DailyFeatureClientConfig): DailyFeatureClient {
+  const baseUrl = config.apiBaseUrl.replace(/\/+$/, "");
+  const fetchImpl = config.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  const now = config.now ?? (() => new Date());
+
+  return {
+    async sendCannedDailyFeature(): Promise<IngestDailyFeatureResponse> {
+      if (!config.ingestionSecret) {
+        throw new DailyFeatureClientError("INGESTION_AUTH_SECRET is required to send a vector.");
+      }
+
+      const payload = createCannedDailyFeatureVector(now());
+      const response = await fetchImpl(`${baseUrl}/v1/ingest/daily-features`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.ingestionSecret}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      return parseJsonResponse<IngestDailyFeatureResponse>(response);
+    },
+
+    async fetchLatestDailyFeature(): Promise<DailyFeatureReadback> {
+      const response = await fetchImpl(
+        `${baseUrl}/v1/users/${DEMO_USER_ID}/daily-features/latest`,
+        { method: "GET" },
+      );
+
+      return parseJsonResponse<DailyFeatureReadback>(response);
+    },
+  };
+}
+
+export function hasProhibitedRawFields(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some((item) => hasProhibitedRawFields(item));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.entries(value).some(
+      ([key, nestedValue]) => PROHIBITED_RAW_FIELDS.has(key) || hasProhibitedRawFields(nestedValue),
+    );
+  }
+
+  return false;
+}
+
+async function parseJsonResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    throw new DailyFeatureClientError(`API request failed with status ${response.status}.`);
+  }
+
+  return (await response.json()) as T;
+}

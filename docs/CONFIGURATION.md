@@ -17,7 +17,7 @@ This document is the source of truth for runtime configuration. The project is c
 | `APP_ENV` | `local` | Yes | Desktop, API | Selects runtime mode |
 | `API_BASE_URL` | `http://localhost:8000` | Yes | Desktop | API origin for upload and dashboard calls |
 | `DATABASE_URL` | None | Yes | API | Postgres connection string |
-| `INGESTION_AUTH_SECRET` | None | Yes | API | Shared secret or temporary device-auth credential for hackathon ingestion |
+| `INGESTION_AUTH_SECRET` | None | Yes | Desktop, API | Shared secret or temporary device-auth credential for hackathon ingestion |
 | `EMAIL_PROVIDER` | `mailpit` | No | API | Email backend, such as `mailpit`, `resend`, `postmark`, or `ses` |
 | `EMAIL_FROM` | None | In non-local modes | API | Sender address for caregiver alerts |
 | `EMAIL_API_KEY` | None | In non-local modes | API | Transactional email provider credential |
@@ -66,6 +66,10 @@ bash ./scripts/check.sh --skip-install
 ```
 
 API database setup and desktop packaging commands should be added when those runtime surfaces land.
+
+For the M1 canned-vector pipeline, set the same `INGESTION_AUTH_SECRET` for the
+API and the Electron main process. The desktop upload/readback client also
+consumes `API_BASE_URL` and defaults to `http://localhost:8000`.
 
 ## Secrets And Credentials
 

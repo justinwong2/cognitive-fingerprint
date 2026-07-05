@@ -65,6 +65,7 @@ Expected desktop variables:
 
 - `APP_ENV`
 - `API_BASE_URL`
+- `INGESTION_AUTH_SECRET`
 - `DEMO_MODE`
 - `FEATURE_SEMANTIC_COHERENCE`
 - `LOG_LEVEL`

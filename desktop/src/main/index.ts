@@ -2,6 +2,7 @@ import { app, BrowserWindow } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { registerDailyFeatureIpc } from "./dailyFeatureIpc";
 import { createMainWindowOptions, getRendererDevServerUrl } from "./window";
 
 const currentFilePath = fileURLToPath(import.meta.url);
@@ -28,6 +29,7 @@ function openMainWindow(): void {
 }
 
 void app.whenReady().then(() => {
+  registerDailyFeatureIpc();
   openMainWindow();
 
   app.on("activate", () => {

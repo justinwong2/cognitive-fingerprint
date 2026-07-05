@@ -25,6 +25,8 @@ This document is the source of truth for public API models, persistence shapes, 
 ## DailyFeatureVector
 
 Uploaded by the desktop app to the API. Must contain aggregate numeric values only.
+M1 populates `keystroke`, `mouse`, and `usage`; `linguistic` remains out of scope
+until the future local text-buffer and embedding milestone.
 
 ```json
 {
@@ -85,6 +87,53 @@ Prohibited fields:
 - `mouse_coordinates`
 - `window_title`
 - `document_name`
+
+The API rejects those keys anywhere in the submitted JSON object.
+
+### M1 Persistence Shape
+
+The `daily_feature_vectors` table is created on API startup with SQLAlchemy
+metadata during M1. It uses a unique `(user_id, date)` constraint so repeated
+uploads update the same daily row.
+
+Typed columns:
+
+- `user_id`
+- `device_id`
+- `date`
+- `schema_version`
+- `usable_day`
+- `session_count`
+- `source`
+- `created_at`
+- `updated_at`
+
+JSONB columns:
+
+- `feature_groups`
+
+### DailyFeatureReadback
+
+Returned by `GET /v1/users/{user_id}/daily-features/latest` for the Electron
+in-app dashboard.
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "daily_feature": {
+    "user_id": "usr_demo_001",
+    "device_id": "dev_demo_001",
+    "date": "2026-07-04",
+    "schema_version": "2026-07-04",
+    "feature_groups": {},
+    "quality": {
+      "usable_day": true,
+      "session_count": 4,
+      "source": "synthetic_demo"
+    }
+  }
+}
+```
 
 ## BaselineStats
 

@@ -12,13 +12,14 @@ This document is the source of truth for API contracts. Product endpoints are pl
 
 ## Authentication
 
-Authentication is TBD. Planned hackathon approach:
+Implemented hackathon approach:
 
-- Temporary ingestion auth for desktop upload.
+- `POST /v1/ingest/daily-features` requires `Authorization: Bearer <INGESTION_AUTH_SECRET>`.
 - User/caregiver auth for dashboard views before real deployment.
 - Demo endpoints available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`.
 
-Document final auth headers and scopes here when implemented.
+Missing or invalid ingestion credentials return the standard error shape with
+`code: "unauthorized"` and no stack trace, token, or raw payload detail.
 
 ## Error Shape
 
@@ -41,7 +42,8 @@ Do not return stack traces or sensitive validation details to clients.
 | Method | Path | Auth | Rate Limit | Purpose |
 |--------|------|------|------------|---------|
 | `GET` | `/health` | None | TBD | Health check, implemented |
-| `POST` | `/v1/ingest/daily-features` | Device auth TBD | TBD | Upload one daily aggregate feature vector |
+| `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
+| `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip |
@@ -66,12 +68,64 @@ Accepts one daily aggregate feature vector. The payload must contain only numeri
 
 Request schema owner: `docs/SCHEMAS.md#dailyfeaturevector`.
 
-Expected behavior:
+Request headers:
+
+```http
+Authorization: Bearer <INGESTION_AUTH_SECRET>
+```
+
+Implemented behavior:
 
 - Validate schema and reject raw-content fields.
-- Store the daily aggregate.
-- Run or schedule detection.
-- Return accepted status and current tier summary.
+- Store the daily aggregate in Postgres using typed columns plus JSONB `feature_groups`.
+- Upsert on `(user_id, date)` so repeated demo flushes update the same daily row.
+- Return accepted status. Detection and tier summaries are out of M1 scope.
+
+Success response (`202`):
+
+```json
+{
+  "status": "accepted",
+  "user_id": "usr_demo_001",
+  "date": "2026-07-04"
+}
+```
+
+## `GET /v1/users/{user_id}/daily-features/latest`
+
+Returns the latest stored daily feature vector for the in-app Electron dashboard
+readback. This is a lightweight M1 JSON readback endpoint, not the future
+`DashboardSummary` contract.
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "daily_feature": {
+    "user_id": "usr_demo_001",
+    "device_id": "dev_demo_001",
+    "date": "2026-07-04",
+    "schema_version": "2026-07-04",
+    "feature_groups": {
+      "keystroke": {
+        "typing_speed_keys_per_min": 180.0
+      },
+      "mouse": {
+        "movement_speed_mean": 420.0
+      },
+      "usage": {
+        "active_minutes": 96.0
+      }
+    },
+    "quality": {
+      "usable_day": true,
+      "session_count": 4,
+      "source": "synthetic_demo"
+    }
+  }
+}
+```
 
 ## `GET /v1/users/{user_id}/dashboard`
 
