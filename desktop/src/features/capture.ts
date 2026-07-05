@@ -55,6 +55,7 @@ interface InputCaptureOptions {
 }
 
 const NATIVE_EVENTS = ["keydown", "keyup", "mousemove", "mousedown", "mouseup"] as const;
+const MIN_PLAUSIBLE_WALL_CLOCK_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
 
 export function createInputCapture(options: InputCaptureOptions = {}): InputCapture {
   const now = options.now ?? Date.now;
@@ -62,6 +63,7 @@ export function createInputCapture(options: InputCaptureOptions = {}): InputCapt
   const nativeListeners = new Map<NativeInputHookEvent, (event: unknown) => void>();
   let hook = options.hook;
   let started = false;
+  let nativeMonotonicOffsetMs: number | undefined;
 
   const publish = (event: CapturedInputEvent): void => {
     for (const subscriber of subscribers) {
@@ -79,10 +81,20 @@ export function createInputCapture(options: InputCaptureOptions = {}): InputCapt
 
       for (const eventName of NATIVE_EVENTS) {
         const listener = (nativeEvent: unknown): void => {
+          const nativeTimestamp = readNumberProperty(nativeEvent, "time");
           const event = normalizeNativeInputEvent(
             eventName,
             nativeEvent,
-            readNumberProperty(nativeEvent, "time") ?? now(),
+            nativeTimestamp === undefined
+              ? now()
+              : normalizeNativeTimestamp(
+                  nativeTimestamp,
+                  now,
+                  (offset) => {
+                    nativeMonotonicOffsetMs = offset;
+                  },
+                  nativeMonotonicOffsetMs,
+                ),
           );
           if (event) {
             publish(event);
@@ -123,6 +135,24 @@ export function createInputCapture(options: InputCaptureOptions = {}): InputCapt
       publish(event);
     },
   };
+}
+
+function normalizeNativeTimestamp(
+  nativeTimestamp: number,
+  now: () => number,
+  rememberOffset: (offset: number) => void,
+  existingOffset?: number,
+): number {
+  if (nativeTimestamp >= MIN_PLAUSIBLE_WALL_CLOCK_TIMESTAMP_MS) {
+    return nativeTimestamp;
+  }
+
+  const offset = existingOffset ?? now() - nativeTimestamp;
+  if (existingOffset === undefined) {
+    rememberOffset(offset);
+  }
+
+  return nativeTimestamp + offset;
 }
 
 export class LiveInputStatsTracker {

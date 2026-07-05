@@ -140,9 +140,10 @@ describe("input capture", () => {
 
   it("uses native event timestamps when the hook provides them", async () => {
     const hook = new FakeNativeInputHook();
+    const wallClockTimestamp = new Date("2026-07-05T10:00:00.000Z").getTime();
     const capture = createInputCapture({
       hook,
-      now: () => 5000,
+      now: () => wallClockTimestamp,
     });
     const events: CapturedInputEvent[] = [];
 
@@ -151,9 +152,32 @@ describe("input capture", () => {
     });
 
     await capture.start();
-    hook.emit("keydown", { keycode: 30, time: 1234 });
+    hook.emit("keydown", { keycode: 30, time: wallClockTimestamp });
 
-    expect(events).toEqual([{ type: "key-down", keycode: 30, timestamp: 1234 }]);
+    expect(events).toEqual([{ type: "key-down", keycode: 30, timestamp: wallClockTimestamp }]);
+  });
+
+  it("maps native monotonic timestamps onto wall-clock time", async () => {
+    const hook = new FakeNativeInputHook();
+    const wallClockTimestamp = new Date("2026-07-05T10:00:00.000Z").getTime();
+    const capture = createInputCapture({
+      hook,
+      now: () => wallClockTimestamp,
+    });
+    const events: CapturedInputEvent[] = [];
+
+    capture.subscribe((event) => {
+      events.push(event);
+    });
+
+    await capture.start();
+    hook.emit("keydown", { keycode: 30, time: 20_200_000 });
+    hook.emit("keyup", { keycode: 30, time: 20_200_125 });
+
+    expect(events).toEqual([
+      { type: "key-down", keycode: 30, timestamp: wallClockTimestamp },
+      { type: "key-up", keycode: 30, timestamp: wallClockTimestamp + 125 },
+    ]);
   });
 
   it("detaches native listeners when startup fails before the hook is marked started", async () => {

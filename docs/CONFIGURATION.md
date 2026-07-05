@@ -36,6 +36,17 @@ This document is the source of truth for runtime configuration. The project is c
 
 ## Local Development
 
+For the M1 local demo path:
+
+- Root `.env` is consumed by Docker Compose. When the API runs in Docker, use
+  `postgres` as the database hostname because the API and Postgres share the
+  Compose network.
+- `desktop/.env` is consumed by the desktop dev wrapper before it starts
+  Electron/Vite. The Electron app runs on the Windows host, so it should call the
+  API through the published port, usually `http://127.0.0.1:8000`.
+- If the API is run directly with `uv run uvicorn` on the host instead of inside
+  Compose, use `localhost` in `DATABASE_URL`.
+
 API commands:
 
 ```bash

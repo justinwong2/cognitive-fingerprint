@@ -15,6 +15,33 @@ Quality tooling and package scaffolds have landed for the API and desktop app. P
 
 ## Quick Start
 
+For the normal local demo flow, run the backend stack in Docker and the Electron
+desktop app on your Windows host:
+
+```powershell
+docker compose up --build
+```
+
+```powershell
+cd desktop
+npm ci
+npm run dev
+```
+
+The backend stack reads the root `.env`; the desktop dev process reads
+`desktop/.env`. The local defaults use `local-dev-secret` for ingestion auth.
+
+If you are actively developing the API with hot reload instead of running the API
+container, start only Postgres in Docker and run Uvicorn locally:
+
+```powershell
+docker compose up -d postgres
+cd api
+$env:DATABASE_URL="postgresql+psycopg://cf_user:cf_password@localhost:5432/cognitive_fingerprint"
+$env:INGESTION_AUTH_SECRET="local-dev-secret"
+uv run uvicorn app.main:app --reload
+```
+
 Install and verify each subproject independently:
 
 ```bash
