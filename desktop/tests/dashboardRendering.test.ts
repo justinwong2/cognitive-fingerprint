@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   renderAppShellForTest,
   renderDailyFeatureMarkup,
+  renderDetectionRulesView,
   renderLiveStatsMarkup,
   renderUserDashboardMarkup,
 } from "../src/renderer/app";
@@ -26,6 +27,32 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("Save today&#39;s summary");
     expect(markup).not.toContain("Save today's summary");
     expect(markup).not.toContain("data-flush-now");
+  });
+
+  it("does not render the save summary action on the stored aggregate page", () => {
+    const markup = renderAppShellForTest({ currentView: "stored" });
+
+    expect(markup).toContain("Stored Aggregate");
+    expect(markup).toContain("Refresh saved data");
+    expect(markup).not.toContain("Save today&#39;s summary");
+    expect(markup).not.toContain("Save today's summary");
+    expect(markup).not.toContain("data-flush-now");
+  });
+
+  it("only renders the flush action on the developer data page", () => {
+    for (const currentView of ["dashboard", "stored", "history", "rules"] as const) {
+      const markup = renderAppShellForTest({ currentView });
+
+      expect(markup).not.toContain("Save today&#39;s summary");
+      expect(markup).not.toContain("Save today's summary");
+      expect(markup).not.toContain("data-flush-now");
+      expect(markup).not.toContain("Flush now");
+    }
+
+    const developerMarkup = renderAppShellForTest({ currentView: "developer" });
+
+    expect(developerMarkup).toContain("Flush now");
+    expect(developerMarkup).toContain("data-flush-now");
   });
 
   it("renders a raw aggregate dashboard without derived UI values", () => {
@@ -62,9 +89,12 @@ describe("daily feature dashboard rendering", () => {
 
     expect(markup).toContain("Hi Hsuen");
     expect(markup).toContain("dashboard-stack-compact");
-    expect(markup).toContain("Latest saved vector");
+    expect(markup).toContain("Latest Session Stored Aggregate");
     expect(markup).toContain("Current session");
     expect(markup).toContain("Live aggregate stats");
+    expect(markup).toContain("Alert decision inputs");
+    expect(markup).toContain("baseline_usable_days");
+    expect(markup).toContain("h_composite");
     expect(markup).toContain("preview-metric-grid");
     expect(markup).toContain("feature_group_count");
     expect(markup).toContain("aggregate_field_count");
@@ -84,6 +114,32 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("keycode");
     expect(markup).not.toContain("mouse_coordinates");
     expect(markup).not.toContain("raw_text");
+  });
+
+  it("renders configured detection and alert rules", () => {
+    const shell = renderAppShellForTest({ currentView: "rules" });
+    const markup = renderDetectionRulesView();
+
+    expect(shell).toContain("Detection rules");
+    expect(shell).toContain('data-view="rules"');
+    expect(markup).toContain("Benchmark and alert rules");
+    expect(markup).toContain("api/config/detection.yaml");
+    expect(markup).toContain("api/app/notifications/alerting.py");
+    expect(markup).toContain("baseline_usable_days");
+    expect(markup).toContain("21");
+    expect(markup).toContain("h_feature");
+    expect(markup).toContain("85");
+    expect(markup).toContain("h_composite");
+    expect(markup).toContain("250");
+    expect(markup).toContain("tier2_min_groups");
+    expect(markup).toContain("usage");
+    expect(markup).toContain("Visible in score, not Tier 2 confirmation alone");
+    expect(markup).toContain("flight_time_median_ms");
+    expect(markup).toContain("higher_worse");
+    expect(markup).toContain("Caregiver alert is scheduled only for Tier 2");
+    expect(markup).not.toContain("raw_text");
+    expect(markup).not.toContain("mouse_coordinates");
+    expect(markup).not.toContain("key_sequence");
   });
 
   it("renders all stored aggregate fields for the latest captured daily vector", () => {
@@ -150,9 +206,77 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("usage");
     expect(markup).toContain("active_minutes");
     expect(markup).toContain("session_length_mean_minutes");
+    expect(markup).toContain("routine_variability");
     expect(markup).not.toContain("raw_text");
     expect(markup).not.toContain("mouse_coordinates");
     expect(markup).not.toContain("key_sequence");
+  });
+
+  it("marks stored aggregate values with real CUSUM alert proximity classes", () => {
+    const vector = buildDailyFeatureVectorFromSessions({
+      localDate: "2026-07-04",
+      deviceId: "dev_real_001",
+      sessions: [
+        {
+          sessionId: "session-1",
+          startedAt: 0,
+          endedAt: 60_000,
+          durationMs: 60_000,
+          keystrokeCount: 3,
+          backspaceCount: 1,
+          pauseCount: 1,
+          flightTimeSamplesMs: [120, 180],
+          holdTimeSamplesMs: [70, 90],
+          flightTimeMedianMs: 150,
+          flightTimeIqrMs: 60,
+          holdTimeMedianMs: 80,
+          holdTimeIqrMs: 20,
+          typingSpeedKeysPerMin: 3,
+          backspaceRatePer100: 33.333,
+          pauseRatePer100: 33.333,
+          mouseSpeedSamples: [10, 20],
+          mouseSpeedMean: 15,
+          mouseSpeedStdDev: 5,
+          mousePauseCount: 1,
+          mouseMovementCount: 4,
+          mousePauseDurationSamplesMs: [1_200],
+          mousePauseDurationMeanMs: 1_200,
+          mousePathEfficiencySamples: [0.75],
+          pathEfficiency: 0.75,
+          mouseClickCount: 2,
+          clickRatePerMin: 2,
+        },
+      ],
+    });
+
+    const markup = renderDailyFeatureMarkup(vector, {
+      user_id: "usr_demo_001",
+      status: "ready",
+      detector: "drift-detector-v1",
+      observed_on: "2026-07-04",
+      tier: "tier_1",
+      composite_z: 1.2,
+      composite_cusum_level: 120,
+      composite_cusum_threshold: 250,
+      feature_cusum_threshold: 100,
+      per_feature_cusum_levels: {
+        "keystroke.flight_time_median_ms": 72,
+        "mouse.click_rate_per_min": 95,
+      },
+      feature_group_drift_status: {
+        keystroke: false,
+        mouse: true,
+      },
+      drifting_feature_groups: ["mouse"],
+      baseline_usable_days: 21,
+      usable_days_observed: 22,
+      missing_metrics: [],
+    });
+
+    expect(markup).toContain("Detection status");
+    expect(markup).toContain("ready tier_1");
+    expect(markup).toContain("metric-risk-warning");
+    expect(markup).toContain("metric-risk-danger");
   });
 
   it("renders live aggregate stats without raw input details", () => {

@@ -15,6 +15,7 @@ export interface DailyFeatureRuntime {
   flushNow: () => Promise<IngestDailyFeatureResponse>;
   uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: DailyFeatureClient["fetchLatestDailyFeature"];
+  fetchLatestDetectionStatus: DailyFeatureClient["fetchLatestDetectionStatus"];
 }
 
 export interface DailyFeatureRuntimeOptions {
@@ -80,6 +81,7 @@ export function createDailyFeatureRuntime(
     flushNow,
     uploadTodayDailyFeature: flushNow,
     fetchLatestDailyFeature: () => client.fetchLatestDailyFeature(),
+    fetchLatestDetectionStatus: () => client.fetchLatestDetectionStatus(),
   };
 }
 
@@ -115,6 +117,9 @@ export function registerDailyFeatureIpc(
   ipcMain.handle(DAILY_FEATURE_CHANNELS.flushNow, async () => runtime.flushNow());
   ipcMain.handle(DAILY_FEATURE_CHANNELS.uploadToday, async () => runtime.flushNow());
   ipcMain.handle(DAILY_FEATURE_CHANNELS.fetchLatest, async () => runtime.fetchLatestDailyFeature());
+  ipcMain.handle(DAILY_FEATURE_CHANNELS.fetchLatestDetection, async () =>
+    runtime.fetchLatestDetectionStatus(),
+  );
 
   return runtime;
 }

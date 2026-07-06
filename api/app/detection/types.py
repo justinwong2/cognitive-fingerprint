@@ -44,6 +44,7 @@ class DetectionEpisode:
 class DetectionResult(TierState):
     """Extensible detector result; the harness currently reads only ``tier``."""
 
+    composite_cusum_level: float = 0.0
     feature_group_drift_status: Mapping[str, bool] = field(default_factory=dict)
     drifting_feature_groups: tuple[str, ...] = ()
     per_feature_cusum_levels: Mapping[str, float] = field(default_factory=dict)

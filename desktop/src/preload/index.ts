@@ -2,7 +2,11 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import { DAILY_FEATURE_CHANNELS, LIVE_STATS_CHANNELS } from "../shared/ipcChannels";
 import type { LiveInputStats } from "../features/capture";
-import type { DailyFeatureReadback, IngestDailyFeatureResponse } from "../sync/dailyFeatureClient";
+import type {
+  DailyFeatureReadback,
+  IngestDailyFeatureResponse,
+  LatestDetectionStatus,
+} from "../sync/dailyFeatureClient";
 
 export interface CognitiveFingerprintRuntimeApi {
   status: "ready";
@@ -13,6 +17,7 @@ export interface CognitiveFingerprintRuntimeApi {
     flushNow: () => Promise<IngestDailyFeatureResponse>;
     uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
     fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
+    fetchLatestDetectionStatus: () => Promise<LatestDetectionStatus>;
   };
   liveStats: {
     fetchCurrentLiveStats: () => Promise<LiveInputStats>;
@@ -32,6 +37,10 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.flushNow) as Promise<IngestDailyFeatureResponse>,
     fetchLatestDailyFeature: () =>
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.fetchLatest) as Promise<DailyFeatureReadback>,
+    fetchLatestDetectionStatus: () =>
+      ipcRenderer.invoke(
+        DAILY_FEATURE_CHANNELS.fetchLatestDetection,
+      ) as Promise<LatestDetectionStatus>,
   },
   liveStats: {
     fetchCurrentLiveStats: () =>

@@ -9,6 +9,8 @@
   --border-strong: #c8d3cd;
   --chart-guide: #e3e9e5;
   --heading: #111827;
+  --risk-danger: #b42318;
+  --risk-warning: #a15c00;
   --muted: #60736a;
   --shadow: 0 12px 28px rgb(27 48 42 / 8%);
   --surface: #ffffff;
@@ -38,6 +40,8 @@
   --border-strong: #40554d;
   --chart-guide: #293b35;
   --heading: #f2f7f4;
+  --risk-danger: #ff6b6b;
+  --risk-warning: #f4c95d;
   --muted: #a4b8af;
   --shadow: 0 16px 32px rgb(0 0 0 / 28%);
   --surface: #17231f;
@@ -231,7 +235,8 @@ h3 {
 }
 
 .dashboard-stack,
-.developer-layout {
+.developer-layout,
+.rules-layout {
   display: grid;
   gap: 18px;
 }
@@ -388,6 +393,14 @@ dd {
   overflow-wrap: anywhere;
 }
 
+.metric-risk-warning {
+  color: var(--risk-warning);
+}
+
+.metric-risk-danger {
+  color: var(--risk-danger);
+}
+
 .empty-inline {
   color: var(--muted);
   font-size: 0.9rem;
@@ -427,6 +440,10 @@ dd {
   gap: 14px;
 }
 
+.detection-preview-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .preview-metric {
   min-width: 0;
   border: 1px solid var(--border);
@@ -447,6 +464,62 @@ dd {
   color: var(--text-strong);
   font-size: 1.08rem;
   overflow-wrap: anywhere;
+}
+
+.rules-summary-grid,
+.feature-group-grid,
+.alert-rule-flow {
+  display: grid;
+  gap: 14px;
+}
+
+.rules-summary-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.feature-group-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.alert-rule-flow {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.rule-card-value {
+  color: var(--text-strong);
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.flow-step {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  padding: 16px;
+}
+
+.flow-step strong {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  place-items: center;
+}
+
+.flow-step p {
+  color: var(--text-strong);
+  font-size: 0.96rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.rules-table td:nth-child(2) {
+  font-weight: 700;
 }
 
 .history-raw-scroll {
@@ -644,6 +717,8 @@ dd {
   color: var(--muted);
   font-size: 0.95rem;
   font-weight: 650;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 .empty-state {
@@ -699,7 +774,10 @@ dd {
   .raw-group-grid,
   .metric-grid,
   .live-stats-grid,
-  .preview-metric-grid {
+  .preview-metric-grid,
+  .rules-summary-grid,
+  .feature-group-grid,
+  .alert-rule-flow {
     grid-template-columns: 1fr;
   }
 

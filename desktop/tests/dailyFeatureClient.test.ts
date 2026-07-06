@@ -162,6 +162,40 @@ describe("daily feature client", () => {
     expect(hasProhibitedRawFields(body)).toBe(false);
   });
 
+  it("includes API error details when a request is rejected", async () => {
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://localhost:8000",
+      ingestionSecret: "wrong-secret",
+      fetchImpl: () =>
+        Promise.resolve(
+          Response.json(
+            {
+              message: "Invalid ingestion secret.",
+            },
+            { status: 401 },
+          ),
+        ),
+    });
+
+    await expect(
+      client.sendDailyFeature(createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"))),
+    ).rejects.toThrow("API request failed with status 401. Invalid ingestion secret.");
+  });
+
+  it("explains connection failures with the target API URL", async () => {
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://127.0.0.1:8000",
+      ingestionSecret: "local-dev-secret",
+      fetchImpl: () => Promise.reject(new Error("fetch failed")),
+    });
+
+    await expect(
+      client.sendDailyFeature(createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"))),
+    ).rejects.toThrow(
+      "API request failed. Check that the API is running and reachable at http://127.0.0.1:8000/v1/ingest/daily-features. fetch failed",
+    );
+  });
+
   it("fetches the latest stored vector for the demo user", async () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const vector = createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"));
@@ -192,6 +226,52 @@ describe("daily feature client", () => {
     }
 
     expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/daily-features/latest");
+    expect(call.init?.method).toBe("GET");
+  });
+
+  it("fetches the latest detection status for the demo user", async () => {
+    const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
+    const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      calls.push({ input, init });
+      return Promise.resolve(
+        Response.json({
+          user_id: "usr_demo_001",
+          status: "collecting_baseline",
+          detector: "drift-detector-v1",
+          observed_on: "2026-07-04",
+          tier: "tier_0",
+          composite_z: 0,
+          composite_cusum_level: 0,
+          composite_cusum_threshold: 250,
+          feature_cusum_threshold: 85,
+          per_feature_cusum_levels: {},
+          feature_group_drift_status: {},
+          drifting_feature_groups: [],
+          baseline_usable_days: 21,
+          usable_days_observed: 1,
+          missing_metrics: [],
+        }),
+      );
+    };
+
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://localhost:8000",
+      ingestionSecret: "local-dev-secret",
+      fetchImpl,
+    });
+
+    const readback = await client.fetchLatestDetectionStatus();
+
+    expect(readback.status).toBe("collecting_baseline");
+    expect(readback.feature_cusum_threshold).toBe(85);
+    expect(calls).toHaveLength(1);
+
+    const call = calls[0];
+    if (!call) {
+      throw new Error("Expected one GET request.");
+    }
+
+    expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/detection/latest");
     expect(call.init?.method).toBe("GET");
   });
 });

@@ -77,3 +77,16 @@ def get_latest_daily_feature_vector(
         .order_by(DailyFeatureVector.date.desc(), DailyFeatureVector.updated_at.desc())
         .limit(1)
     )
+
+
+def list_daily_feature_vectors_for_user(
+    session: Session,
+    user_id: str,
+) -> list[DailyFeatureVector]:
+    return list(
+        session.scalars(
+            select(DailyFeatureVector)
+            .where(DailyFeatureVector.user_id == user_id)
+            .order_by(DailyFeatureVector.date.asc(), DailyFeatureVector.updated_at.asc())
+        )
+    )

@@ -1,14 +1,19 @@
-import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeatureClient";
+import type {
+  DailyFeatureReadback,
+  DailyFeatureVector,
+  LatestDetectionStatus,
+} from "../sync/dailyFeatureClient";
 
 export const desktopRendererToolingStatus = "ready" as const;
 
-type ViewMode = "dashboard" | "stored" | "session" | "history" | "developer";
+type ViewMode = "dashboard" | "stored" | "session" | "history" | "rules" | "developer";
 type ThemeMode = "light" | "dark";
 
 interface DailyFeatureBridge {
   flushNow: () => Promise<unknown>;
   uploadTodayDailyFeature?: () => Promise<unknown>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
+  fetchLatestDetectionStatus: () => Promise<LatestDetectionStatus>;
 }
 
 interface LiveStatsSnapshot {
@@ -32,6 +37,7 @@ interface DashboardState {
   currentView: ViewMode;
   theme: ThemeMode;
   latestVector?: DailyFeatureVector;
+  latestDetection?: LatestDetectionStatus;
   liveStats: LiveStatsSnapshot;
   operationStatus: string;
 }
@@ -205,11 +211,63 @@ const HISTORY_VECTORS: readonly DailyFeatureVector[] = [
 
 const NAV_ITEMS: readonly { view: ViewMode; label: string; group: string }[] = [
   { view: "dashboard", label: "Dashboard", group: "Observe" },
-  { view: "stored", label: "Stored vector", group: "Observe" },
+  { view: "stored", label: "Stored Aggregate", group: "Observe" },
   { view: "session", label: "Current session", group: "Measure" },
   { view: "history", label: "History", group: "Measure" },
+  { view: "rules", label: "Detection rules", group: "Inspect" },
   { view: "developer", label: "Developer data", group: "Inspect" },
 ] as const;
+
+const DETECTION_CONFIG_REFERENCE = "api/config/detection.yaml";
+const DETECTION_ALERT_REFERENCE = "api/app/notifications/alerting.py";
+
+const DETECTION_RULES = {
+  baseline: {
+    baselineUsableDays: 21,
+    sdFloor: 0.001,
+    covarianceShrinkage: 0.9,
+  },
+  cusum: {
+    allowanceK: 0.5,
+    featureThreshold: 85,
+    compositeThreshold: 250,
+  },
+  tiers: {
+    groupAlarmMinMetrics: 2,
+    tier1SustainDays: 1,
+    tier2MinGroups: 2,
+    tier2SustainDays: 1,
+  },
+  recovery: {
+    recoveryBand: 0.5,
+    recoveryDays: 7,
+  },
+  featureGroups: [
+    { group: "keystroke", countsTowardTier2: true },
+    { group: "mouse", countsTowardTier2: true },
+    { group: "usage", countsTowardTier2: false },
+  ],
+  metrics: [
+    ["keystroke", "flight_time_median_ms", "higher_worse", "researched"],
+    ["keystroke", "flight_time_iqr_ms", "higher_worse", "researched"],
+    ["keystroke", "hold_time_median_ms", "higher_worse", "researched"],
+    ["keystroke", "hold_time_iqr_ms", "higher_worse", "researched"],
+    ["keystroke", "typing_speed_keys_per_min", "lower_worse", "researched"],
+    ["keystroke", "backspace_rate_per_100_keys", "higher_worse", "assumed"],
+    ["keystroke", "pause_rate_per_100_keys", "higher_worse", "design-doc"],
+    ["mouse", "movement_speed_mean", "lower_worse", "assumed"],
+    ["mouse", "movement_speed_variability", "higher_worse", "design-doc"],
+    ["mouse", "path_efficiency", "lower_worse", "design-doc"],
+    ["mouse", "pause_count", "higher_worse", "design-doc"],
+    ["mouse", "pause_duration_mean_ms", "higher_worse", "design-doc"],
+    ["mouse", "click_rate_per_min", "lower_worse", "assumed"],
+    ["mouse", "movement_count", "lower_worse", "design-doc"],
+    ["usage", "active_minutes", "lower_worse", "assumed"],
+    ["usage", "session_count", "lower_worse", "assumed"],
+    ["usage", "session_length_mean_minutes", "lower_worse", "assumed"],
+    ["usage", "routine_variability", "higher_worse", "assumed"],
+  ],
+} as const;
 
 const HISTORY_GRAPH_FIELDS = [
   "quality.session_count",
@@ -230,6 +288,7 @@ const HISTORY_GRAPH_FIELDS = [
   "usage.active_minutes",
   "usage.session_count",
   "usage.session_length_mean_minutes",
+  "usage.routine_variability",
 ] as const;
 
 function createHistoryVector(
@@ -277,6 +336,7 @@ function createHistoryVector(
         active_minutes: activeMinutes,
         session_count: sessionCount,
         session_length_mean_minutes: sessionLengthMeanMinutes,
+        routine_variability: 0,
       },
     },
     quality: {
@@ -295,7 +355,10 @@ export function getNextTheme(theme: ThemeMode): ThemeMode {
   return theme === "light" ? "dark" : "light";
 }
 
-export function renderDailyFeatureMarkup(vector: DailyFeatureVector): string {
+export function renderDailyFeatureMarkup(
+  vector: DailyFeatureVector,
+  detection?: LatestDetectionStatus,
+): string {
   return `
     <section class="panel latest-vector" aria-labelledby="latest-vector-title">
       <div class="section-heading">
@@ -306,7 +369,8 @@ export function renderDailyFeatureMarkup(vector: DailyFeatureVector): string {
       </div>
       ${renderVectorMetadata(vector)}
       ${renderQuality(vector)}
-      ${renderFeatureGroups(vector)}
+      ${renderDetectionStatusMarkup(detection)}
+      ${renderFeatureGroups(vector, detection)}
     </section>
   `;
 }
@@ -360,6 +424,7 @@ export function renderUserDashboardMarkup(
   vector: DailyFeatureVector | undefined,
   stats: LiveStatsSnapshot,
   displayName = "there",
+  detection?: LatestDetectionStatus,
 ): string {
   return `
     <section class="dashboard-stack dashboard-stack-compact" aria-labelledby="dashboard-title">
@@ -376,16 +441,27 @@ export function renderUserDashboardMarkup(
       <section class="panel dashboard-preview-panel">
         <div class="section-heading compact-heading">
           <div>
-            <p class="eyebrow">Latest stored aggregate</p>
-            <h2>Latest saved vector</h2>
+            <p class="eyebrow">Latest session stored aggregate</p>
+            <h2>Latest Session Stored Aggregate</h2>
           </div>
           <p class="panel-note">${vector ? `Last stored ${escapeHtml(vector.date)}` : "No stored vector loaded"}</p>
         </div>
-        ${vector ? renderVectorPreview(vector) : renderCompactEmptyState("No stored vector loaded")}
+        ${vector ? renderVectorPreview(vector, detection) : renderCompactEmptyState("No stored vector loaded")}
       </section>
 
       <section class="panel dashboard-preview-panel" data-live-stats-panel>
         ${renderLiveStatsPreviewMarkup(stats)}
+      </section>
+
+      <section class="panel dashboard-preview-panel">
+        <div class="section-heading compact-heading">
+          <div>
+            <p class="eyebrow">Detection rules</p>
+            <h2>Alert decision inputs</h2>
+          </div>
+          <p class="panel-note">${DETECTION_CONFIG_REFERENCE}</p>
+        </div>
+        ${renderDetectionRulesPreview()}
       </section>
 
     </section>
@@ -474,9 +550,9 @@ function renderToolbar(state: DashboardState): string {
   return `
     <section class="toolbar" aria-label="Daily feature controls">
       ${
-        state.currentView === "dashboard"
-          ? ""
-          : `<button class="primary-action" type="button" data-flush-now>${state.currentView === "developer" ? "Flush now" : "Save today's summary"}</button>`
+        state.currentView === "developer"
+          ? '<button class="primary-action" type="button" data-flush-now>Flush now</button>'
+          : ""
       }
       <button class="secondary-action" type="button" data-refresh-latest>Refresh saved data</button>
       <p class="operation-status" data-operation-status>${escapeHtml(state.operationStatus)}</p>
@@ -506,7 +582,7 @@ function renderSidebarNav(activeView: ViewMode): string {
 function renderActiveView(state: DashboardState): string {
   if (state.currentView === "stored") {
     return state.latestVector
-      ? renderDailyFeatureMarkup(state.latestVector)
+      ? renderDailyFeatureMarkup(state.latestVector, state.latestDetection)
       : renderEmptyState("No stored vector loaded");
   }
 
@@ -533,11 +609,20 @@ function renderActiveView(state: DashboardState): string {
     `;
   }
 
+  if (state.currentView === "rules") {
+    return renderDetectionRulesView();
+  }
+
   if (state.currentView === "developer") {
     return renderDeveloperView(state);
   }
 
-  return renderUserDashboardMarkup(state.latestVector, state.liveStats, state.displayName);
+  return renderUserDashboardMarkup(
+    state.latestVector,
+    state.liveStats,
+    state.displayName,
+    state.latestDetection,
+  );
 }
 
 function renderDeveloperView(state: DashboardState): string {
@@ -547,7 +632,7 @@ function renderDeveloperView(state: DashboardState): string {
         ${renderLiveStatsMarkup(state.liveStats)}
       </section>
       <div class="dashboard-content" data-dashboard-content>
-        ${state.latestVector ? renderDailyFeatureMarkup(state.latestVector) : renderEmptyState("No stored vector loaded")}
+        ${state.latestVector ? renderDailyFeatureMarkup(state.latestVector, state.latestDetection) : renderEmptyState("No stored vector loaded")}
       </div>
     </section>
   `;
@@ -583,8 +668,8 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
       try {
         await bridge?.flushNow();
         await loadLatestVector(state, render);
-      } catch {
-        state.operationStatus = "Save unavailable";
+      } catch (error) {
+        state.operationStatus = formatOperationError("Save unavailable", error);
         render();
       }
     })();
@@ -622,13 +707,29 @@ async function loadLatestVector(state: DashboardState, render: () => void): Prom
   try {
     const readback = await bridge.fetchLatestDailyFeature();
     state.latestVector = readback.daily_feature;
+    await loadLatestDetectionStatus(state);
     state.operationStatus = "Saved data loaded";
   } catch {
     state.latestVector = undefined;
+    state.latestDetection = undefined;
     state.operationStatus = "No saved summary yet";
   }
 
   render();
+}
+
+async function loadLatestDetectionStatus(state: DashboardState): Promise<void> {
+  const bridge = getDailyFeatureBridge();
+  if (!bridge) {
+    state.latestDetection = undefined;
+    return;
+  }
+
+  try {
+    state.latestDetection = await bridge.fetchLatestDetectionStatus();
+  } catch {
+    state.latestDetection = undefined;
+  }
 }
 
 function renderVectorMetadata(vector: DailyFeatureVector): string {
@@ -647,7 +748,35 @@ function renderQuality(vector: DailyFeatureVector): string {
   );
 }
 
-function renderFeatureGroups(vector: DailyFeatureVector): string {
+function renderDetectionStatusMarkup(detection?: LatestDetectionStatus): string {
+  if (!detection) {
+    return renderKeyValueTable("Detection status", [["status", "not loaded"]]);
+  }
+
+  const rows: Array<[string, string]> = [
+    ["status", getDetectionStatusLabel(detection)],
+    ["tier", detection.tier],
+    [
+      "baseline_progress",
+      `${detection.usable_days_observed}/${detection.baseline_usable_days} usable days`,
+    ],
+    [
+      "composite_cusum",
+      `${formatRawNumber(detection.composite_cusum_level)} / ${formatRawNumber(detection.composite_cusum_threshold)}`,
+    ],
+  ];
+
+  if (detection.missing_metrics.length > 0) {
+    rows.push(["missing_metrics", detection.missing_metrics.join(", ")]);
+  }
+
+  return renderKeyValueTable("Detection status", rows);
+}
+
+function renderFeatureGroups(
+  vector: DailyFeatureVector,
+  detection?: LatestDetectionStatus,
+): string {
   const groups = Object.entries(vector.feature_groups);
   if (groups.length === 0) {
     return renderEmptyState("No feature groups returned");
@@ -660,7 +789,7 @@ function renderFeatureGroups(vector: DailyFeatureVector): string {
           ([groupName, values]) => `
             <article class="raw-card">
               <h3>${escapeHtml(groupName)}</h3>
-              ${renderRawRows(values)}
+              ${renderRawRows(groupName, values, detection)}
             </article>
           `,
         )
@@ -669,7 +798,11 @@ function renderFeatureGroups(vector: DailyFeatureVector): string {
   `;
 }
 
-function renderRawRows(values: Record<string, number>): string {
+function renderRawRows(
+  groupName: string,
+  values: Record<string, number>,
+  detection?: LatestDetectionStatus,
+): string {
   const rows = Object.entries(values);
   if (rows.length === 0) {
     return `<p class="empty-inline">No fields</p>`;
@@ -682,7 +815,7 @@ function renderRawRows(values: Record<string, number>): string {
           ([key, value]) => `
             <div class="raw-row">
               <dt>${escapeHtml(key)}</dt>
-              <dd>${formatRawNumber(value)}</dd>
+              <dd class="${getMetricRiskClass(`${groupName}.${key}`, detection)}">${formatRawNumber(value)}</dd>
             </div>
           `,
         )
@@ -711,7 +844,10 @@ function renderKeyValueTable(title: string, rows: Array<[string, string]>): stri
   `;
 }
 
-function renderVectorPreview(vector: DailyFeatureVector): string {
+function renderVectorPreview(
+  vector: DailyFeatureVector,
+  detection?: LatestDetectionStatus,
+): string {
   const groupNames = Object.keys(vector.feature_groups);
   const fieldCount = groupNames.reduce(
     (count, groupName) => count + Object.keys(vector.feature_groups[groupName] ?? {}).length,
@@ -726,7 +862,161 @@ function renderVectorPreview(vector: DailyFeatureVector): string {
       ${renderPreviewMetric("feature_group_count", String(groupNames.length))}
       ${renderPreviewMetric("aggregate_field_count", String(fieldCount))}
       ${renderPreviewMetric("source", vector.quality.source)}
+      ${renderPreviewMetric("detection_status", getDetectionStatusLabel(detection))}
     </div>
+  `;
+}
+
+function renderDetectionRulesPreview(): string {
+  return `
+    <div class="preview-metric-grid detection-preview-grid">
+      ${renderPreviewMetric("baseline_usable_days", DETECTION_RULES.baseline.baselineUsableDays.toString())}
+      ${renderPreviewMetric("h_feature", formatRawNumber(DETECTION_RULES.cusum.featureThreshold))}
+      ${renderPreviewMetric("h_composite", formatRawNumber(DETECTION_RULES.cusum.compositeThreshold))}
+      ${renderPreviewMetric("tier2_min_groups", DETECTION_RULES.tiers.tier2MinGroups.toString())}
+      ${renderPreviewMetric("group_alarm_min_metrics", DETECTION_RULES.tiers.groupAlarmMinMetrics.toString())}
+      ${renderPreviewMetric("recovery_days", DETECTION_RULES.recovery.recoveryDays.toString())}
+    </div>
+  `;
+}
+
+export function renderDetectionRulesView(): string {
+  return `
+    <section class="rules-layout" aria-labelledby="detection-rules-title">
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Detection engine</p>
+            <h2 id="detection-rules-title">Benchmark and alert rules</h2>
+          </div>
+          <p class="panel-note">${DETECTION_CONFIG_REFERENCE}</p>
+        </div>
+        <div class="rules-summary-grid">
+          ${renderRuleCard("Baseline", [
+            ["baseline_usable_days", DETECTION_RULES.baseline.baselineUsableDays],
+            ["sd_floor", DETECTION_RULES.baseline.sdFloor],
+            ["covariance_shrinkage", DETECTION_RULES.baseline.covarianceShrinkage],
+          ])}
+          ${renderRuleCard("CUSUM thresholds", [
+            ["allowance_k", DETECTION_RULES.cusum.allowanceK],
+            ["h_feature", DETECTION_RULES.cusum.featureThreshold],
+            ["h_composite", DETECTION_RULES.cusum.compositeThreshold],
+          ])}
+          ${renderRuleCard("Tier escalation", [
+            ["group_alarm_min_metrics", DETECTION_RULES.tiers.groupAlarmMinMetrics],
+            ["tier1_sustain_days", DETECTION_RULES.tiers.tier1SustainDays],
+            ["tier2_min_groups", DETECTION_RULES.tiers.tier2MinGroups],
+            ["tier2_sustain_days", DETECTION_RULES.tiers.tier2SustainDays],
+          ])}
+          ${renderRuleCard("Recovery reset", [
+            ["recovery_band", DETECTION_RULES.recovery.recoveryBand],
+            ["recovery_days", DETECTION_RULES.recovery.recoveryDays],
+          ])}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Alert gate</p>
+            <h2>When an alert can be scheduled</h2>
+          </div>
+          <p class="panel-note">${DETECTION_ALERT_REFERENCE}</p>
+        </div>
+        <div class="alert-rule-flow">
+          ${renderFlowStep("1", "Daily vector is usable and compared with the user's own baseline.")}
+          ${renderFlowStep("2", "Composite CUSUM and per-feature CUSUM levels cross configured thresholds.")}
+          ${renderFlowStep("3", "Tier 2 requires at least two eligible drifting groups; usage alone does not confirm it.")}
+          ${renderFlowStep("4", "Caregiver alert is scheduled only for Tier 2 with caregiver mapping and consent.")}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Feature groups</p>
+            <h2>Signals that count toward Tier 2</h2>
+          </div>
+        </div>
+        <div class="feature-group-grid">
+          ${DETECTION_RULES.featureGroups
+            .map(
+              (featureGroup) => `
+                <article class="raw-card">
+                  <h3>${escapeHtml(featureGroup.group)}</h3>
+                  <p class="rule-card-value">${featureGroup.countsTowardTier2 ? "Counts toward multi-signal confirmation" : "Visible in score, not Tier 2 confirmation alone"}</p>
+                </article>
+              `,
+            )
+            .join("")}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Metric directions</p>
+            <h2>Configured raw fields</h2>
+          </div>
+          <p class="panel-note">${DETECTION_RULES.metrics.length} metrics</p>
+        </div>
+        <div class="table-scroll">
+          <table class="raw-table rules-table">
+            <thead>
+              <tr>
+                <th>group</th>
+                <th>metric</th>
+                <th>direction</th>
+                <th>source_tag</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${DETECTION_RULES.metrics
+                .map(
+                  ([group, metric, direction, sourceTag]) => `
+                    <tr>
+                      <td>${escapeHtml(group)}</td>
+                      <td>${escapeHtml(metric)}</td>
+                      <td>${escapeHtml(direction)}</td>
+                      <td>${escapeHtml(sourceTag)}</td>
+                    </tr>
+                  `,
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  `;
+}
+
+function renderRuleCard(title: string, rows: Array<[string, number]>): string {
+  return `
+    <article class="raw-card rule-card">
+      <h3>${escapeHtml(title)}</h3>
+      <dl class="raw-list">
+        ${rows
+          .map(
+            ([key, value]) => `
+              <div class="raw-row">
+                <dt>${escapeHtml(key)}</dt>
+                <dd>${formatRawNumber(value)}</dd>
+              </div>
+            `,
+          )
+          .join("")}
+      </dl>
+    </article>
+  `;
+}
+
+function renderFlowStep(index: string, text: string): string {
+  return `
+    <article class="flow-step">
+      <strong>${escapeHtml(index)}</strong>
+      <p>${escapeHtml(text)}</p>
+    </article>
   `;
 }
 
@@ -737,6 +1027,44 @@ function renderPreviewMetric(label: string, value: string): string {
       <strong>${escapeHtml(value)}</strong>
     </article>
   `;
+}
+
+function getMetricRiskClass(metricKey: string, detection?: LatestDetectionStatus): string {
+  if (!detection || detection.status !== "ready") {
+    return "metric-risk-neutral";
+  }
+
+  const level = detection.per_feature_cusum_levels[metricKey];
+  if (typeof level !== "number" || detection.feature_cusum_threshold <= 0) {
+    return "metric-risk-neutral";
+  }
+
+  const ratio = level / detection.feature_cusum_threshold;
+  if (ratio >= 0.9) {
+    return "metric-risk-danger";
+  }
+
+  if (ratio >= 0.7) {
+    return "metric-risk-warning";
+  }
+
+  return "metric-risk-neutral";
+}
+
+function getDetectionStatusLabel(detection?: LatestDetectionStatus): string {
+  if (!detection) {
+    return "not loaded";
+  }
+
+  if (detection.status === "collecting_baseline") {
+    return `collecting baseline ${detection.usable_days_observed}/${detection.baseline_usable_days}`;
+  }
+
+  if (detection.status === "unavailable") {
+    return "unavailable";
+  }
+
+  return `${detection.status} ${detection.tier}`;
 }
 
 function renderHistoryRawData(
@@ -965,19 +1293,23 @@ function isViewMode(view: string | undefined): view is ViewMode {
     view === "stored" ||
     view === "session" ||
     view === "history" ||
+    view === "rules" ||
     view === "developer"
   );
 }
 
 function getViewTitle(view: ViewMode): string {
   if (view === "stored") {
-    return "Stored vector";
+    return "Stored Aggregate";
   }
   if (view === "session") {
     return "Current session";
   }
   if (view === "history") {
     return "History";
+  }
+  if (view === "rules") {
+    return "Detection rules";
   }
   if (view === "developer") {
     return "Developer data";
@@ -1025,6 +1357,11 @@ function getLiveStatsStatusText(stats: LiveStatsSnapshot): string {
   }
 
   return stats.updatedAt === null ? "Waiting for activity" : "Updating live";
+}
+
+function formatOperationError(prefix: string, error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  return message ? `${prefix}: ${message}` : prefix;
 }
 
 function renderEmptyState(message: string): string {

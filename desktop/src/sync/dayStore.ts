@@ -145,6 +145,7 @@ export function buildDailyFeatureVectorFromSessions(
         active_minutes: activeMinutes,
         session_count: sessionCount,
         session_length_mean_minutes: sessionCount > 0 ? activeMinutes / sessionCount : 0,
+        routine_variability: 0,
       },
     },
     quality: {

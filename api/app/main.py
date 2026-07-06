@@ -10,6 +10,7 @@ from app.config import Settings
 from app.db.models import Base
 from app.db.session import create_database
 from app.routes.daily_features import router as daily_features_router
+from app.routes.detection import router as detection_router
 from app.routes.demo import router as demo_router
 
 
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     app.include_router(daily_features_router)
+    app.include_router(detection_router)
     app.include_router(demo_router)
 
     return app

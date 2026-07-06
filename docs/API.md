@@ -44,6 +44,7 @@ Do not return stack traces or sensitive validation details to clients.
 | `GET` | `/health` | None | TBD | Health check, implemented |
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
+| `GET` | `/v1/users/{user_id}/detection/latest` | None in M1 | TBD | Replay stored daily aggregates through the detector and return latest tier/CUSUM status |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, planned (not yet implemented) |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Local/demo only | Register a user's caregiver mapping and consent, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift, implemented |
@@ -128,6 +129,44 @@ Response:
   }
 }
 ```
+
+## `GET /v1/users/{user_id}/detection/latest`
+
+Returns latest detector status by replaying the user's stored daily aggregate
+vectors in date order through `drift-detector-v1`. This endpoint computes on
+request from aggregate history; it does not accept or expose raw input events.
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "status": "collecting_baseline",
+  "detector": "drift-detector-v1",
+  "observed_on": "2026-07-04",
+  "tier": "tier_0",
+  "composite_z": 0.0,
+  "composite_cusum_level": 0.0,
+  "composite_cusum_threshold": 250.0,
+  "feature_cusum_threshold": 85.0,
+  "per_feature_cusum_levels": {},
+  "feature_group_drift_status": {},
+  "drifting_feature_groups": [],
+  "baseline_usable_days": 21,
+  "usable_days_observed": 1,
+  "missing_metrics": []
+}
+```
+
+`status` values:
+
+- `collecting_baseline`: stored usable history has not reached the configured baseline window.
+- `ready`: baseline has enough usable days and CUSUM/tier values are meaningful.
+- `unavailable`: stored vectors are missing one or more metrics required by the active detection config.
+
+The desktop app uses this response to color raw aggregate values only when
+`status` is `ready`, based on each metric's CUSUM level relative to
+`feature_cusum_threshold`.
 
 ## `GET /v1/users/{user_id}/dashboard`
 

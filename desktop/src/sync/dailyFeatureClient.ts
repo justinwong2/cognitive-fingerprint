@@ -38,6 +38,24 @@ export interface DailyFeatureReadback {
   daily_feature: DailyFeatureVector;
 }
 
+export interface LatestDetectionStatus {
+  user_id: string;
+  status: "collecting_baseline" | "ready" | "unavailable";
+  detector: string;
+  observed_on: string | null;
+  tier: "tier_0" | "tier_1" | "tier_2";
+  composite_z: number;
+  composite_cusum_level: number;
+  composite_cusum_threshold: number;
+  feature_cusum_threshold: number;
+  per_feature_cusum_levels: Record<string, number>;
+  feature_group_drift_status: Record<string, boolean>;
+  drifting_feature_groups: string[];
+  baseline_usable_days: number;
+  usable_days_observed: number;
+  missing_metrics: string[];
+}
+
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export interface DailyFeatureClientConfig {
@@ -51,6 +69,7 @@ export interface DailyFeatureClient {
   sendDailyFeature: (payload: DailyFeatureVector) => Promise<IngestDailyFeatureResponse>;
   sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
+  fetchLatestDetectionStatus: () => Promise<LatestDetectionStatus>;
 }
 
 export class DailyFeatureClientError extends Error {
@@ -89,6 +108,7 @@ export function createCannedDailyFeatureVector(now = new Date()): DailyFeatureVe
         active_minutes: 96,
         session_count: 4,
         session_length_mean_minutes: 24,
+        routine_variability: 0,
       },
     },
     quality: {
@@ -111,7 +131,7 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
       throw new DailyFeatureClientError("INGESTION_AUTH_SECRET is required to send a vector.");
     }
 
-    const response = await fetchImpl(`${baseUrl}/v1/ingest/daily-features`, {
+    const response = await requestJson(fetchImpl, `${baseUrl}/v1/ingest/daily-features`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${config.ingestionSecret}`,
@@ -131,12 +151,23 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
     },
 
     async fetchLatestDailyFeature(): Promise<DailyFeatureReadback> {
-      const response = await fetchImpl(
+      const response = await requestJson(
+        fetchImpl,
         `${baseUrl}/v1/users/${DEMO_USER_ID}/daily-features/latest`,
         { method: "GET" },
       );
 
       return parseJsonResponse<DailyFeatureReadback>(response);
+    },
+
+    async fetchLatestDetectionStatus(): Promise<LatestDetectionStatus> {
+      const response = await requestJson(
+        fetchImpl,
+        `${baseUrl}/v1/users/${DEMO_USER_ID}/detection/latest`,
+        { method: "GET" },
+      );
+
+      return parseJsonResponse<LatestDetectionStatus>(response);
     },
   };
 }
@@ -155,10 +186,69 @@ export function hasProhibitedRawFields(value: unknown): boolean {
   return false;
 }
 
+async function requestJson(
+  fetchImpl: FetchLike,
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  try {
+    return await fetchImpl(input, init);
+  } catch (error) {
+    const target = formatRequestTarget(input);
+    throw new DailyFeatureClientError(
+      `API request failed. Check that the API is running and reachable at ${target}. ${getErrorMessage(error)}`,
+    );
+  }
+}
+
+function formatRequestTarget(input: RequestInfo | URL): string {
+  if (typeof input === "string") {
+    return input;
+  }
+
+  if (input instanceof URL) {
+    return input.toString();
+  }
+
+  return input.url;
+}
+
 async function parseJsonResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    throw new DailyFeatureClientError(`API request failed with status ${response.status}.`);
+    throw new DailyFeatureClientError(
+      `API request failed with status ${response.status}.${await readErrorDetail(response)}`,
+    );
   }
 
   return (await response.json()) as T;
+}
+
+async function readErrorDetail(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as unknown;
+    const message = extractErrorMessage(body);
+    return message ? ` ${message}` : "";
+  } catch {
+    return "";
+  }
+}
+
+function extractErrorMessage(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+  for (const key of ["message", "detail", "error"]) {
+    const field = record[key];
+    if (typeof field === "string" && field.length > 0) {
+      return field;
+    }
+  }
+
+  return undefined;
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Unknown error.";
 }
