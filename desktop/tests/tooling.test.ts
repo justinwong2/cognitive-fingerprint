@@ -41,7 +41,7 @@ describe("desktop tooling scaffold", () => {
   });
 
   it("exposes renderer runtime status text", () => {
-    expect(getRuntimeStatusText()).toBe("Runtime ready");
+    expect(getRuntimeStatusText()).toBe("Tracking locally");
   });
 
   it("points Electron at the built main process entry", () => {

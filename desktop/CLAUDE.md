@@ -46,8 +46,17 @@ Current M1 capture paths:
 - `src/main/liveStatsIpc.ts` starts capture in the Electron main process and publishes aggregate live stats to renderer windows.
 - `src/sync/sessionRecorder.ts` subscribes to the capture stream and persists closed-session aggregate records.
 - `src/sync/dayStore.ts` owns `userData/day-state/<local-date>.json`, daily rollup, and generated device-id persistence.
-- `src/preload/index.ts` exposes the isolated live-stats subscription bridge.
-- `src/renderer/app.ts` renders the local live-stats panel.
+- `src/preload/index.ts` exposes the isolated live-stats subscription bridge and a sandbox-safe local display name.
+- `src/renderer/app.ts` renders the user-facing overview by default and keeps raw aggregate readback behind the `Developer data` view.
+- The live-stats bridge includes a capture health flag so the renderer can show when native input tracking is starting, active, or unavailable.
+
+User-facing dashboard guidance:
+
+- Keep the top-level Overview organized around `Typing rhythm`, `Mouse steadiness`, and `Routine shape`.
+- Supporting metrics such as flight median, click rate, active minutes, and session count can appear under those categories as plain-language aggregate facts.
+- Keep exhaustive field lists and raw statistical labels in `Developer data`.
+- Trend visuals over days, weeks, or months should be added only when the app has longitudinal saved daily vectors or an API dashboard response to back them.
+- Do not describe the temporary 0-100 display scores as diagnostic scores, risk scores, or population-normalized measures.
 
 ## Data Flow
 
@@ -68,6 +77,7 @@ Current M1 capture paths:
 - Upload payloads must match `docs/SCHEMAS.md#dailyfeaturevector`.
 - Demo controls must be disabled outside local/demo modes.
 - UI labels should be plain-language, not raw technical statistics, except in explicitly local developer/demo views.
+- The default renderer view is for the monitored user. Developer/raw aggregate panels must stay behind a clearly labelled view switch.
 
 ## Runtime Configuration
 

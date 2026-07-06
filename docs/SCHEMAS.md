@@ -6,21 +6,21 @@ This document is the source of truth for public API models, persistence shapes, 
 
 ### Alert Tier
 
-| Value | Meaning | User-facing action |
-|-------|---------|--------------------|
-| `tier_0` | Mild or early drift, internal accumulator | No family alert |
-| `tier_1` | Moderate sustained drift | Soft digest/self-view line |
-| `tier_2` | Strong sustained multi-signal drift | Opt-in caregiver alert |
+| Value    | Meaning                                   | User-facing action         |
+| -------- | ----------------------------------------- | -------------------------- |
+| `tier_0` | Mild or early drift, internal accumulator | No family alert            |
+| `tier_1` | Moderate sustained drift                  | Soft digest/self-view line |
+| `tier_2` | Strong sustained multi-signal drift       | Opt-in caregiver alert     |
 
 ### Feature Groups
 
-| Value | Plain-language label |
-|-------|----------------------|
-| `keystroke` | Typing rhythm |
-| `linguistic` | Writing clarity |
-| `mouse` | Mouse steadiness |
-| `usage` | Routine shape |
-| `composite` | Overall steadiness |
+| Value        | Plain-language label |
+| ------------ | -------------------- |
+| `keystroke`  | Typing rhythm        |
+| `linguistic` | Writing clarity      |
+| `mouse`      | Mouse steadiness     |
+| `usage`      | Routine shape        |
+| `composite`  | Overall steadiness   |
 
 ## DailyFeatureVector
 
@@ -214,12 +214,24 @@ Alert copy must avoid diagnostic wording.
 
 ## DashboardSummary
 
+Returned by future dashboard endpoints for longitudinal user-facing views. The
+desktop M1 currently reads only the latest daily vector, so over-time charts are
+planned rather than guaranteed by the current readback endpoint.
+
 ```json
 {
   "user_id": "usr_demo_001",
   "current_tier": "tier_1",
   "overall_label": "Overall steadiness",
-  "trend_points": [],
+  "trend_points": [
+    {
+      "date": "2026-07-04",
+      "typing_rhythm_score": 72,
+      "mouse_steadiness_score": 68,
+      "routine_shape_score": 81,
+      "usable_day": true
+    }
+  ],
   "feature_group_summaries": [
     {
       "group": "keystroke",
@@ -231,6 +243,19 @@ Alert copy must avoid diagnostic wording.
   "last_updated": "2026-07-04T00:00:00Z"
 }
 ```
+
+Dashboard display notes:
+
+- User-facing dashboards should keep the top-level domains to `Typing rhythm`,
+  `Mouse steadiness`, `Routine shape`, and optional `Overall steadiness`.
+- Supporting aggregate metrics such as daily flight median, click rate, active
+  minutes, session count, and session length may be displayed as explanatory
+  details.
+- Low-usage or unusable days must be rendered as missing/low-confidence data,
+  not decline.
+- Trend points are derived from aggregate daily vectors and baseline/detection
+  outputs; they must not include raw keystrokes, key sequences, raw coordinates,
+  typed text, or private window/document metadata.
 
 ## Migration Notes
 

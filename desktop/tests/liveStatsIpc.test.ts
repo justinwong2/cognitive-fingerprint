@@ -27,6 +27,7 @@ describe("live stats broadcaster", () => {
         mousePauseCount: 0,
         clickRatePerMin: 0,
         updatedAt: 1000,
+        captureStatus: "starting",
       },
       {
         keystrokeCount: 1,
@@ -36,6 +37,7 @@ describe("live stats broadcaster", () => {
         mousePauseCount: 0,
         clickRatePerMin: 0,
         updatedAt: 1120,
+        captureStatus: "starting",
       },
       {
         keystrokeCount: 1,
@@ -45,6 +47,7 @@ describe("live stats broadcaster", () => {
         mousePauseCount: 0,
         clickRatePerMin: 0,
         updatedAt: 1130,
+        captureStatus: "starting",
       },
     ]);
     expect(collectObjectKeys(sentStats)).not.toEqual(expect.arrayContaining(["keycode", "x", "y"]));

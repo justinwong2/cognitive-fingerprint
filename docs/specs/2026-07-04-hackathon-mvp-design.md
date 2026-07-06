@@ -36,6 +36,13 @@ Build a demoable vertical slice:
 - Local capture proves real input hooks work.
 - Classic NLP features are MVP default.
 - Optional semantic coherence uses a small local embedder if time permits.
+- User-facing dashboard should present three main domains: typing rhythm, mouse
+  steadiness, and routine shape. Supporting aggregate facts such as flight
+  median, click rate, active minutes, and sessions can appear under those
+  domains.
+- Longitudinal charts across days, weeks, and months are a planned dashboard
+  layer once the app has enough stored daily vectors; empty history should be
+  shown as insufficient data, not a fake trend.
 
 ### API
 
@@ -75,7 +82,6 @@ Initial implementation is expected to add:
 - `api/app/db/`
 - `api/app/notifications/`
 - `docker-compose.yml` or equivalent local development setup
-
 
 ## Rollout Notes
 
