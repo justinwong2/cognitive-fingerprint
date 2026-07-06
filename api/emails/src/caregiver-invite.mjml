@@ -1,0 +1,53 @@
+<mjml>
+  <mj-head>
+    <mj-title>{{ display_name }} has invited you to their steadiness check-in</mj-title>
+    <mj-preview>A calm, read-only view — you're invited, and you can step away anytime.</mj-preview>
+    <mj-attributes>
+      <mj-all font-family="Georgia, 'Times New Roman', serif" />
+      <mj-text font-size="16px" line-height="26px" color="#3A3E3B" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="#EFEAE1" width="560px">
+    <mj-section background-color="#FAF8F3" border-radius="12px" padding="40px 32px">
+      <mj-column>
+        <mj-text font-size="13px" letter-spacing="0.06em" color="#8AA399" text-transform="uppercase" padding-bottom="8px">
+          An invitation
+        </mj-text>
+
+        <mj-text font-size="21px" line-height="30px" color="#3A3E3B" padding-bottom="16px">
+          {{ display_name }} has invited you to their steadiness check-in
+        </mj-text>
+
+        <mj-text padding-bottom="16px">
+          {{ display_name }} is using a quiet tool that watches for gentle, sustained changes in
+          everyday computer-use patterns. They've asked you to be someone who can keep a caring eye
+          on the same view they see.
+        </mj-text>
+
+        <mj-text padding-bottom="16px">
+          This is a <strong>read-only</strong> view, and it is <strong>not a diagnosis</strong>.
+          You'll only see plain-language patterns &mdash; never what {{ display_name }} types.
+        </mj-text>
+
+        <mj-button
+          href="{{ magic_link_url }}"
+          background-color="#8AA399"
+          color="#FFFFFF"
+          font-size="15px"
+          border-radius="8px"
+          padding="8px 0 24px 0"
+          inner-padding="14px 28px"
+        >
+          Open the dashboard
+        </mj-button>
+
+        <mj-divider border-width="1px" border-color="#E4DFD4" padding="0 0 20px 0" />
+
+        <mj-text font-size="13px" line-height="20px" color="#8A8F8B">
+          This private link is just for you. {{ display_name }} chose to share this and can turn off
+          your access at any time.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

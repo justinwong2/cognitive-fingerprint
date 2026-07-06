@@ -220,6 +220,48 @@ dd {
   font-weight: 650;
 }
 
+.consent-screen {
+  width: 100%;
+  max-width: 640px;
+  margin: 40px auto;
+  border: 1px solid #d7dde5;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 32px;
+}
+
+.consent-lead {
+  margin-bottom: 20px;
+  color: #3b4756;
+  font-size: 1.02rem;
+  line-height: 1.55;
+}
+
+.consent-points {
+  margin: 0 0 26px;
+  padding-left: 22px;
+  color: #263546;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.consent-points li {
+  margin-bottom: 12px;
+}
+
+.consent-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.consent-status {
+  margin-top: 16px;
+  min-height: 1.2em;
+  color: #4b5563;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
 @media (max-width: 860px) {
   .dashboard-header,
   .toolbar,

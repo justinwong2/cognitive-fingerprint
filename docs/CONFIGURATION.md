@@ -24,6 +24,8 @@ This document is the source of truth for runtime configuration. The project is c
 | `EMAIL_SMTP_HOST` | `localhost` | No | API | SMTP host for the Mailpit/local email sink provider |
 | `EMAIL_SMTP_PORT` | `1025` | No | API | SMTP port for the Mailpit/local email sink provider |
 | `EMAIL_MIRROR_TO_MAILPIT` | `false` | No | API | Dev-only: when true, also copy every real (e.g. `ses`) send into Mailpit for developer inspection. Keep `false` in production |
+| `CAREGIVER_BASE_URL` | `http://localhost:8000` | In non-local modes | API | Public origin used to build caregiver magic links (`{base}/caregiver/{token}`). Must be HTTPS in production |
+| `CAREGIVER_TOKEN_TTL_DAYS` | `30` | No | API | Lifetime of a caregiver magic-link token in days; `0` disables expiry (revocation still applies) |
 | `AWS_ACCESS_KEY_ID` | None | For `EMAIL_PROVIDER=ses` | API | AWS access key used by the AWS SDK credential chain |
 | `AWS_SECRET_ACCESS_KEY` | None | For `EMAIL_PROVIDER=ses` | API | AWS secret access key used by the AWS SDK credential chain |
 | `AWS_SESSION_TOKEN` | None | For temporary AWS credentials | API | Optional AWS session token used by the AWS SDK credential chain |

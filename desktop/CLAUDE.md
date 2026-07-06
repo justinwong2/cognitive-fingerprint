@@ -48,9 +48,15 @@ Current M1 capture paths:
 - `src/sync/dayStore.ts` owns `userData/day-state/<local-date>.json`, daily rollup, and generated device-id persistence.
 - `src/preload/index.ts` exposes the isolated live-stats subscription bridge.
 - `src/renderer/app.ts` renders the local live-stats panel.
+- `src/main/tier2Notifier.ts` builds the gentle, non-diagnostic Tier 2 self-check-in notification (with caregiver-sharing disclosure) and de-duplicates it per episode.
+- `src/main/selfStatusPoll.ts` polls `GET /v1/users/{user_id}/self-status` and feeds each reading to the Tier 2 notifier via Electron `Notification`.
+- `src/sync/consentStore.ts` persists the first-run consent-to-capture decision as local JSON in `userData/consent/` (never uploaded).
+- `src/main/consentIpc.ts` owns the consent controller: the capture pipeline (input hook + upload + self-status poll) starts only after a persisted grant, at most once.
+- `src/renderer/consent.ts` renders the first-run consent screen; `src/renderer/app.ts` shows it until consent is granted, then swaps in the dashboard.
 
 ## Data Flow
 
+0. On first run, show the consent screen; do not start capture until the user grants consent (stored locally, never uploaded).
 1. Capture raw local input events.
 2. Segment activity into sessions using the agreed idle timeout.
 3. Compute per-session features.

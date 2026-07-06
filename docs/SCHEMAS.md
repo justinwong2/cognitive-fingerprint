@@ -219,6 +219,25 @@ person used in email copy (e.g. "Mum"), not a raw account identifier.
 }
 ```
 
+## CaregiverAccessToken
+
+Persistence model for a caregiver magic-link grant. Only the token hash is stored; the raw
+token lives solely in the emailed link. `expires_at` bounds the link's lifetime
+(`CAREGIVER_TOKEN_TTL_DAYS`; `null` when TTL is disabled) and `revoked_at` supports
+soft-revoke so the monitored person can end access while access history stays auditable. A
+token grants read-only access to `GET /caregiver/{token}`; unknown, expired, and revoked
+tokens are indistinguishable to the caller.
+
+```json
+{
+  "token_hash": "<sha256 hex of the raw token>",
+  "user_id": "usr_demo_001",
+  "created_at": "2026-07-07T00:00:00Z",
+  "expires_at": "2026-08-06T00:00:00Z",
+  "revoked_at": null
+}
+```
+
 ## AlertEvent
 
 ```json

@@ -1,11 +1,21 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
-import { DAILY_FEATURE_CHANNELS, LIVE_STATS_CHANNELS } from "../shared/ipcChannels";
+import {
+  CONSENT_CHANNELS,
+  DAILY_FEATURE_CHANNELS,
+  LIVE_STATS_CHANNELS,
+} from "../shared/ipcChannels";
 import type { LiveInputStats } from "../features/capture";
+import type { ConsentDecision } from "../main/consentIpc";
 import type { DailyFeatureReadback, IngestDailyFeatureResponse } from "../sync/dailyFeatureClient";
 
 export interface CognitiveFingerprintRuntimeApi {
   status: "ready";
+  consent: {
+    getStatus: () => Promise<ConsentDecision>;
+    grant: () => Promise<ConsentDecision>;
+    decline: () => Promise<ConsentDecision>;
+  };
   dailyFeatures: {
     flushNow: () => Promise<IngestDailyFeatureResponse>;
     uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
@@ -19,6 +29,11 @@ export interface CognitiveFingerprintRuntimeApi {
 
 const runtimeApi: CognitiveFingerprintRuntimeApi = {
   status: "ready",
+  consent: {
+    getStatus: () => ipcRenderer.invoke(CONSENT_CHANNELS.get) as Promise<ConsentDecision>,
+    grant: () => ipcRenderer.invoke(CONSENT_CHANNELS.grant) as Promise<ConsentDecision>,
+    decline: () => ipcRenderer.invoke(CONSENT_CHANNELS.decline) as Promise<ConsentDecision>,
+  },
   dailyFeatures: {
     flushNow: () =>
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.flushNow) as Promise<IngestDailyFeatureResponse>,

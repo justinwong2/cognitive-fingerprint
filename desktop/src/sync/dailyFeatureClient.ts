@@ -38,6 +38,19 @@ export interface DailyFeatureReadback {
   daily_feature: DailyFeatureVector;
 }
 
+export type SelfStatusTier = "tier_0" | "tier_1" | "tier_2";
+
+export interface CaregiverDisclosure {
+  shared: boolean;
+  display_name: string | null;
+}
+
+export interface SelfStatusReadback {
+  user_id: string;
+  tier: SelfStatusTier;
+  caregiver_disclosure: CaregiverDisclosure;
+}
+
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export interface DailyFeatureClientConfig {
@@ -51,6 +64,7 @@ export interface DailyFeatureClient {
   sendDailyFeature: (payload: DailyFeatureVector) => Promise<IngestDailyFeatureResponse>;
   sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
+  fetchSelfStatus: () => Promise<SelfStatusReadback>;
 }
 
 export class DailyFeatureClientError extends Error {
@@ -137,6 +151,14 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
       );
 
       return parseJsonResponse<DailyFeatureReadback>(response);
+    },
+
+    async fetchSelfStatus(): Promise<SelfStatusReadback> {
+      const response = await fetchImpl(`${baseUrl}/v1/users/${DEMO_USER_ID}/self-status`, {
+        method: "GET",
+      });
+
+      return parseJsonResponse<SelfStatusReadback>(response);
     },
   };
 }

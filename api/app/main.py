@@ -9,8 +9,10 @@ from app.api_errors import http_exception_handler, validation_exception_handler
 from app.config import Settings
 from app.db.models import Base
 from app.db.session import create_database
+from app.routes.caregiver import router as caregiver_router
 from app.routes.daily_features import router as daily_features_router
 from app.routes.demo import router as demo_router
+from app.routes.self_status import router as self_status_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -52,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(daily_features_router)
     app.include_router(demo_router)
+    app.include_router(self_status_router)
+    app.include_router(caregiver_router)
 
     return app
 

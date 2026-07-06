@@ -1,4 +1,5 @@
 import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeatureClient";
+import { type ConsentBridge, mountConsentGate } from "./consent";
 
 export const desktopRendererToolingStatus = "ready" as const;
 
@@ -27,6 +28,7 @@ declare global {
   interface Window {
     cognitiveFingerprint?: {
       status: "ready";
+      consent: ConsentBridge;
       dailyFeatures: DailyFeatureBridge;
       liveStats: LiveStatsBridge;
     };
@@ -103,7 +105,38 @@ export function renderLiveStatsMarkup(stats: LiveStatsSnapshot): string {
   `;
 }
 
+/**
+ * Entry point for the renderer. Shows the dashboard only once consent is granted; a
+ * missing bridge (no preload) falls through to the dashboard for pure-render tests and
+ * dev harnesses, where no capture is running anyway.
+ */
 export function renderApp(root: HTMLElement): void {
+  const consentBridge = getConsentBridge();
+  if (!consentBridge) {
+    renderDashboard(root);
+    return;
+  }
+
+  void consentBridge
+    .getStatus()
+    .then((decision) => {
+      if (decision.status === "granted") {
+        renderDashboard(root);
+      } else {
+        mountConsentGate(
+          root,
+          consentBridge,
+          () => renderDashboard(root),
+          decision.status === "declined",
+        );
+      }
+    })
+    .catch(() => {
+      renderDashboard(root);
+    });
+}
+
+export function renderDashboard(root: HTMLElement): void {
   root.innerHTML = `
     <main class="app-shell">
       <section class="dashboard-header" aria-labelledby="app-title">
@@ -180,6 +213,14 @@ function getDailyFeatureBridge(): DailyFeatureBridge | undefined {
   }
 
   return window.cognitiveFingerprint?.dailyFeatures;
+}
+
+function getConsentBridge(): ConsentBridge | undefined {
+  if (typeof window === "undefined") {
+    return undefined;
+  }
+
+  return window.cognitiveFingerprint?.consent;
 }
 
 function bindLiveStatsPanel(panel: HTMLElement | null): void {

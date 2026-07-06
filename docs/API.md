@@ -44,8 +44,12 @@ Do not return stack traces or sensitive validation details to clients.
 | `GET` | `/health` | None | TBD | Health check, implemented |
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
+| `GET` | `/v1/users/{user_id}/self-status` | None in M1 | TBD | Return the user's own drift tier and any caregiver-sharing disclosure, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, planned (not yet implemented) |
+| `GET` | `/caregiver/{token}` | Magic-link token | TBD | Server-rendered read-only caregiver dashboard, implemented |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Local/demo only | Register a user's caregiver mapping and consent, implemented |
+| `POST` | `/v1/demo/invite-caregiver` | Demo-only | Local/demo only | Mint a caregiver magic link, grant consent, and email the link, implemented |
+| `POST` | `/v1/demo/revoke-caregiver-access` | Demo-only | Local/demo only | Soft-revoke a user's caregiver access tokens, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift, implemented |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip, implemented |
 | `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Local/demo only | Send a Tier 2 caregiver alert email for demo/testing |
@@ -125,6 +129,38 @@ Response:
       "session_count": 4,
       "source": "captured_local"
     }
+  }
+}
+```
+
+## `GET /v1/users/{user_id}/self-status`
+
+Returns the user's own drift tier and whether a caregiver has been notified, for
+the desktop self-view and the Tier 2 desktop notification. It is a user-facing
+readback: no raw features, no cross-person score, plain `tier_0` / `tier_1` /
+`tier_2` values only.
+
+Because no detection-results persistence exists yet (see the dashboard endpoint
+below), this recomputes the personal detection stream on demand from the user's
+stored daily vectors via the same `DriftDetector` used elsewhere. It therefore
+needs no M4 persistence to work end-to-end.
+
+`caregiver_disclosure.shared` is `true` only once a Tier 2 alert email for the
+current episode has actually been sent (consent granted **and** a recorded send);
+otherwise `shared` is `false` and `display_name` is `null`. Caregiver-directory
+or dedup-store failures degrade to "not shared" rather than failing the readback.
+
+Returns `404` when the user has no stored daily history.
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "tier": "tier_2",
+  "caregiver_disclosure": {
+    "shared": true,
+    "display_name": "Mum"
   }
 }
 ```
@@ -273,6 +309,60 @@ Postgres; otherwise local tests fall back to an in-process repository.
 Email content follows the alert copy rules in `cognitive-fingerprint-design-doc.md` §7a: plain-language
 signal names, states the duration, includes the non-diagnosis/confound disclaimer in the body, a single
 non-alarming call to action, and never uses the words "decline", "dementia", "cognitive", or "impairment".
+
+## `POST /v1/demo/invite-caregiver`
+
+Mints a caregiver magic-link access token, grants caregiver consent, and emails the link.
+Demo/test-only: production onboarding must carry real user authentication. Available only
+when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`; returns `404` otherwise.
+
+The raw token appears only in the returned link and the email; the store keeps only its
+SHA-256 hash. The link's lifetime is `CAREGIVER_TOKEN_TTL_DAYS` (default 30; `0` = no expiry).
+The invite also sets the caregiver mapping's `dashboard_url` to the magic link, so the Tier 2
+alert email's "view dashboard" button points at the same read-only view.
+
+Request body (only `caregiver_email` is required):
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "caregiver_email": "caregiver@example.com",
+  "display_name": "Mum"
+}
+```
+
+Response (the link is returned for local demos; in production it is delivered only by email):
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "magic_link_url": "http://localhost:8000/caregiver/<token>",
+  "accepted": true
+}
+```
+
+## `POST /v1/demo/revoke-caregiver-access`
+
+Soft-revokes all of a user's caregiver access tokens (sets `revoked_at`). After revoke, the
+magic link returns the calm "link isn't active" page. Demo-gated as above.
+
+```json
+{ "user_id": "usr_demo_001" }
+```
+
+Response: `{ "user_id": "usr_demo_001", "revoked": 1 }`.
+
+## `GET /caregiver/{token}`
+
+Server-rendered, read-only caregiver dashboard behind a magic-link token — the token is the
+caregiver's only credential. Renders a plain-language, third-person view: an overall
+steadiness headline, the current tier's framing, any drifting signal groups by their
+plain labels, and a recent-weeks trend. It recomputes from stored daily vectors (same path
+as `self-status`); it exposes **no** raw statistics and no cross-person score.
+
+Unknown, expired, and revoked tokens all return the same calm "this link isn't active" HTML
+with status `404` — the response never reveals whether a token ever existed. A valid token
+for a user with no history yet renders a gentle "no patterns to show yet" state.
 
 ## Demo Endpoints
 

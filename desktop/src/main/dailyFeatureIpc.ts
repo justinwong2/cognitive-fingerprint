@@ -15,6 +15,7 @@ export interface DailyFeatureRuntime {
   flushNow: () => Promise<IngestDailyFeatureResponse>;
   uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: DailyFeatureClient["fetchLatestDailyFeature"];
+  fetchSelfStatus: DailyFeatureClient["fetchSelfStatus"];
 }
 
 export interface DailyFeatureRuntimeOptions {
@@ -80,6 +81,7 @@ export function createDailyFeatureRuntime(
     flushNow,
     uploadTodayDailyFeature: flushNow,
     fetchLatestDailyFeature: () => client.fetchLatestDailyFeature(),
+    fetchSelfStatus: () => client.fetchSelfStatus(),
   };
 }
 

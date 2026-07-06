@@ -9,11 +9,18 @@ from app.detection.config import DetectionConfig, load_detection_config
 from app.detection.detector import DriftDetector
 from app.detection.types import DetectionResult, Tier
 from app.notifications.alerting import schedule_tier2_alert_if_needed
+from app.notifications.caregiver_access import (
+    get_caregiver_access_store,
+    hash_token,
+    mint_token,
+    token_expiry,
+)
 from app.notifications.caregivers import (
     CaregiverDirectory,
     CaregiverMapping,
     get_caregiver_directory,
 )
+from app.notifications.invite import send_caregiver_invite
 from app.notifications.publisher import Tier2AlertEvent, publish_tier2_alert
 from app.routes.daily_features import DailyFeatureVectorRequest
 from app.synthetic.config import SyntheticConfig
@@ -318,3 +325,96 @@ def send_tier2_alert_demo(
         provider=settings.email_provider,
         dedup_key=dedup_key,
     )
+
+
+# --------------------------------------------------------------------------------------
+# Demo caregiver invite + revoke (magic-link access)
+# --------------------------------------------------------------------------------------
+# Demo-only seam for the M5 caregiver-access flow: mint a magic-link token, grant the
+# caregiver consent, and email the link. Production onboarding must carry real user auth
+# (see plan-milestone5.md); this stays gated behind the demo flags.
+
+
+class InviteCaregiverRequest(BaseModel):
+    user_id: str = Field(default="usr_demo_001", max_length=100)
+    caregiver_email: EmailStr
+    display_name: str = Field(default="Mum", max_length=100)
+
+
+class InviteCaregiverResponse(BaseModel):
+    user_id: str
+    magic_link_url: str
+    accepted: bool
+
+
+class RevokeCaregiverAccessRequest(BaseModel):
+    user_id: str = Field(default="usr_demo_001", max_length=100)
+
+
+class RevokeCaregiverAccessResponse(BaseModel):
+    user_id: str
+    revoked: int
+
+
+@router.post(
+    "/invite-caregiver",
+    response_model=InviteCaregiverResponse,
+    dependencies=[Depends(_require_demo_enabled)],
+)
+def invite_caregiver_demo(
+    payload: InviteCaregiverRequest,
+    background_tasks: BackgroundTasks,
+    directory: CaregiverDirectory = Depends(_caregiver_directory),
+    settings: Settings = Depends(get_settings),
+) -> InviteCaregiverResponse:
+    """Mint a magic link, grant caregiver consent, and email the link. Synthetic/demo only."""
+    raw_token = mint_token()
+    now = datetime.now(tz=UTC)
+    expires_at = token_expiry(created_at=now, ttl_days=settings.caregiver_token_ttl_days)
+    get_caregiver_access_store(settings).create(
+        token_hash=hash_token(raw_token),
+        user_id=payload.user_id,
+        expires_at=expires_at,
+    )
+
+    magic_link_url = f"{settings.caregiver_base_url.rstrip('/')}/caregiver/{raw_token}"
+    directory.upsert(
+        CaregiverMapping(
+            user_id=payload.user_id,
+            caregiver_email=str(payload.caregiver_email),
+            display_name=payload.display_name,
+            consent=True,
+            dashboard_url=magic_link_url,
+        )
+    )
+    background_tasks.add_task(
+        send_caregiver_invite,
+        caregiver_email=str(payload.caregiver_email),
+        display_name=payload.display_name,
+        magic_link_url=magic_link_url,
+        settings=settings,
+    )
+    logger.info("demo_caregiver_invited", extra={"user_id": payload.user_id})
+    return InviteCaregiverResponse(
+        user_id=payload.user_id,
+        magic_link_url=magic_link_url,
+        accepted=True,
+    )
+
+
+@router.post(
+    "/revoke-caregiver-access",
+    response_model=RevokeCaregiverAccessResponse,
+    dependencies=[Depends(_require_demo_enabled)],
+)
+def revoke_caregiver_access_demo(
+    payload: RevokeCaregiverAccessRequest,
+    settings: Settings = Depends(get_settings),
+) -> RevokeCaregiverAccessResponse:
+    """Soft-revoke all of a user's caregiver access tokens. Synthetic/demo only."""
+    revoked = get_caregiver_access_store(settings).revoke_for_user(payload.user_id)
+    logger.info(
+        "demo_caregiver_access_revoked",
+        extra={"user_id": payload.user_id, "revoked": revoked},
+    )
+    return RevokeCaregiverAccessResponse(user_id=payload.user_id, revoked=revoked)

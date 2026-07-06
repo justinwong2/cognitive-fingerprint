@@ -7,8 +7,15 @@ import {
   startPeriodicDailyFeatureFlush,
   type PeriodicDailyFeatureFlushRegistration,
 } from "./dailyFeatureIpc";
+import { createConsentController, registerConsentIpc } from "./consentIpc";
 import { registerLiveStatsIpc, type LiveStatsIpcRegistration } from "./liveStatsIpc";
+import {
+  createElectronTier2Notifier,
+  startSelfStatusPolling,
+  type SelfStatusPollRegistration,
+} from "./selfStatusPoll";
 import { createMainWindowOptions, getRendererDevServerUrl } from "./window";
+import { JsonConsentStore } from "../sync/consentStore";
 
 // A broken stdout/stderr pipe (e.g. the launching terminal or parent process
 // closed its end) must never crash the main process. Node emits these as async
@@ -28,6 +35,7 @@ const currentFilePath = fileURLToPath(import.meta.url);
 const currentDirectory = path.dirname(currentFilePath);
 let liveStatsIpcRegistration: LiveStatsIpcRegistration | undefined;
 let periodicDailyFeatureFlushRegistration: PeriodicDailyFeatureFlushRegistration | undefined;
+let selfStatusPollRegistration: SelfStatusPollRegistration | undefined;
 
 export async function createMainWindow(): Promise<BrowserWindow> {
   const preloadPath = path.join(currentDirectory, "../preload/index.cjs");
@@ -49,7 +57,7 @@ function openMainWindow(): void {
   });
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   const userDataPath = app.getPath("userData");
   const dailyFeatureRuntime = registerDailyFeatureIpc({
     userDataPath,
@@ -60,10 +68,27 @@ void app.whenReady().then(() => {
       return closedSession;
     },
   });
-  liveStatsIpcRegistration = registerLiveStatsIpc(undefined, {
-    closedSessionSink: dailyFeatureRuntime.dayStateStore,
+  // The global input hook, uploads, and self-status polling must never start before
+  // the user has consented. This function is the only place they start, and the consent
+  // controller guarantees it runs at most once.
+  const startCapturePipeline = (): void => {
+    liveStatsIpcRegistration = registerLiveStatsIpc(undefined, {
+      closedSessionSink: dailyFeatureRuntime.dayStateStore,
+    });
+    periodicDailyFeatureFlushRegistration = startPeriodicDailyFeatureFlush(dailyFeatureRuntime);
+    selfStatusPollRegistration = startSelfStatusPolling({
+      fetchSelfStatus: dailyFeatureRuntime.fetchSelfStatus,
+      notifier: createElectronTier2Notifier(),
+    });
+  };
+
+  const consentController = createConsentController({
+    store: new JsonConsentStore({ userDataPath }),
+    startCapturePipeline,
   });
-  periodicDailyFeatureFlushRegistration = startPeriodicDailyFeatureFlush(dailyFeatureRuntime);
+  registerConsentIpc(consentController);
+  await consentController.initialize();
+
   openMainWindow();
 
   app.on("activate", () => {
@@ -76,6 +101,8 @@ void app.whenReady().then(() => {
 app.on("before-quit", () => {
   periodicDailyFeatureFlushRegistration?.stop();
   periodicDailyFeatureFlushRegistration = undefined;
+  selfStatusPollRegistration?.stop();
+  selfStatusPollRegistration = undefined;
   liveStatsIpcRegistration?.stop();
   liveStatsIpcRegistration = undefined;
 });

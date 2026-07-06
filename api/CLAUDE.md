@@ -54,7 +54,7 @@ Add migration commands when database migrations land.
 app/routes/          API endpoints
 app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers, episodes
 app/db/              Persistence models and repositories
-app/notifications/   Alert publisher, caregiver directory, dedup, email provider adapter
+app/notifications/   Alert publisher, caregiver directory + access tokens, dedup, invite/email adapter
 app/synthetic/       Synthetic world generator, evaluation harness, demo seeding
 app/main.py          FastAPI app factory and `/health` endpoint
 emails/              Build-time-only Node workspace: MJML source -> compiled HTML
@@ -116,6 +116,8 @@ Expected API variables:
 - `EMAIL_AWS_REGION`
 - `EMAIL_SMTP_HOST`
 - `EMAIL_SMTP_PORT`
+- `CAREGIVER_BASE_URL`
+- `CAREGIVER_TOKEN_TTL_DAYS`
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
 - `AWS_SESSION_TOKEN`
