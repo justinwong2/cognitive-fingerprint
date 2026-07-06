@@ -215,12 +215,12 @@ vs peak, and whether targets vs findings trade correctly.
 
 ### Acceptance criteria
 
-- [ ] Sweep runs recorded via the `--set` report trail (tune profile only); chosen config sits on a plateau, noted in the freeze comment.
-- [ ] `baseline_usable_days` sweep outcome recorded for the spec, whatever the result.
-- [ ] `detection.yaml` frozen with the tuned values and provenance comment.
-- [ ] `--profile report` run once against the frozen config; its JSON is the single source for all headline numbers.
-- [ ] Metrics slide artifact produced: FP / TTD / MDD, real vs stub, labeled with detector name + config hash.
-- [ ] Design-doc targets checked against the report: Tier 2 on drift within 4–6 weeks; zero Tier 2 on stable and confound cohorts — met, or the gap documented as a finding (plan §7), never patched by re-running report.
+- [x] Sweep runs recorded via the `--set` report trail (tune profile only); chosen config sits on a plateau, noted in the freeze comment.
+- [x] `baseline_usable_days` sweep outcome recorded for the spec, whatever the result.
+- [x] `detection.yaml` frozen with the tuned values and provenance comment.
+- [x] `--profile report` run once against the frozen config; its JSON is the single source for all headline numbers.
+- [x] Metrics slide artifact produced: FP / TTD / MDD, real vs stub, labeled with detector name + config hash.
+- [x] Design-doc targets checked against the report: Tier 2 on drift within 4–6 weeks; zero Tier 2 on stable and confound cohorts — met, or the gap documented as a finding (plan §7), never patched by re-running report.
 
 ### Blocked by
 

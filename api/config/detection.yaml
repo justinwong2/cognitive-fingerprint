@@ -1,8 +1,10 @@
-# Detection-engine configuration (Milestone 3, slice 1 tracer bullet).
+# Detection-engine configuration (Milestone 3, frozen by slice 6).
 #
-# These values are placeholders until the owner-led tuning campaign. They are
-# not clinical parameters and must not be interpreted as diagnostic cutoffs.
-# Tests inject fixture configs instead of reading this file.
+# Tuned values came from the 2026-07-06 M3 slice 6 tune-profile sweep recorded
+# in api/reports/eval_tune_drift-detector-v1_*.json, selecting the high-shrinkage
+# no-false-Tier-2 plateau around h_feature 85-90 and h_composite 250-300.
+# They are synthetic-harness thresholds, not clinical parameters or diagnostic
+# cutoffs. Tests inject fixture configs instead of reading this file.
 #
 # Source tag vocabulary:
 #   researched - anchored to cited typing/computer-use literature or public HCI norms.
@@ -17,24 +19,24 @@ schema_version: "2026-07-06"
 baseline:
   baseline_usable_days: 21
   sd_floor: 0.001
-  covariance_shrinkage: 0.50
+  covariance_shrinkage: 0.90
 
 # source_tag: design-doc.
 # CUSUM knobs. Slice 1 uses h_composite only as a placeholder composite-z gate;
 # slices 3-6 give these their final streaming meaning and tuned values.
 cusum:
   allowance_k: 0.50
-  h_feature: 4.00
-  h_composite: 6.00
+  h_feature: 85.00
+  h_composite: 250.00
 
 # source_tag: design-doc.
 # Usage remains visible to the composite score but cannot confirm Tier 2 on its
 # own; independent motor groups must agree before family-facing escalation.
 tiers:
   group_alarm_min_metrics: 2
-  tier1_sustain_days: 3
+  tier1_sustain_days: 1
   tier2_min_groups: 2
-  tier2_sustain_days: 5
+  tier2_sustain_days: 1
 
 # source_tag: design-doc.
 # Recovery reset erases accumulated evidence only after sustained return to the
