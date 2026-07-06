@@ -36,6 +36,15 @@ uv run python -m app.synthetic evaluate --profile tune
 uv run python -m app.synthetic evaluate --profile report
 uv run python -m app.synthetic evaluate --profile tune --detector drift --set detection.cusum.h_composite=250
 uv run python -m app.synthetic evaluate --profile report --detector stub
+uv run python -m app.synthetic evaluate --profile tune --detector oracle   # detectability bound; tune-only
+```
+
+Tune-profile analysis scripts (never run these against the report profile):
+
+```bash
+uv run python scripts/sweep.py            # detection-config grid search (edit GRID between stages)
+uv run python scripts/oracle_sweep.py     # oracle-bound threshold sweep + per-magnitude ceiling table
+uv run python scripts/summarize_reports.py
 ```
 
 Seed one demo history through the real ingestion route:
@@ -55,7 +64,8 @@ app/routes/          API endpoints
 app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers, episodes
 app/db/              Persistence models and repositories
 app/notifications/   Alert publisher, caregiver directory, dedup, email provider adapter
-app/synthetic/       Synthetic world generator, evaluation harness, demo seeding
+app/synthetic/       Synthetic world generator (multi-latent factor model), evaluation
+                     harness, oracle detectability bound (eval-only), demo seeding
 app/main.py          FastAPI app factory and `/health` endpoint
 emails/              Build-time-only Node workspace: MJML source -> compiled HTML
 tests/               API and detection tests
@@ -100,8 +110,9 @@ app/detection/detector.py   DriftDetector, name drift-detector-v1
 
 Configuration owner: `docs/CONFIGURATION.md`.
 
-Detection thresholds, the 18-row direction table, group eligibility, recovery
-settings, and tuned CUSUM knobs live in `api/config/detection.yaml`. They are
+Detection thresholds, the 24-row direction table (keystroke 7, mouse 7,
+usage 4, linguistic 6), group eligibility, recovery settings, and tuned CUSUM
+knobs live in `api/config/detection.yaml`. They are
 file-based config, not environment variables. Use the synthetic `evaluate`
 CLI's repeatable `--set world...` and `--set detection...` overrides for tune
 profile sweeps; reports record applied overrides and config hashes.

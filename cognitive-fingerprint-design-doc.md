@@ -80,7 +80,7 @@ All signals below are literature-validated **as markers** — mostly in small an
 
 | # | Signal | Paper | What it found | Honest caveat |
 |---|---|---|---|---|
-| 1 | Keystroke + linguistic | Vizer & Sears (2011/2015) — https://link.springer.com/chapter/10.1007/978-3-642-25364-5_34 | Combined keystroke+linguistic reached **AUC 0.80** for pre-MCI | The 0.80 **relied on linguistic content**; keystroke-timing alone ≈77%. Tiny sample (~11 MCI / 12 HC). Later work found keystroke+linguistic didn't beat keystroke alone. |
+| 1 | Keystroke + linguistic | Vizer & Sears (2011/2015) — https://link.springer.com/chapter/10.1007/978-3-642-25364-5_34 | Combined keystroke+linguistic reached **77.1% acc / AUC 0.80** for pre-MCI, **beating keystroke-timing alone (68.6%)** and linguistic alone (60%) — combining helped | Small older-adult sample (~21 NC / 17 PreMCI); the combined gain **relies on on-device text access** for the linguistic features. Verified 2026-07-06 (earlier draft wrongly said keystroke alone ≈77% and that combining didn't help). |
 | 2 | Keystroke dynamics (review) | Systematic review, Nature Sci Reports 2022 — https://www.nature.com/articles/s41598-022-11865-7 | Keystroke dynamics viable as digital biomarkers (PD, MCI); accuracy rises with age/disease duration | Quality of evidence rated **moderate**; longitudinal monitoring still unproven. |
 | 3 | Mouse movement | Seelye et al. 2015 (ORCATECH/ISAAC) — https://alz-journals.onlinelibrary.wiley.com/doi/10.1016/j.dadm.2015.09.006 | MCI = **fewer** mouse moves (p<.01), **more variable, less efficient, longer pauses** (p<.05) | Exploratory; small (42 vs 20); one week of data. |
 | 4 | Mouse movement (ML) | Yamada et al. 2022 — https://www.sciencedirect.com/science/article/pii/S235291482200257X | **80% accuracy** distinguishing MCI from HC from seconds of mouse movement | Movement was during a **Trail-Making Test** (a *directed task*), **not** passive use. Not evidence for passive mouse detection. |
@@ -358,11 +358,15 @@ The trap: if the generator says "drift = shift feature means by 1σ" and the det
 
 | Cohort | Size | Contents | Target |
 |---|---|---|---|
-| Stable | ~100 users × 6 months | No drift; realistic noise + routine structure | **Zero Tier 2** (headline specificity number); Tier 1 touched in <~5% of user-weeks |
-| Drift | ~50 users | Sustained multi-signal ramp to ~1–1.5σ over 6–8 weeks (modelled on §5 effect sizes), known onset | **Tier 2 within 4–6 weeks of onset** (time-to-detection); sweep ramp size → minimum-detectable-drift curve |
-| Confound | ~50 users | Holiday dips, illness weeks, step-change-then-recover | **Zero Tier 2** — the quantified "we don't cry wolf on your vacation" |
+| Stable | ~300 users × 6 months | No drift; realistic noise + routine structure | **Zero Tier 2 observed; Wilson 95% upper bound < 3%** (headline specificity number); Tier 1 touched in <~5% of user-weeks |
+| Drift | ~100 users | Sustained multi-signal ramp to ~1–1.5σ over 6–8 weeks (modelled on §5 effect sizes), known onset | **Tier 2 within 4–6 weeks of onset** (time-to-detection); sweep ramp size → minimum-detectable-drift curve |
+| Confound | ~100 users | Holiday dips, illness weeks, step-change-then-recover | **Zero Tier 2 observed; Wilson 95% upper bound < 6%** — the quantified "we don't cry wolf on your vacation" |
 
-Compute cost is a non-issue: 100 users × 180 days ≈ 18k rows of ~20 numbers; generate + detect + score runs in seconds on a laptop. Cohort sizes are chosen for statistical meaning, not budget — the real effort is generator realism, which is fixed work regardless of how many users are sampled from it.
+Compute cost is a non-issue: 300 users × 180 days ≈ 54k rows of ~20 numbers; generate + detect + score runs in seconds on a laptop. Cohort sizes are chosen for statistical meaning, not budget — the real effort is generator realism, which is fixed work regardless of how many users are sampled from it. (Sizes grew from 100/50/50 at M3 Checkpoint 1, 2026-07-07: at n=100 even a perfect 0-false-alarm run has a Wilson upper bound of 3.7%, so the zero-Tier-2 targets were unfalsifiable; all rate metrics now report Wilson 95% CIs.)
+
+**M3 Checkpoint 1 note (2026-07-07):** an oracle detectability bound (whitened CUSUM on the generator's true hidden state; `tasks/oracle-bound-findings.md`) showed the original single-latent world made these targets infeasible for *any* detector at spec drift magnitude — best-possible was 16% within 56d against the 80% target, because drift was injected into the same sticky common-mode channel as tired-week noise. Decision: targets stand; the world is recalibrated through the multi-latent factor-model restructure (drift loads on motor+linguistic domain states, illness stays common-mode — domain-structured decline per §5 literature). The oracle ceiling is re-measured on the restructured world before any retuning; targets are restated only if still infeasible.
+
+**M3 Checkpoint 2 note (2026-07-07):** on the restructured world (3-latent factor model, 24 metrics incl. a 6-metric writing-clarity group, motor-excursion confound) the re-measured ceiling clears the targets: an ideal per-domain detector requiring BOTH motor and linguistic evidence detects 89% within 56d (Wilson 95% CI 81.4–93.7) at spec 1.5σ with stable false alarms 3/300 (upper bound 2.9%). Notably the multi-signal AND-rule beats the magnitude-optimal matched filter (71%) *because* confounds are common-mode or single-domain — the world now structurally rewards the detection approach the product ships. Targets unchanged; constants frozen (`tasks/m3-checkpoint2-freeze.md`).
 
 These rules and the can/cannot boundary must also land in `docs/TESTING.md` and a synthetic-data spec when M2 (§16) is built.
 

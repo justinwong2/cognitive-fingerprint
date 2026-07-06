@@ -25,8 +25,11 @@ This document is the source of truth for public API models, persistence shapes, 
 ## DailyFeatureVector
 
 Uploaded by the desktop app to the API. Must contain aggregate numeric values only.
-M1 populates `keystroke`, `mouse`, and `usage`; `linguistic` remains out of scope
-until the future local text-buffer and embedding milestone.
+M1 desktop capture populates `keystroke`, `mouse`, and `usage`; on-device
+`linguistic` capture remains out of scope until the future local text-buffer and
+embedding milestone. The M3 synthetic evaluation world and the detection
+direction table already use the canonical 6-metric `linguistic` block below, so
+the future desktop capture must emit these exact metric names.
 
 ```json
 {
@@ -45,14 +48,12 @@ until the future local text-buffer and embedding milestone.
       "pause_rate_per_100_keys": 3.0
     },
     "linguistic": {
-      "idea_density": 0.42,
-      "moving_average_ttr": 0.68,
-      "pronoun_ratio": 0.12,
-      "noun_ratio": 0.24,
-      "mean_sentence_length": 15.2,
-      "filler_indefinite_rate": 0.03,
-      "self_correction_rate": 0.02,
-      "semantic_coherence": 0.76
+      "idea_density_per_10_words": 5.1,
+      "mattr": 0.71,
+      "pronoun_noun_ratio": 0.36,
+      "mean_sentence_length_words": 14.8,
+      "self_correction_rate_per_100_words": 2.1,
+      "semantic_coherence_global": 0.81
     },
     "mouse": {
       "movement_speed_mean": 420.0,
