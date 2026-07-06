@@ -9,7 +9,8 @@ from app.api_errors import http_exception_handler, validation_exception_handler
 from app.config import Settings
 from app.db.models import Base
 from app.db.session import create_database
-from app.routes import daily_features_router
+from app.routes.daily_features import router as daily_features_router
+from app.routes.demo import router as demo_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     app.include_router(daily_features_router)
+    app.include_router(demo_router)
 
     return app
 

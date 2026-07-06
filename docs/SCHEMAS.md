@@ -1,6 +1,6 @@
 # Schema Reference
 
-This document is the source of truth for public API models, persistence shapes, and event payloads. Schemas are planned until implementation code exists.
+This document is the source of truth for public API models, persistence shapes, and event payloads.
 
 ## Machine Values
 
@@ -162,10 +162,11 @@ in-app dashboard.
 ## BaselineStats
 
 Persistence model for personal-baseline detection. The baseline is built from
-**21 usable days (hard minimum 14)** and is frozen for the MVP. `baseline_start`
-and `baseline_end` are calendar dates spanning that window, so the elapsed
-calendar range is normally wider than 21 days because unused/low-usage days do
-not count toward the usable-day total.
+**21 usable days (hard minimum 14)**. The MVP creates a baseline once 14 usable
+days exist and uses up to the first 21 usable days as the target baseline window.
+`baseline_start` and `baseline_end` are calendar dates spanning that window, so
+the elapsed calendar range can be wider than the usable-day total because
+unused/low-usage days do not count toward the baseline.
 
 ```json
 {
@@ -196,6 +197,28 @@ not count toward the usable-day total.
 }
 ```
 
+Unusable or very low-usage days return `tier_0`, set `recovered_confound` to
+`true`, and do not increase sustained-drift counters.
+
+## CaregiverMapping
+
+Persistence model resolving a pseudonymous user to the caregiver who may receive Tier 2
+alerts. `consent` gates real delivery: a Tier 2 alert is never sent unless the monitored
+person has opted in. `display_name` is the plain, caregiver-facing name of the monitored
+person used in email copy (e.g. "Mum"), not a raw account identifier.
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "caregiver_email": "caregiver@example.com",
+  "display_name": "Mum",
+  "consent": true,
+  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo",
+  "created_at": "2026-07-06T00:00:00Z",
+  "updated_at": "2026-07-06T00:00:00Z"
+}
+```
+
 ## AlertEvent
 
 ```json
@@ -204,11 +227,18 @@ not count toward the usable-day total.
   "user_id": "usr_demo_001",
   "tier": "tier_2",
   "created_at": "2026-07-04T00:00:00Z",
-  "dedup_key": "usr_demo_001:tier_2:2026-W27",
+  "dedup_key": "usr_demo_001:tier_2:2026-07-02",
   "delivery_status": "pending",
   "message_category": "worth_checking"
 }
 ```
+
+Detection-triggered Tier 2 alerts use a per-episode `dedup_key` of the form
+`{user_id}:tier_2:{episode_start_date}`, anchored to the first day of the current
+sustained-drift run. The key stays constant while one episode persists (so a caregiver
+gets a single email, not one per day) and changes for a genuinely new episode after the
+drift recovers and the sustained counter resets. The demo `send-tier2-alert` route instead
+derives `{user_id}:tier_2:demo` when no explicit key is supplied.
 
 Alert copy must avoid diagnostic wording.
 

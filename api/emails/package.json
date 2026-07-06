@@ -1,0 +1,12 @@
+{
+  "name": "cognitive-fingerprint-email-templates",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Build-time only: compiles MJML email sources into the static HTML shipped in api/app/notifications/templates. Not part of the Python runtime.",
+  "scripts": {
+    "build": "mjml src/tier2-alert.mjml -o ../app/notifications/templates/tier2_alert.html"
+  },
+  "devDependencies": {
+    "mjml": "^4.15.3"
+  }
+}

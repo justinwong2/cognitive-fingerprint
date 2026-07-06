@@ -54,9 +54,10 @@ Add migration commands when database migrations land.
 app/routes/          API endpoints
 app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers, episodes
 app/db/              Persistence models and repositories
-app/notifications/   Alert publisher, dedup, email provider adapter
+app/notifications/   Alert publisher, caregiver directory, dedup, email provider adapter
 app/synthetic/       Synthetic world generator, evaluation harness, demo seeding
 app/main.py          FastAPI app factory and `/health` endpoint
+emails/              Build-time-only Node workspace: MJML source -> compiled HTML
 tests/               API and detection tests
 config/detection.yaml
                      File-based M3 detection thresholds and direction table
@@ -81,8 +82,10 @@ app/detection/detector.py   DriftDetector, name drift-detector-v1
 3. Store valid aggregate payload.
 4. Update or compare against personal baseline.
 5. Compute detection result and tier state.
-6. Record alert event when thresholds are met.
-7. Publish Tier 2 caregiver alert through the alert publisher.
+6. Record detection result and tier state.
+7. On a Tier 2 result, resolve the user's caregiver mapping; if it exists and consent is
+   granted, schedule a Tier 2 alert through the alert publisher (in-process `BackgroundTasks`).
+   The publisher's per-episode dedup key keeps one sustained episode to a single email.
 
 ## Invariants
 
@@ -110,7 +113,12 @@ Expected API variables:
 - `INGESTION_AUTH_SECRET`
 - `EMAIL_PROVIDER`
 - `EMAIL_FROM`
-- `EMAIL_API_KEY`
+- `EMAIL_AWS_REGION`
+- `EMAIL_SMTP_HOST`
+- `EMAIL_SMTP_PORT`
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `AWS_SESSION_TOKEN`
 - `DEMO_MODE`
 - `FEATURE_DEMO_DRIFT`
 - `LOG_LEVEL`

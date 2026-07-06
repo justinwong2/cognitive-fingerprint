@@ -1,6 +1,6 @@
 # API Reference
 
-This document is the source of truth for API contracts. Product endpoints are planned until their implementation slices land.
+This document is the source of truth for API contracts.
 
 ## Conventions
 
@@ -45,8 +45,10 @@ Do not return stack traces or sensitive validation details to clients.
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state |
-| `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift |
-| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip |
+| `POST` | `/v1/demo/register-caregiver` | Demo-only | Local/demo only | Register a user's caregiver mapping and consent, implemented |
+| `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift, implemented |
+| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip, implemented |
+| `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Local/demo only | Send a Tier 2 caregiver alert email for demo/testing |
 
 ## `GET /health`
 
@@ -79,7 +81,7 @@ Implemented behavior:
 - Validate schema and reject raw-content fields.
 - Store the daily aggregate in Postgres using typed columns plus JSONB `feature_groups`.
 - Upsert on `(user_id, date)` so repeated demo flushes update the same daily row.
-- Return accepted status. Detection and tier summaries are out of M1 scope.
+- Return accepted status. Production persisted detection/tier summaries are out of M1 scope.
 
 Success response (`202`):
 
@@ -133,12 +135,140 @@ Returns the self/caregiver dashboard summary.
 
 Response schema owner: `docs/SCHEMAS.md#dashboardsummary`.
 
-Expected behavior:
+Behavior:
 
 - Return overall steadiness trend.
 - Return plain-language feature group trends.
 - Return current alert tier and non-alarming copy.
 - Hide technical statistics unless a developer/debug mode explicitly allows them.
+
+The current implementation returns the last 30 detection trend points for the requested pseudonymous user id.
+
+## `POST /v1/demo/register-caregiver`
+
+Registers (or updates) the caregiver mapping and consent state for a user, so the Tier 2
+auto-trigger on `/v1/ingest/daily-features` and `/v1/demo/inject-drift` can deliver an alert.
+Demo/test-only: production caregiver onboarding and consent capture are future work and must
+carry real authentication. Available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`;
+returns `404` otherwise.
+
+Request body (only `caregiver_email` is required):
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "caregiver_email": "caregiver@example.com",
+  "display_name": "Mum",
+  "consent": true,
+  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo"
+}
+```
+
+Response:
+
+```json
+{ "user_id": "usr_demo_001", "consent": true }
+```
+
+## `POST /v1/demo/inject-drift`
+
+Fast-forwards synthetic sustained multi-signal drift for the requested demo user. It uses
+`app.synthetic` demo history and drives `main`'s `DriftDetector` until the final demo state.
+Applies the Tier 2 auto-trigger, so a caregiver registered via
+`/v1/demo/register-caregiver` (with consent) receives the alert end-to-end. Synthetic data
+only; never touches real user records. Available only when `DEMO_MODE=true` and
+`FEATURE_DEMO_DRIFT=true`; returns `404` otherwise.
+
+Request body (all fields optional):
+
+```json
+{ "user_id": "usr_demo_001", "baseline_days": 21, "drift_days": 6 }
+```
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "days_injected": 27,
+  "final_tier": "tier_2",
+  "tier_sequence": ["tier_0", "tier_0", "tier_1", "tier_1", "tier_2", "tier_2"],
+  "composite_z": 40.0,
+  "alert_scheduled": true
+}
+```
+
+`tier_sequence` covers the injected drift days. `alert_scheduled` is `true` only when a
+consenting caregiver mapping existed at injection time.
+
+## `POST /v1/demo/inject-holiday-dip`
+
+Fast-forwards a temporary low-usage dip (holiday/absence) that recovers — the "no false
+alarm" demo beat. The dip is treated as missing data, not decline, and never escalates to
+Tier 2. It uses `app.synthetic` demo history and `main`'s `DriftDetector`. Synthetic data
+only. Available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`; returns `404`
+otherwise.
+
+Request body (all fields optional):
+
+```json
+{ "user_id": "usr_demo_001", "baseline_days": 21, "dip_days": 4, "recovery_days": 3 }
+```
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "days_injected": 28,
+  "final_tier": "tier_0",
+  "reached_tier_2": false,
+  "tier_sequence": ["tier_0", "tier_0", "tier_0", "tier_0", "tier_0", "tier_0", "tier_0"]
+}
+```
+
+## `POST /v1/demo/send-tier2-alert`
+
+Schedules a Tier 2 caregiver alert email through the alert publisher, for demo/testing purposes
+only. Unlike a real Tier 2 alert, this route does not read from detection state or persisted consent —
+it builds a demo alert event from request-supplied values. Available only when `DEMO_MODE=true`
+and `FEATURE_DEMO_DRIFT=true`; returns `404` otherwise.
+
+Request body:
+
+```json
+{
+  "caregiver_email": "caregiver@example.com",
+  "user_id": "usr_demo_001",
+  "dedup_key": "usr_demo_001:tier_2:demo",
+  "display_name": "Mum",
+  "duration_weeks": 6,
+  "signal_labels": ["Typing rhythm", "Mouse steadiness", "Writing clarity"],
+  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo"
+}
+```
+
+Only `caregiver_email` is required; other fields default as shown above. If `dedup_key` is omitted,
+the route derives `"{user_id}:tier_2:demo"`.
+
+Response:
+
+```json
+{
+  "accepted": true,
+  "provider": "mailpit",
+  "dedup_key": "usr_demo_001:tier_2:demo"
+}
+```
+
+The response confirms that FastAPI accepted the background task; it does not guarantee provider
+delivery. The alert publisher enforces deduplication before sending and records sent/failed state in
+the configured alert repository. When `DATABASE_URL` is configured, alert state is stored in
+Postgres; otherwise local tests fall back to an in-process repository.
+
+Email content follows the alert copy rules in `cognitive-fingerprint-design-doc.md` §7a: plain-language
+signal names, states the duration, includes the non-diagnosis/confound disclaimer in the body, a single
+non-alarming call to action, and never uses the words "decline", "dementia", "cognitive", or "impairment".
 
 ## Demo Endpoints
 

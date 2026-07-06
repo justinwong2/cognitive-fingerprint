@@ -15,7 +15,7 @@ The repository is in bootstrap state. The source design docs are:
 - `cognitive-fingerprint-design-doc.md`
 - `cognitive-fingerprint-architecture-hackathon.md`
 
-Implementation folders currently contain package and quality-tooling scaffolds. Product runtime code is still stubbed until feature slices land.
+Implementation folders contain package/tooling scaffolds plus the first API slices: notification publishing, aggregate ingestion, personal-baseline drift detection, dashboard summaries, and the local Nginx reverse proxy.
 
 ## Read Order For Implementation
 
@@ -105,6 +105,7 @@ See `ARCHITECTURE.md` for the stable architecture reference.
 ```text
 desktop/              Planned Electron app
 api/                  Planned FastAPI app
+api/emails/           Build-time-only Node workspace: MJML email source compiled to static HTML
 docs/                 Canonical project docs
 docs/adr/             Architecture decision records
 docs/specs/           Feature design specs
@@ -134,11 +135,13 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | Accept daily anonymous feature vectors |
-| `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | Return latest stored daily vector for in-app readback |
-| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state |
-| `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo |
-| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat) |
+| `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | Accept daily anonymous feature vectors, implemented |
+| `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | Return latest stored daily vector for in-app readback, implemented |
+| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, implemented |
+| `POST` | `/v1/demo/register-caregiver` | Demo-only | Register a user's caregiver mapping and consent for the demo, implemented |
+| `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo, implemented |
+| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat), implemented |
+| `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Send a Tier 2 caregiver alert email for demo/testing, implemented |
 | `GET` | `/health` | None | Health check |
 
 Do not add endpoints that accept raw keystrokes, raw mouse coordinates, or raw text.
