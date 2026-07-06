@@ -42,6 +42,7 @@ export interface LiveInputStats {
   mousePauseCount: number;
   clickRatePerMin: number;
   updatedAt: number | null;
+  captureStatus?: "starting" | "active" | "failed";
 }
 
 export interface NativeInputHook {
@@ -206,6 +207,7 @@ export class LiveInputStatsTracker {
 export interface LiveStatsBroadcaster {
   forceCloseCurrentSession: (endedAt?: number) => LiveInputStats | undefined;
   getSnapshot: () => LiveInputStats;
+  setCaptureStatus: (status: LiveInputStats["captureStatus"]) => LiveInputStats;
   stop: () => void;
 }
 
@@ -214,10 +216,11 @@ export function createLiveStatsBroadcaster(
   publishStats: (stats: LiveInputStats) => void,
 ): LiveStatsBroadcaster {
   const tracker = new LiveInputStatsTracker();
+  let captureStatus: LiveInputStats["captureStatus"] = "starting";
   const unsubscribe = capture.subscribe((event) => {
     const stats = tracker.ingest(event);
     if (stats) {
-      publishStats(stats);
+      publishStats({ ...stats, captureStatus });
     }
   });
 
@@ -225,11 +228,17 @@ export function createLiveStatsBroadcaster(
     forceCloseCurrentSession(endedAt?: number): LiveInputStats | undefined {
       const stats = tracker.forceCloseCurrentSession(endedAt);
       if (stats) {
-        publishStats(stats);
+        publishStats({ ...stats, captureStatus });
       }
       return stats;
     },
-    getSnapshot: () => tracker.getSnapshot(),
+    getSnapshot: () => ({ ...tracker.getSnapshot(), captureStatus }),
+    setCaptureStatus(status: LiveInputStats["captureStatus"]): LiveInputStats {
+      captureStatus = status;
+      const stats = { ...tracker.getSnapshot(), captureStatus };
+      publishStats(stats);
+      return stats;
+    },
     stop: unsubscribe,
   };
 }

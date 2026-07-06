@@ -2,6 +2,9 @@ import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeat
 
 export const desktopRendererToolingStatus = "ready" as const;
 
+type ViewMode = "dashboard" | "stored" | "session" | "history" | "developer";
+type ThemeMode = "light" | "dark";
+
 interface DailyFeatureBridge {
   flushNow: () => Promise<unknown>;
   uploadTodayDailyFeature?: () => Promise<unknown>;
@@ -16,6 +19,7 @@ interface LiveStatsSnapshot {
   mousePauseCount: number;
   clickRatePerMin: number;
   updatedAt: number | null;
+  captureStatus?: "starting" | "active" | "failed";
 }
 
 interface LiveStatsBridge {
@@ -23,10 +27,22 @@ interface LiveStatsBridge {
   onLiveStatsUpdate: (listener: (stats: LiveStatsSnapshot) => void) => () => void;
 }
 
+interface DashboardState {
+  displayName: string;
+  currentView: ViewMode;
+  theme: ThemeMode;
+  latestVector?: DailyFeatureVector;
+  liveStats: LiveStatsSnapshot;
+  operationStatus: string;
+}
+
 declare global {
   interface Window {
     cognitiveFingerprint?: {
       status: "ready";
+      profile?: {
+        displayName: string;
+      };
       dailyFeatures: DailyFeatureBridge;
       liveStats: LiveStatsBridge;
     };
@@ -41,44 +57,256 @@ const EMPTY_LIVE_STATS: LiveStatsSnapshot = {
   mousePauseCount: 0,
   clickRatePerMin: 0,
   updatedAt: null,
+  captureStatus: "starting",
 };
 
+const HISTORY_VECTORS: readonly DailyFeatureVector[] = [
+  createHistoryVector("2026-06-24", 118, 42, 82, 22, 410, 108, 0.74, 20, 840, 3.1, 468, 92, 4, 23),
+  createHistoryVector("2026-06-25", 116, 39, 81, 23, 426, 112, 0.75, 19, 810, 3.4, 492, 96, 4, 24),
+  createHistoryVector(
+    "2026-06-26",
+    121,
+    44,
+    84,
+    21,
+    418,
+    115,
+    0.73,
+    21,
+    850,
+    3.2,
+    475,
+    88,
+    3,
+    29.333,
+  ),
+  createHistoryVector(
+    "2026-06-27",
+    119,
+    41,
+    80,
+    24,
+    432,
+    109,
+    0.76,
+    18,
+    790,
+    3.6,
+    505,
+    101,
+    5,
+    20.2,
+  ),
+  createHistoryVector(
+    "2026-06-28",
+    124,
+    46,
+    83,
+    20,
+    405,
+    121,
+    0.72,
+    24,
+    910,
+    2.9,
+    444,
+    79,
+    3,
+    26.333,
+  ),
+  createHistoryVector("2026-06-29", 126, 48, 85, 19, 398, 126, 0.71, 26, 940, 2.8, 430, 75, 3, 25),
+  createHistoryVector("2026-06-30", 122, 43, 82, 21, 414, 118, 0.73, 23, 875, 3, 461, 84, 4, 21),
+  createHistoryVector(
+    "2026-07-01",
+    117,
+    40,
+    80,
+    24,
+    436,
+    110,
+    0.76,
+    18,
+    805,
+    3.5,
+    512,
+    104,
+    5,
+    20.8,
+  ),
+  createHistoryVector(
+    "2026-07-02",
+    118,
+    41,
+    79,
+    23,
+    429,
+    108,
+    0.75,
+    19,
+    820,
+    3.4,
+    498,
+    98,
+    4,
+    24.5,
+  ),
+  createHistoryVector(
+    "2026-07-03",
+    120,
+    44,
+    81,
+    22,
+    416,
+    114,
+    0.74,
+    21,
+    860,
+    3.2,
+    482,
+    93,
+    4,
+    23.25,
+  ),
+  createHistoryVector(
+    "2026-07-04",
+    123,
+    45,
+    83,
+    20,
+    408,
+    119,
+    0.72,
+    23,
+    895,
+    3,
+    455,
+    86,
+    3,
+    28.667,
+  ),
+  createHistoryVector(
+    "2026-07-05",
+    119,
+    42,
+    82,
+    22,
+    421,
+    113,
+    0.74,
+    20,
+    845,
+    3.3,
+    486,
+    94,
+    4,
+    23.5,
+  ),
+] as const;
+
+const NAV_ITEMS: readonly { view: ViewMode; label: string; group: string }[] = [
+  { view: "dashboard", label: "Dashboard", group: "Observe" },
+  { view: "stored", label: "Stored vector", group: "Observe" },
+  { view: "session", label: "Current session", group: "Measure" },
+  { view: "history", label: "History", group: "Measure" },
+  { view: "developer", label: "Developer data", group: "Inspect" },
+] as const;
+
+const HISTORY_GRAPH_FIELDS = [
+  "quality.session_count",
+  "keystroke.flight_time_median_ms",
+  "keystroke.flight_time_iqr_ms",
+  "keystroke.hold_time_median_ms",
+  "keystroke.hold_time_iqr_ms",
+  "keystroke.typing_speed_keys_per_min",
+  "keystroke.backspace_rate_per_100_keys",
+  "keystroke.pause_rate_per_100_keys",
+  "mouse.movement_speed_mean",
+  "mouse.movement_speed_variability",
+  "mouse.path_efficiency",
+  "mouse.pause_count",
+  "mouse.pause_duration_mean_ms",
+  "mouse.click_rate_per_min",
+  "mouse.movement_count",
+  "usage.active_minutes",
+  "usage.session_count",
+  "usage.session_length_mean_minutes",
+] as const;
+
+function createHistoryVector(
+  date: string,
+  flightTimeMedianMs: number,
+  flightTimeIqrMs: number,
+  holdTimeMedianMs: number,
+  typingSpeedKeysPerMin: number,
+  movementSpeedMean: number,
+  movementSpeedVariability: number,
+  pathEfficiency: number,
+  pauseCount: number,
+  pauseDurationMeanMs: number,
+  clickRatePerMin: number,
+  movementCount: number,
+  activeMinutes: number,
+  sessionCount: number,
+  sessionLengthMeanMinutes: number,
+): DailyFeatureVector {
+  return {
+    user_id: "usr_local_history_001",
+    device_id: "dev_local_history_001",
+    date,
+    schema_version: "2026-07-04",
+    feature_groups: {
+      keystroke: {
+        flight_time_median_ms: flightTimeMedianMs,
+        flight_time_iqr_ms: flightTimeIqrMs,
+        hold_time_median_ms: holdTimeMedianMs,
+        hold_time_iqr_ms: 20,
+        typing_speed_keys_per_min: typingSpeedKeysPerMin,
+        backspace_rate_per_100_keys: 4.5,
+        pause_rate_per_100_keys: 3,
+      },
+      mouse: {
+        movement_speed_mean: movementSpeedMean,
+        movement_speed_variability: movementSpeedVariability,
+        path_efficiency: pathEfficiency,
+        pause_count: pauseCount,
+        pause_duration_mean_ms: pauseDurationMeanMs,
+        click_rate_per_min: clickRatePerMin,
+        movement_count: movementCount,
+      },
+      usage: {
+        active_minutes: activeMinutes,
+        session_count: sessionCount,
+        session_length_mean_minutes: sessionLengthMeanMinutes,
+      },
+    },
+    quality: {
+      usable_day: true,
+      session_count: sessionCount,
+      source: "local_history",
+    },
+  };
+}
+
 export function getRuntimeStatusText(): string {
-  return "Runtime ready";
+  return "Tracking locally";
+}
+
+export function getNextTheme(theme: ThemeMode): ThemeMode {
+  return theme === "light" ? "dark" : "light";
 }
 
 export function renderDailyFeatureMarkup(vector: DailyFeatureVector): string {
-  const keystroke = vector.feature_groups.keystroke ?? {};
-  const mouse = vector.feature_groups.mouse ?? {};
-  const usage = vector.feature_groups.usage ?? {};
-
   return `
-    <section class="latest-vector" aria-labelledby="latest-vector-title">
+    <section class="panel latest-vector" aria-labelledby="latest-vector-title">
       <div class="section-heading">
-        <p class="eyebrow">Stored daily vector</p>
-        <h2 id="latest-vector-title">${escapeHtml(vector.date)}</h2>
+        <div>
+          <p class="eyebrow">Stored daily vector</p>
+          <h2 id="latest-vector-title">${escapeHtml(vector.date)}</h2>
+        </div>
       </div>
-      <div class="metric-grid">
-        ${renderMetricGroup("Typing rhythm", [
-          ["Flight median", keystroke.flight_time_median_ms, "ms"],
-          ["Hold median", keystroke.hold_time_median_ms, "ms"],
-          ["Typing speed", keystroke.typing_speed_keys_per_min, "keys/min"],
-        ])}
-        ${renderMetricGroup("Mouse steadiness", [
-          ["Speed mean", mouse.movement_speed_mean, "px/s"],
-          ["Speed variability", mouse.movement_speed_variability, "px/s"],
-          ["Path efficiency", mouse.path_efficiency, ""],
-          ["Pause count", mouse.pause_count, ""],
-          ["Pause duration", mouse.pause_duration_mean_ms, "ms"],
-          ["Click rate", mouse.click_rate_per_min, "/min"],
-          ["Movement count", mouse.movement_count, ""],
-        ])}
-        ${renderMetricGroup("Routine shape", [
-          ["Active minutes", usage.active_minutes, "min"],
-          ["Sessions", usage.session_count, ""],
-          ["Session mean", usage.session_length_mean_minutes, "min"],
-        ])}
-      </div>
+      ${renderVectorMetadata(vector)}
+      ${renderQuality(vector)}
+      ${renderFeatureGroups(vector)}
     </section>
   `;
 }
@@ -87,91 +315,614 @@ export function renderLiveStatsMarkup(stats: LiveStatsSnapshot): string {
   return `
     <div class="section-heading">
       <div>
-        <p class="eyebrow">Live local stats</p>
-        <h2 id="live-stats-title">Input timing</h2>
+        <p class="eyebrow">Current session</p>
+        <h2 id="live-stats-title">Live aggregate stats</h2>
       </div>
-      <p class="status">${stats.updatedAt === null ? "Waiting for activity" : "Updating live"}</p>
+      <p class="status">${getLiveStatsStatusText(stats)}</p>
     </div>
+    ${
+      stats.captureStatus === "failed"
+        ? '<p class="warning-note">Native input tracking did not start. Rebuild or reinstall uiohook-napi, then restart the desktop app.</p>'
+        : ""
+    }
     <div class="live-stats-grid">
-      ${renderLiveMetric("Keystrokes", stats.keystrokeCount.toString())}
-      ${renderLiveMetric("Flight median", formatNullableMetricValue(stats.flightTimeMedianMs, "ms"))}
-      ${renderLiveMetric("Mouse moves", stats.mouseMovementCount.toString())}
-      ${renderLiveMetric("Mouse speed", formatNullableMetricValue(stats.mouseSpeedMean, "px/s"))}
-      ${renderLiveMetric("Mouse pauses", stats.mousePauseCount.toString())}
-      ${renderLiveMetric("Click rate", formatMetricValue(stats.clickRatePerMin, "/min"))}
+      ${renderLiveMetric("keystrokeCount", stats.keystrokeCount.toString())}
+      ${renderLiveMetric("flightTimeMedianMs", formatNullableMetricValue(stats.flightTimeMedianMs, "ms"))}
+      ${renderLiveMetric("mouseMovementCount", stats.mouseMovementCount.toString())}
+      ${renderLiveMetric("mouseSpeedMean", formatNullableMetricValue(stats.mouseSpeedMean, "px/s"))}
+      ${renderLiveMetric("mousePauseCount", stats.mousePauseCount.toString())}
+      ${renderLiveMetric("clickRatePerMin", formatMetricValue(stats.clickRatePerMin, "/min"))}
+      ${renderLiveMetric("updatedAt", formatTimestamp(stats.updatedAt))}
+      ${renderLiveMetric("captureStatus", stats.captureStatus ?? "unknown")}
     </div>
   `;
 }
 
-export function renderApp(root: HTMLElement): void {
-  root.innerHTML = `
-    <main class="app-shell">
-      <section class="dashboard-header" aria-labelledby="app-title">
-        <div>
-          <p class="eyebrow">Local desktop pipeline</p>
-          <h1 id="app-title">Cognitive Fingerprint</h1>
-        </div>
-        <p class="status">${getRuntimeStatusText()}</p>
-      </section>
-      <section class="live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
-        ${renderLiveStatsMarkup(EMPTY_LIVE_STATS)}
-      </section>
-      <section class="toolbar" aria-label="Daily feature controls">
-        <button class="primary-action" type="button" data-flush-now>
-          Flush now
-        </button>
-        <button class="secondary-action" type="button" data-refresh-latest>
-          Refresh
-        </button>
-        <p class="operation-status" data-operation-status>Waiting for API data</p>
-      </section>
-      <div class="dashboard-content" data-dashboard-content>
-        ${renderEmptyState("No stored vector loaded")}
+function renderLiveStatsPreviewMarkup(stats: LiveStatsSnapshot): string {
+  return `
+    <div class="section-heading compact-heading">
+      <div>
+        <p class="eyebrow">Current session</p>
+        <h2>Live aggregate stats</h2>
       </div>
-    </main>
+      <p class="status">${getLiveStatsStatusText(stats)}</p>
+    </div>
+    <div class="preview-metric-grid">
+      ${renderPreviewMetric("keystrokeCount", stats.keystrokeCount.toString())}
+      ${renderPreviewMetric("flightTimeMedianMs", formatNullableMetricValue(stats.flightTimeMedianMs, "ms"))}
+      ${renderPreviewMetric("mouseMovementCount", stats.mouseMovementCount.toString())}
+      ${renderPreviewMetric("clickRatePerMin", formatMetricValue(stats.clickRatePerMin, "/min"))}
+    </div>
   `;
+}
 
-  const bridge = getDailyFeatureBridge();
-  const content = root.querySelector<HTMLElement>("[data-dashboard-content]");
-  const operationStatus = root.querySelector<HTMLElement>("[data-operation-status]");
-  const flushButton = root.querySelector<HTMLButtonElement>("[data-flush-now]");
-  const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh-latest]");
-  const liveStatsPanel = root.querySelector<HTMLElement>("[data-live-stats-panel]");
+export function renderUserDashboardMarkup(
+  vector: DailyFeatureVector | undefined,
+  stats: LiveStatsSnapshot,
+  displayName = "there",
+): string {
+  return `
+    <section class="dashboard-stack dashboard-stack-compact" aria-labelledby="dashboard-title">
+      <section class="hero-panel hero-panel-compact">
+        <div>
+          <p class="eyebrow">Private local dashboard</p>
+          <h1 id="dashboard-title">Hi ${escapeHtml(displayName)}, here is the stored aggregate data.</h1>
+        </div>
+        <div class="hero-status" data-hero-status>
+          ${renderHeroStatus(vector, stats)}
+        </div>
+      </section>
 
-  bindLiveStatsPanel(liveStatsPanel);
+      <section class="panel dashboard-preview-panel">
+        <div class="section-heading compact-heading">
+          <div>
+            <p class="eyebrow">Latest stored aggregate</p>
+            <h2>Latest saved vector</h2>
+          </div>
+          <p class="panel-note">${vector ? `Last stored ${escapeHtml(vector.date)}` : "No stored vector loaded"}</p>
+        </div>
+        ${vector ? renderVectorPreview(vector) : renderCompactEmptyState("No stored vector loaded")}
+      </section>
 
-  if (!bridge || !content || !operationStatus || !flushButton || !refreshButton) {
-    return;
-  }
+      <section class="panel dashboard-preview-panel" data-live-stats-panel>
+        ${renderLiveStatsPreviewMarkup(stats)}
+      </section>
 
-  const loadLatest = async (): Promise<void> => {
-    operationStatus.textContent = "Loading latest vector";
-    try {
-      const readback = await bridge.fetchLatestDailyFeature();
-      content.innerHTML = renderDailyFeatureMarkup(readback.daily_feature);
-      operationStatus.textContent = "Latest vector loaded";
-    } catch {
-      content.innerHTML = renderEmptyState("No stored vector returned");
-      operationStatus.textContent = "Readback unavailable";
-    }
+    </section>
+  `;
+}
+
+export function renderAppShellForTest(overrides: Partial<DashboardState> = {}): string {
+  return renderShell({
+    displayName: "there",
+    currentView: "dashboard",
+    theme: "dark",
+    liveStats: EMPTY_LIVE_STATS,
+    operationStatus: "Waiting for API data",
+    ...overrides,
+  });
+}
+
+export function renderApp(root: HTMLElement): void {
+  const state: DashboardState = {
+    displayName: getProfileDisplayName(),
+    currentView: "dashboard",
+    theme: getStoredTheme(),
+    liveStats: EMPTY_LIVE_STATS,
+    operationStatus: "Waiting for API data",
   };
 
-  flushButton.addEventListener("click", () => {
+  const render = (): void => {
+    applyTheme(state.theme);
+    root.innerHTML = renderShell(state);
+    bindControls(root, state, render);
+  };
+
+  render();
+  bindLiveStatsPanel((stats) => {
+    state.liveStats = stats;
+    updateDynamicPanels(root, state);
+  });
+  void loadLatestVector(state, render);
+}
+
+function renderHeroStatus(
+  vector: DailyFeatureVector | undefined,
+  stats: LiveStatsSnapshot,
+): string {
+  return `
+    <span>${getLiveStatsStatusText(stats)}</span>
+    <strong>${vector ? "Vector loaded" : "No vector yet"}</strong>
+  `;
+}
+
+function renderShell(state: DashboardState): string {
+  return `
+    <main class="app-frame">
+      <aside class="app-sidebar" aria-label="Dashboard sections">
+        <div class="sidebar-brand">
+          <p class="eyebrow">Cognitive Fingerprint</p>
+          <strong>Aggregate viewer</strong>
+        </div>
+        ${renderSidebarNav(state.currentView)}
+      </aside>
+
+      <section class="app-main app-main-${state.currentView}">
+        <header class="app-topbar" aria-labelledby="app-title">
+          <div>
+            <p class="eyebrow">${getViewGroup(state.currentView)}</p>
+            <h1 id="app-title">${getViewTitle(state.currentView)}</h1>
+          </div>
+          <div class="topbar-actions">
+            <button class="theme-toggle" type="button" aria-pressed="${state.theme === "dark"}" data-theme-toggle>
+              <span aria-hidden="true">${state.theme === "dark" ? "&#9728;" : "&#9790;"}</span>
+              <span class="sr-only">${state.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}</span>
+            </button>
+            <p class="status">${getRuntimeStatusText()}</p>
+          </div>
+        </header>
+
+        ${renderActiveView(state)}
+
+        ${state.currentView === "session" ? "" : renderToolbar(state)}
+      </section>
+    </main>
+  `;
+}
+
+function renderToolbar(state: DashboardState): string {
+  return `
+    <section class="toolbar" aria-label="Daily feature controls">
+      ${
+        state.currentView === "dashboard"
+          ? ""
+          : `<button class="primary-action" type="button" data-flush-now>${state.currentView === "developer" ? "Flush now" : "Save today's summary"}</button>`
+      }
+      <button class="secondary-action" type="button" data-refresh-latest>Refresh saved data</button>
+      <p class="operation-status" data-operation-status>${escapeHtml(state.operationStatus)}</p>
+    </section>
+  `;
+}
+
+function renderSidebarNav(activeView: ViewMode): string {
+  let lastGroup = "";
+  return `
+    <nav class="sidebar-nav">
+      ${NAV_ITEMS.map((item) => {
+        const groupLabel =
+          item.group === lastGroup ? "" : `<p class="sidebar-group">${escapeHtml(item.group)}</p>`;
+        lastGroup = item.group;
+        return `
+          ${groupLabel}
+          <button class="sidebar-item ${activeView === item.view ? "sidebar-item-active" : ""}" type="button" data-view="${item.view}">
+            ${escapeHtml(item.label)}
+          </button>
+        `;
+      }).join("")}
+    </nav>
+  `;
+}
+
+function renderActiveView(state: DashboardState): string {
+  if (state.currentView === "stored") {
+    return state.latestVector
+      ? renderDailyFeatureMarkup(state.latestVector)
+      : renderEmptyState("No stored vector loaded");
+  }
+
+  if (state.currentView === "session") {
+    return `
+      <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
+        ${renderLiveStatsMarkup(state.liveStats)}
+      </section>
+    `;
+  }
+
+  if (state.currentView === "history") {
+    return `
+      <section class="panel history-panel" aria-labelledby="history-raw-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Local history</p>
+            <h2 id="history-raw-title">History raw data</h2>
+          </div>
+          <p class="panel-note">Local sample daily vectors, not database values</p>
+        </div>
+        ${renderHistoryRawData(HISTORY_VECTORS)}
+      </section>
+    `;
+  }
+
+  if (state.currentView === "developer") {
+    return renderDeveloperView(state);
+  }
+
+  return renderUserDashboardMarkup(state.latestVector, state.liveStats, state.displayName);
+}
+
+function renderDeveloperView(state: DashboardState): string {
+  return `
+    <section class="developer-layout">
+      <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
+        ${renderLiveStatsMarkup(state.liveStats)}
+      </section>
+      <div class="dashboard-content" data-dashboard-content>
+        ${state.latestVector ? renderDailyFeatureMarkup(state.latestVector) : renderEmptyState("No stored vector loaded")}
+      </div>
+    </section>
+  `;
+}
+
+function bindControls(root: HTMLElement, state: DashboardState, render: () => void): void {
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-view]")) {
+    button.addEventListener("click", () => {
+      const view = button.dataset.view;
+      if (isViewMode(view)) {
+        state.currentView = view;
+        state.operationStatus = `Showing ${getViewTitle(view).toLowerCase()}`;
+        render();
+      }
+    });
+  }
+
+  const bridge = getDailyFeatureBridge();
+  const flushButton = root.querySelector<HTMLButtonElement>("[data-flush-now]");
+  const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh-latest]");
+  const themeButton = root.querySelector<HTMLButtonElement>("[data-theme-toggle]");
+
+  themeButton?.addEventListener("click", () => {
+    state.theme = getNextTheme(state.theme);
+    storeTheme(state.theme);
+    render();
+  });
+
+  flushButton?.addEventListener("click", () => {
     void (async () => {
-      operationStatus.textContent = "Flushing today's vector";
+      state.operationStatus = "Saving today's summary";
+      render();
       try {
-        await bridge.flushNow();
-        await loadLatest();
+        await bridge?.flushNow();
+        await loadLatestVector(state, render);
       } catch {
-        operationStatus.textContent = "Flush unavailable";
+        state.operationStatus = "Save unavailable";
+        render();
       }
     })();
   });
-  refreshButton.addEventListener("click", () => {
-    void loadLatest();
-  });
 
-  void loadLatest();
+  refreshButton?.addEventListener("click", () => {
+    void loadLatestVector(state, render);
+  });
+}
+
+function updateDynamicPanels(root: HTMLElement, state: DashboardState): void {
+  const heroStatus = root.querySelector<HTMLElement>("[data-hero-status]");
+  if (heroStatus) {
+    heroStatus.innerHTML = renderHeroStatus(state.latestVector, state.liveStats);
+  }
+
+  const liveStatsPanel = root.querySelector<HTMLElement>("[data-live-stats-panel]");
+  if (liveStatsPanel) {
+    liveStatsPanel.innerHTML =
+      state.currentView === "dashboard"
+        ? renderLiveStatsPreviewMarkup(state.liveStats)
+        : renderLiveStatsMarkup(state.liveStats);
+  }
+}
+
+async function loadLatestVector(state: DashboardState, render: () => void): Promise<void> {
+  const bridge = getDailyFeatureBridge();
+  if (!bridge) {
+    return;
+  }
+
+  state.operationStatus = "Loading saved data";
+  render();
+
+  try {
+    const readback = await bridge.fetchLatestDailyFeature();
+    state.latestVector = readback.daily_feature;
+    state.operationStatus = "Saved data loaded";
+  } catch {
+    state.latestVector = undefined;
+    state.operationStatus = "No saved summary yet";
+  }
+
+  render();
+}
+
+function renderVectorMetadata(vector: DailyFeatureVector): string {
+  return renderKeyValueTable("Vector metadata", [
+    ["user_id", vector.user_id],
+    ["device_id", vector.device_id],
+    ["date", vector.date],
+    ["schema_version", vector.schema_version],
+  ]);
+}
+
+function renderQuality(vector: DailyFeatureVector): string {
+  return renderKeyValueTable(
+    "Quality",
+    Object.entries(vector.quality).map(([key, value]) => [key, String(value)]),
+  );
+}
+
+function renderFeatureGroups(vector: DailyFeatureVector): string {
+  const groups = Object.entries(vector.feature_groups);
+  if (groups.length === 0) {
+    return renderEmptyState("No feature groups returned");
+  }
+
+  return `
+    <div class="raw-group-grid">
+      ${groups
+        .map(
+          ([groupName, values]) => `
+            <article class="raw-card">
+              <h3>${escapeHtml(groupName)}</h3>
+              ${renderRawRows(values)}
+            </article>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderRawRows(values: Record<string, number>): string {
+  const rows = Object.entries(values);
+  if (rows.length === 0) {
+    return `<p class="empty-inline">No fields</p>`;
+  }
+
+  return `
+    <dl class="raw-list">
+      ${rows
+        .map(
+          ([key, value]) => `
+            <div class="raw-row">
+              <dt>${escapeHtml(key)}</dt>
+              <dd>${formatRawNumber(value)}</dd>
+            </div>
+          `,
+        )
+        .join("")}
+    </dl>
+  `;
+}
+
+function renderKeyValueTable(title: string, rows: Array<[string, string]>): string {
+  return `
+    <article class="raw-card raw-card-wide">
+      <h3>${escapeHtml(title)}</h3>
+      <dl class="raw-list">
+        ${rows
+          .map(
+            ([key, value]) => `
+              <div class="raw-row">
+                <dt>${escapeHtml(key)}</dt>
+                <dd>${escapeHtml(value)}</dd>
+              </div>
+            `,
+          )
+          .join("")}
+      </dl>
+    </article>
+  `;
+}
+
+function renderVectorPreview(vector: DailyFeatureVector): string {
+  const groupNames = Object.keys(vector.feature_groups);
+  const fieldCount = groupNames.reduce(
+    (count, groupName) => count + Object.keys(vector.feature_groups[groupName] ?? {}).length,
+    0,
+  );
+
+  return `
+    <div class="preview-metric-grid">
+      ${renderPreviewMetric("date", vector.date)}
+      ${renderPreviewMetric("quality.usable_day", String(vector.quality.usable_day))}
+      ${renderPreviewMetric("quality.session_count", String(vector.quality.session_count))}
+      ${renderPreviewMetric("feature_group_count", String(groupNames.length))}
+      ${renderPreviewMetric("aggregate_field_count", String(fieldCount))}
+      ${renderPreviewMetric("source", vector.quality.source)}
+    </div>
+  `;
+}
+
+function renderPreviewMetric(label: string, value: string): string {
+  return `
+    <article class="preview-metric">
+      <p>${escapeHtml(label)}</p>
+      <strong>${escapeHtml(value)}</strong>
+    </article>
+  `;
+}
+
+function renderHistoryRawData(
+  vectors: readonly DailyFeatureVector[],
+  density: "compact" | "full" = "full",
+): string {
+  const rows = vectors.map(flattenDailyFeatureVector);
+  const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
+
+  return `
+    <div class="history-raw-scroll history-raw-scroll-${density}">
+      <div class="history-graph-grid" aria-label="Raw history graphs">
+        ${HISTORY_GRAPH_FIELDS.map((fieldName) => renderRawHistoryGraph(fieldName, vectors)).join("")}
+      </div>
+      <div class="table-scroll">
+        <table class="raw-table">
+          <thead>
+            <tr>
+              ${columns.map((column) => `<th>${escapeHtml(column)}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows
+              .map(
+                (row) => `
+                  <tr>
+                    ${columns.map((column) => `<td>${escapeHtml(row[column] ?? "")}</td>`).join("")}
+                  </tr>
+                `,
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderRawHistoryGraph(
+  fieldName: (typeof HISTORY_GRAPH_FIELDS)[number],
+  vectors: readonly DailyFeatureVector[],
+): string {
+  const points = vectors
+    .map((vector) => ({
+      date: vector.date,
+      value: getHistoryFieldNumber(vector, fieldName),
+    }))
+    .filter((point): point is { date: string; value: number } => point.value !== null);
+
+  if (points.length === 0) {
+    return `
+      <article class="history-graph-card">
+        <h3>${escapeHtml(fieldName)}</h3>
+        <p class="empty-inline">No numeric values</p>
+      </article>
+    `;
+  }
+
+  const width = 300;
+  const height = 132;
+  const paddingLeft = 38;
+  const paddingRight = 14;
+  const paddingTop = 16;
+  const paddingBottom = 28;
+  const chartWidth = width - paddingLeft - paddingRight;
+  const chartHeight = height - paddingTop - paddingBottom;
+  const values = points.map((point) => point.value);
+  const minValue = Math.min(...values);
+  const maxValue = Math.max(...values);
+  const valueRange = maxValue - minValue || 1;
+  const xForIndex = (index: number): number =>
+    paddingLeft + (chartWidth * index) / Math.max(1, points.length - 1);
+  const yForValue = (value: number): number =>
+    paddingTop + chartHeight * (1 - (value - minValue) / valueRange);
+  const linePoints = points
+    .map((point, index) => `${xForIndex(index)},${yForValue(point.value)}`)
+    .join(" ");
+  const firstPoint = points[0];
+  const lastPoint = points.at(-1);
+
+  return `
+    <article class="history-graph-card">
+      <div class="history-graph-heading">
+        <h3>${escapeHtml(fieldName)}</h3>
+        <p>${formatRawNumber(minValue)} to ${formatRawNumber(maxValue)}</p>
+      </div>
+      <svg class="raw-history-graph" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(fieldName)} raw values over time">
+        <line class="raw-history-axis" x1="${paddingLeft}" y1="${paddingTop}" x2="${paddingLeft}" y2="${height - paddingBottom}"></line>
+        <line class="raw-history-axis" x1="${paddingLeft}" y1="${height - paddingBottom}" x2="${width - paddingRight}" y2="${height - paddingBottom}"></line>
+        <text class="raw-history-axis-label" x="6" y="${paddingTop + 4}">${formatRawNumber(maxValue)}</text>
+        <text class="raw-history-axis-label" x="6" y="${height - paddingBottom + 4}">${formatRawNumber(minValue)}</text>
+        <polyline class="raw-history-line" points="${linePoints}"></polyline>
+        ${points
+          .map(
+            (point, index) => `
+              <g class="raw-history-point" tabindex="0" aria-label="${escapeHtml(fieldName)} ${formatRawNumber(point.value)} on ${escapeHtml(point.date)}">
+                <title>${escapeHtml(`${fieldName}: ${formatRawNumber(point.value)} on ${point.date}`)}</title>
+                <circle class="raw-history-hit-area" cx="${xForIndex(index)}" cy="${yForValue(point.value)}" r="9"></circle>
+                <circle class="raw-history-dot" cx="${xForIndex(index)}" cy="${yForValue(point.value)}" r="3"></circle>
+              </g>
+            `,
+          )
+          .join("")}
+        ${
+          firstPoint
+            ? `<text class="raw-history-date-label" x="${paddingLeft}" y="${height - 8}">${escapeHtml(formatShortDate(firstPoint.date))}</text>`
+            : ""
+        }
+        ${
+          lastPoint
+            ? `<text class="raw-history-date-label" x="${width - paddingRight}" y="${height - 8}" text-anchor="end">${escapeHtml(formatShortDate(lastPoint.date))}</text>`
+            : ""
+        }
+      </svg>
+    </article>
+  `;
+}
+
+function getHistoryFieldNumber(
+  vector: DailyFeatureVector,
+  fieldName: (typeof HISTORY_GRAPH_FIELDS)[number],
+): number | null {
+  if (fieldName === "quality.session_count") {
+    return vector.quality.session_count;
+  }
+
+  const [groupName, metricName] = fieldName.split(".");
+  const value = vector.feature_groups[groupName]?.[metricName];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function flattenDailyFeatureVector(vector: DailyFeatureVector): Record<string, string> {
+  const row: Record<string, string> = {
+    user_id: vector.user_id,
+    device_id: vector.device_id,
+    date: vector.date,
+    schema_version: vector.schema_version,
+    "quality.usable_day": String(vector.quality.usable_day),
+    "quality.session_count": String(vector.quality.session_count),
+    "quality.source": vector.quality.source,
+  };
+
+  for (const [groupName, values] of Object.entries(vector.feature_groups)) {
+    for (const [fieldName, value] of Object.entries(values)) {
+      row[`${groupName}.${fieldName}`] = formatRawNumber(value);
+    }
+  }
+
+  return row;
+}
+
+function renderLiveMetric(label: string, value: string): string {
+  return `
+    <article class="live-metric">
+      <p>${escapeHtml(label)}</p>
+      <strong>${escapeHtml(value)}</strong>
+    </article>
+  `;
+}
+
+function getProfileDisplayName(): string {
+  if (typeof window === "undefined") {
+    return "there";
+  }
+
+  return window.cognitiveFingerprint?.profile?.displayName ?? "there";
+}
+
+function getStoredTheme(): ThemeMode {
+  if (typeof window === "undefined") {
+    return "dark";
+  }
+
+  return window.localStorage.getItem("cognitive-fingerprint-theme") === "light" ? "light" : "dark";
+}
+
+function storeTheme(theme: ThemeMode): void {
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem("cognitive-fingerprint-theme", theme);
+  }
+}
+
+function applyTheme(theme: ThemeMode): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.theme = theme;
+  }
 }
 
 function getDailyFeatureBridge(): DailyFeatureBridge | undefined {
@@ -182,24 +933,22 @@ function getDailyFeatureBridge(): DailyFeatureBridge | undefined {
   return window.cognitiveFingerprint?.dailyFeatures;
 }
 
-function bindLiveStatsPanel(panel: HTMLElement | null): void {
+function bindLiveStatsPanel(listener: (stats: LiveStatsSnapshot) => void): void {
   const bridge = getLiveStatsBridge();
-  if (!bridge || !panel) {
+  if (!bridge) {
     return;
   }
 
-  void bridge
-    .fetchCurrentLiveStats()
-    .then((stats) => {
-      panel.innerHTML = renderLiveStatsMarkup(stats);
-    })
-    .catch(() => {
-      panel.innerHTML = renderLiveStatsMarkup(EMPTY_LIVE_STATS);
-    });
+  const fetchSnapshot = (): void => {
+    void bridge
+      .fetchCurrentLiveStats()
+      .then(listener)
+      .catch(() => listener(EMPTY_LIVE_STATS));
+  };
 
-  bridge.onLiveStatsUpdate((stats) => {
-    panel.innerHTML = renderLiveStatsMarkup(stats);
-  });
+  fetchSnapshot();
+  window.setInterval(fetchSnapshot, 1_000);
+  bridge.onLiveStatsUpdate(listener);
 }
 
 function getLiveStatsBridge(): LiveStatsBridge | undefined {
@@ -210,31 +959,34 @@ function getLiveStatsBridge(): LiveStatsBridge | undefined {
   return window.cognitiveFingerprint?.liveStats;
 }
 
-function renderMetricGroup(
-  title: string,
-  rows: Array<[label: string, value: number | undefined, unit: string]>,
-): string {
-  return `
-    <article class="metric-card">
-      <h3>${escapeHtml(title)}</h3>
-      <dl>
-        ${rows
-          .map(
-            ([label, value, unit]) => `
-              <div class="metric-row">
-                <dt>${escapeHtml(label)}</dt>
-                <dd>${formatMetricValue(value, unit)}</dd>
-              </div>
-            `,
-          )
-          .join("")}
-      </dl>
-    </article>
-  `;
+function isViewMode(view: string | undefined): view is ViewMode {
+  return (
+    view === "dashboard" ||
+    view === "stored" ||
+    view === "session" ||
+    view === "history" ||
+    view === "developer"
+  );
 }
 
-function renderEmptyState(message: string): string {
-  return `<section class="empty-state"><p>${escapeHtml(message)}</p></section>`;
+function getViewTitle(view: ViewMode): string {
+  if (view === "stored") {
+    return "Stored vector";
+  }
+  if (view === "session") {
+    return "Current session";
+  }
+  if (view === "history") {
+    return "History";
+  }
+  if (view === "developer") {
+    return "Developer data";
+  }
+  return "Dashboard";
+}
+
+function getViewGroup(view: ViewMode): string {
+  return NAV_ITEMS.find((item) => item.view === view)?.group ?? "Observe";
 }
 
 function formatMetricValue(value: number | undefined, unit: string): string {
@@ -242,7 +994,7 @@ function formatMetricValue(value: number | undefined, unit: string): string {
     return "n/a";
   }
 
-  const formatted = Number.isInteger(value) ? value.toString() : value.toFixed(1);
+  const formatted = formatRawNumber(value);
   return unit ? `${formatted} ${escapeHtml(unit)}` : formatted;
 }
 
@@ -250,13 +1002,37 @@ function formatNullableMetricValue(value: number | null, unit: string): string {
   return value === null ? "n/a" : formatMetricValue(value, unit);
 }
 
-function renderLiveMetric(label: string, value: string): string {
-  return `
-    <article class="live-metric">
-      <p>${escapeHtml(label)}</p>
-      <strong>${escapeHtml(value)}</strong>
-    </article>
-  `;
+function formatRawNumber(value: number): string {
+  return Number.isInteger(value) ? value.toString() : value.toFixed(3).replace(/\.?0+$/, "");
+}
+
+function formatTimestamp(timestamp: number | null): string {
+  return timestamp === null ? "n/a" : new Date(timestamp).toISOString();
+}
+
+function formatShortDate(date: string): string {
+  const [, month, day] = date.split("-");
+  return month && day ? `${month}/${day}` : date;
+}
+
+function getLiveStatsStatusText(stats: LiveStatsSnapshot): string {
+  if (stats.captureStatus === "failed") {
+    return "Tracking unavailable";
+  }
+
+  if (stats.captureStatus === "starting") {
+    return "Starting tracker";
+  }
+
+  return stats.updatedAt === null ? "Waiting for activity" : "Updating live";
+}
+
+function renderEmptyState(message: string): string {
+  return `<section class="empty-state"><p>${escapeHtml(message)}</p></section>`;
+}
+
+function renderCompactEmptyState(message: string): string {
+  return `<section class="empty-state empty-state-compact"><p>${escapeHtml(message)}</p></section>`;
 }
 
 function escapeHtml(value: string): string {

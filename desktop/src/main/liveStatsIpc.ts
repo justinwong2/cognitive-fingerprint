@@ -36,10 +36,16 @@ export function registerLiveStatsIpc(
 
   ipcMain.handle(LIVE_STATS_CHANNELS.fetchCurrent, () => broadcaster.getSnapshot());
 
-  void capture.start().catch(() => {
-    capture.stop();
-    console.error("Global input capture startup failed.");
-  });
+  void capture
+    .start()
+    .then(() => {
+      broadcaster.setCaptureStatus("active");
+    })
+    .catch((error: unknown) => {
+      capture.stop();
+      broadcaster.setCaptureStatus("failed");
+      console.error("Global input capture startup failed.", error);
+    });
 
   return {
     broadcaster,

@@ -4,7 +4,7 @@ This file guides coding agents working in the planned Electron desktop app.
 
 ## Project Overview
 
-The desktop app owns capture, on-device feature extraction, local demo/dashboard surfaces, and upload buffering. It is the privacy-critical side of the system because raw user activity exists only here.
+The desktop app owns capture, on-device feature extraction, local preview/dashboard surfaces, and upload buffering. It is the privacy-critical side of the system because raw user activity exists only here.
 
 ## Commands
 
@@ -33,7 +33,7 @@ npm run check
 ```text
 src/main/       Electron main process, OS hooks, session detection
 src/preload/    Isolated preload bridge for future desktop APIs
-src/renderer/   UI, self-dashboard, demo controls
+src/renderer/   UI, self-dashboard, local preview controls
 src/features/   Keystroke, linguistic, mouse, and usage feature extraction
 src/sync/       Upload buffer, API client, retry behavior
 tests/          Desktop tests
@@ -46,8 +46,19 @@ Current M1 capture paths:
 - `src/main/liveStatsIpc.ts` starts capture in the Electron main process and publishes aggregate live stats to renderer windows.
 - `src/sync/sessionRecorder.ts` subscribes to the capture stream and persists closed-session aggregate records.
 - `src/sync/dayStore.ts` owns `userData/day-state/<local-date>.json`, daily rollup, and generated device-id persistence.
-- `src/preload/index.ts` exposes the isolated live-stats subscription bridge.
-- `src/renderer/app.ts` renders the local live-stats panel.
+- `src/preload/index.ts` exposes the isolated live-stats subscription bridge and a sandbox-safe local display name.
+- `src/renderer/app.ts` renders the user-facing overview by default and keeps raw aggregate readback behind the `Developer data` view.
+- The live-stats bridge includes a capture health flag so the renderer can show when native input tracking is starting, active, or unavailable.
+
+User-facing dashboard guidance:
+
+- Prefer showing aggregate fields exactly as returned by the API or local live-stats bridge until the product defines a supported scoring method.
+- Do not invent 0-100 marks or derived display scores without a documented basis.
+- Use the sidebar layout to separate stored vector, current session, history, and developer inspection surfaces.
+- Technical field names are acceptable in the raw aggregate viewer because it is currently serving product exploration.
+- The current history view uses local sample daily vectors for context and must render raw aggregate field graphs/tables, not derived trend scores.
+- The dashboard preview of history must stay internally scrollable and visually smaller than the dedicated History page.
+- Real history over days, weeks, or months should replace the sample history only when the app has longitudinal saved daily vectors or an API dashboard response to back it.
 
 ## Data Flow
 
@@ -66,8 +77,9 @@ Current M1 capture paths:
 - Password fields and sensitive contexts must be excluded from text processing.
 - Foreground context should be coarse category only, not full private titles.
 - Upload payloads must match `docs/SCHEMAS.md#dailyfeaturevector`.
-- Demo controls must be disabled outside local/demo modes.
-- UI labels should be plain-language, not raw technical statistics, except in explicitly local developer/demo views.
+- Local preview controls must be disabled outside configured preview modes.
+- UI labels should be plain-language, not raw technical statistics, except in explicitly local developer/preview views.
+- The default renderer view is for the monitored user. Developer/raw aggregate panels must stay behind a clearly labelled view switch.
 
 ## Runtime Configuration
 
@@ -89,7 +101,7 @@ Future desktop tests should cover:
 - Session boundary behavior.
 - Feature extractors produce aggregate numeric outputs only.
 - Upload client rejects prohibited raw-content fields.
-- Demo controls are gated by configuration.
+- Local preview controls are gated by configuration.
 - Local logs do not include typed text or raw event streams.
 
 ## Related Files

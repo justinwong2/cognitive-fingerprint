@@ -6,6 +6,9 @@ import type { DailyFeatureReadback, IngestDailyFeatureResponse } from "../sync/d
 
 export interface CognitiveFingerprintRuntimeApi {
   status: "ready";
+  profile: {
+    displayName: string;
+  };
   dailyFeatures: {
     flushNow: () => Promise<IngestDailyFeatureResponse>;
     uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
@@ -19,6 +22,9 @@ export interface CognitiveFingerprintRuntimeApi {
 
 const runtimeApi: CognitiveFingerprintRuntimeApi = {
   status: "ready",
+  profile: {
+    displayName: getSandboxSafeDisplayName(),
+  },
   dailyFeatures: {
     flushNow: () =>
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.flushNow) as Promise<IngestDailyFeatureResponse>,
@@ -45,3 +51,16 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
 };
 
 contextBridge.exposeInMainWorld("cognitiveFingerprint", runtimeApi);
+
+function getSandboxSafeDisplayName(): string {
+  const maybeGlobal = globalThis as {
+    process?: {
+      env?: {
+        USERNAME?: string;
+        USER?: string;
+      };
+    };
+  };
+
+  return maybeGlobal.process?.env?.USERNAME ?? maybeGlobal.process?.env?.USER ?? "there";
+}

@@ -94,7 +94,7 @@ export function createCannedDailyFeatureVector(now = new Date()): DailyFeatureVe
     quality: {
       usable_day: true,
       session_count: 4,
-      source: "synthetic_demo",
+      source: "demo_data",
     },
   };
 }

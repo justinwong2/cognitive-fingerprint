@@ -1,10 +1,92 @@
 import { describe, expect, it } from "vitest";
 
-import { renderDailyFeatureMarkup, renderLiveStatsMarkup } from "../src/renderer/app";
+import {
+  renderAppShellForTest,
+  renderDailyFeatureMarkup,
+  renderLiveStatsMarkup,
+  renderUserDashboardMarkup,
+} from "../src/renderer/app";
 import { buildDailyFeatureVectorFromSessions } from "../src/sync/dayStore";
 
 describe("daily feature dashboard rendering", () => {
-  it("renders stored aggregate numbers for the latest captured daily vector", () => {
+  it("does not render daily feature controls on the current session page", () => {
+    const markup = renderAppShellForTest({ currentView: "session" });
+
+    expect(markup).toContain("Current session");
+    expect(markup).not.toContain("data-flush-now");
+    expect(markup).not.toContain("Refresh saved data");
+    expect(markup).not.toContain("Showing current session");
+  });
+
+  it("does not render the save summary action on the dashboard page", () => {
+    const markup = renderAppShellForTest({ currentView: "dashboard" });
+
+    expect(markup).toContain("Dashboard");
+    expect(markup).toContain("Refresh saved data");
+    expect(markup).not.toContain("Save today&#39;s summary");
+    expect(markup).not.toContain("Save today's summary");
+    expect(markup).not.toContain("data-flush-now");
+  });
+
+  it("renders a raw aggregate dashboard without derived UI values", () => {
+    const latestVector = {
+      user_id: "usr_local_001",
+      device_id: "dev_local_001",
+      date: "2026-07-04",
+      schema_version: "2026-07-04",
+      feature_groups: {
+        mouse: {
+          click_rate_per_min: 2,
+        },
+      },
+      quality: {
+        usable_day: true,
+        session_count: 1,
+        source: "captured_local",
+      },
+    };
+
+    const markup = renderUserDashboardMarkup(
+      latestVector,
+      {
+        keystrokeCount: 7,
+        flightTimeMedianMs: 115,
+        mouseMovementCount: 12,
+        mouseSpeedMean: 42,
+        mousePauseCount: 2,
+        clickRatePerMin: 1.5,
+        updatedAt: 1_788_477_600_000,
+      },
+      "Hsuen",
+    );
+
+    expect(markup).toContain("Hi Hsuen");
+    expect(markup).toContain("dashboard-stack-compact");
+    expect(markup).toContain("Latest saved vector");
+    expect(markup).toContain("Current session");
+    expect(markup).toContain("Live aggregate stats");
+    expect(markup).toContain("preview-metric-grid");
+    expect(markup).toContain("feature_group_count");
+    expect(markup).toContain("aggregate_field_count");
+    expect(markup).not.toContain("History raw data");
+    expect(markup).not.toContain("dashboard-history-panel");
+    expect(markup).not.toContain("history-raw-scroll-compact");
+    expect(markup).not.toContain("Raw history graphs");
+    expect(markup).not.toContain("Raw fields from latest saved vector");
+    expect(markup).not.toContain("Vector metadata");
+    expect(markup).not.toContain("raw-card-wide");
+    expect(markup).not.toContain("Behaviour chart");
+    expect(markup).not.toContain("clampScore");
+    expect(markup).not.toContain("Demo");
+    expect(markup).not.toContain("demo");
+    expect(markup).not.toContain("Synthetic");
+    expect(markup).not.toContain("synthetic");
+    expect(markup).not.toContain("keycode");
+    expect(markup).not.toContain("mouse_coordinates");
+    expect(markup).not.toContain("raw_text");
+  });
+
+  it("renders all stored aggregate fields for the latest captured daily vector", () => {
     const vector = buildDailyFeatureVectorFromSessions({
       localDate: "2026-07-04",
       deviceId: "dev_real_001",
@@ -44,17 +126,30 @@ describe("daily feature dashboard rendering", () => {
     const markup = renderDailyFeatureMarkup(vector);
 
     expect(markup).toContain("2026-07-04");
-    expect(markup).toContain("Typing rhythm");
-    expect(markup).toContain("3");
-    expect(markup).toContain("Mouse steadiness");
-    expect(markup).toContain("15");
-    expect(markup).toContain("Path efficiency");
-    expect(markup).toContain("0.8");
-    expect(markup).toContain("Pause count");
-    expect(markup).toContain("Pause duration");
-    expect(markup).toContain("Click rate");
-    expect(markup).toContain("Routine shape");
-    expect(markup).toContain("1");
+    expect(markup).toContain("user_id");
+    expect(markup).toContain("device_id");
+    expect(markup).toContain("schema_version");
+    expect(markup).toContain("usable_day");
+    expect(markup).toContain("session_count");
+    expect(markup).toContain("source");
+    expect(markup).toContain("keystroke");
+    expect(markup).toContain("flight_time_median_ms");
+    expect(markup).toContain("flight_time_iqr_ms");
+    expect(markup).toContain("hold_time_median_ms");
+    expect(markup).toContain("typing_speed_keys_per_min");
+    expect(markup).toContain("backspace_rate_per_100_keys");
+    expect(markup).toContain("pause_rate_per_100_keys");
+    expect(markup).toContain("mouse");
+    expect(markup).toContain("movement_speed_mean");
+    expect(markup).toContain("movement_speed_variability");
+    expect(markup).toContain("path_efficiency");
+    expect(markup).toContain("pause_count");
+    expect(markup).toContain("pause_duration_mean_ms");
+    expect(markup).toContain("click_rate_per_min");
+    expect(markup).toContain("movement_count");
+    expect(markup).toContain("usage");
+    expect(markup).toContain("active_minutes");
+    expect(markup).toContain("session_length_mean_minutes");
     expect(markup).not.toContain("raw_text");
     expect(markup).not.toContain("mouse_coordinates");
     expect(markup).not.toContain("key_sequence");
@@ -71,17 +166,17 @@ describe("daily feature dashboard rendering", () => {
       updatedAt: 1_788_477_600_000,
     });
 
-    expect(markup).toContain("Live local stats");
-    expect(markup).toContain("Keystrokes");
+    expect(markup).toContain("Live aggregate stats");
+    expect(markup).toContain("keystrokeCount");
     expect(markup).toContain("7");
-    expect(markup).toContain("Flight median");
+    expect(markup).toContain("flightTimeMedianMs");
     expect(markup).toContain("115 ms");
-    expect(markup).toContain("Mouse moves");
+    expect(markup).toContain("mouseMovementCount");
     expect(markup).toContain("12");
-    expect(markup).toContain("Mouse speed");
+    expect(markup).toContain("mouseSpeedMean");
     expect(markup).toContain("42 px/s");
-    expect(markup).toContain("Mouse pauses");
-    expect(markup).toContain("Click rate");
+    expect(markup).toContain("mousePauseCount");
+    expect(markup).toContain("clickRatePerMin");
     expect(markup).toContain("1.5 /min");
     expect(markup).not.toContain("keycode");
     expect(markup).not.toContain("mouse_coordinates");
