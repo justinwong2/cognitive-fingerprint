@@ -55,11 +55,11 @@ api/app/synthetic/
   config.py                Pydantic config models and YAML loader
   config/default.yaml      Commented generator constants and experiment knobs
   world.py                 World-first cohort generator
-  detector.py              Streaming Detector protocol and Tier types
   stub_detector.py         Untuned z-score stub: stub-zscore-v0
   metrics.py               False-positive, TTD, and MDD metric math
   harness.py               In-memory evaluation loop and JSON reports
   seed_demo.py             Real HTTP ingestion seeding for demo histories
+api/app/detection/types.py Streaming Detector protocol and Tier types
 api/reports/               Generated evaluation reports; gitignored
 ```
 

@@ -26,6 +26,30 @@ This document is the source of truth for runtime configuration. The project is c
 | `FEATURE_SEMANTIC_COHERENCE` | `false` | No | Desktop | Enables optional local embedding-based coherence feature |
 | `LOG_LEVEL` | `info` | No | Desktop, API | Logging verbosity |
 
+## File-Based Configuration
+
+Detection-engine thresholds are not environment variables. The M3 detector reads
+`api/config/detection.yaml` through `app.detection.config.load_detection_config()`.
+That file owns:
+
+- Baseline freeze settings and covariance shrinkage.
+- CUSUM allowance and feature/composite thresholds.
+- Tier sustain gates, multi-signal group eligibility, and recovery-reset gates.
+- The 18-row metric direction table with source tags.
+
+Use the synthetic evaluation CLI's repeatable `--set` overrides for tune-profile
+sweeps instead of editing YAML for every trial:
+
+```bash
+cd api
+uv run python -m app.synthetic evaluate --profile tune --detector drift --set detection.cusum.h_composite=250
+```
+
+After choosing a plateau, freeze the selected values into
+`api/config/detection.yaml`, then run the report profile once. Detection config
+changes require rerunning the detector or evaluation process that loaded the
+file. They do not require adding env vars.
+
 ## Rules
 
 - Do not add a new environment variable without updating this document.

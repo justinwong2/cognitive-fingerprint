@@ -252,11 +252,11 @@ file-based config, not env vars.
 
 ### Acceptance criteria
 
-- [ ] Spec covers algorithm, direction table + sources, conventions-vs-knobs, tuning discipline, tuned values + provenance, and all listed caveats.
-- [ ] `docs/TESTING.md` states the mechanics-vs-effectiveness testing split and links to the spec.
-- [ ] `api/CLAUDE.md` and `docs/README.md` list the new package, config file, and detector-selection / `--set` usage.
-- [ ] `docs/CONFIGURATION.md` notes the file-based detection config.
-- [ ] A newcomer can rerun the tuning loop (sweep → freeze → single report) from the docs alone.
+- [x] Spec covers algorithm, direction table + sources, conventions-vs-knobs, tuning discipline, tuned values + provenance, and all listed caveats.
+- [x] `docs/TESTING.md` states the mechanics-vs-effectiveness testing split and links to the spec.
+- [x] `api/CLAUDE.md` and `docs/README.md` list the new package, config file, and detector-selection / `--set` usage.
+- [x] `docs/CONFIGURATION.md` notes the file-based detection config.
+- [x] A newcomer can rerun the tuning loop (sweep → freeze → single report) from the docs alone.
 
 ### Blocked by
 
