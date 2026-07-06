@@ -111,8 +111,8 @@ listens on `8000` inside the compose network.
 
 Local database URLs:
 
-- From the API container in `docker-compose.yml`: `postgresql://cf_user:cf_password@postgres:5432/cognitive_fingerprint`
-- From tools running on the host machine: `postgresql://cf_user:cf_password@localhost:5432/cognitive_fingerprint`
+- From the API container in `docker-compose.yml`: `postgresql+psycopg://cf_user:cf_password@postgres:5432/cognitive_fingerprint`
+- From tools running on the host machine: `postgresql+psycopg://cf_user:cf_password@localhost:5432/cognitive_fingerprint`
 
 For real email delivery through Amazon SES, use `EMAIL_PROVIDER=ses`, set
 `EMAIL_FROM` to an SES-verified sender identity, set `EMAIL_AWS_REGION` to that
