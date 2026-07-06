@@ -14,9 +14,9 @@ from collections import deque
 import numpy as np
 
 from app.db.models import FeatureGroups
+from app.detection.types import Tier, TierState
 from app.routes.daily_features import DailyFeatureVectorRequest
 from app.synthetic.config import StubDetectorConfig
-from app.synthetic.detector import Tier, TierState
 
 # Guards divide-by-zero when a metric has (near) zero baseline spread.
 _SD_FLOOR = 1e-9

@@ -34,6 +34,8 @@ Run the synthetic evaluation harness:
 ```bash
 uv run python -m app.synthetic evaluate --profile tune
 uv run python -m app.synthetic evaluate --profile report
+uv run python -m app.synthetic evaluate --profile tune --detector drift --set detection.cusum.h_composite=250
+uv run python -m app.synthetic evaluate --profile report --detector stub
 ```
 
 Seed one demo history through the real ingestion route:
@@ -50,12 +52,26 @@ Add migration commands when database migrations land.
 
 ```text
 app/routes/          API endpoints
-app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers
+app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers, episodes
 app/db/              Persistence models and repositories
 app/notifications/   Alert publisher, dedup, email provider adapter
 app/synthetic/       Synthetic world generator, evaluation harness, demo seeding
 app/main.py          FastAPI app factory and `/health` endpoint
 tests/               API and detection tests
+config/detection.yaml
+                     File-based M3 detection thresholds and direction table
+```
+
+Detection path map:
+
+```text
+app/detection/types.py      Tier, TierState, DetectionResult, Detector protocol
+app/detection/config.py     Pydantic detection config loader and config hash
+app/detection/baseline.py   Frozen personal baseline and shrunk covariance
+app/detection/scoring.py    Direction correction, Mahalanobis, composite z
+app/detection/cusum.py      CUSUM accumulator shared by features and composite
+app/detection/tiers.py      Group gates, sticky tiers, recovery-reset, episodes
+app/detection/detector.py   DriftDetector, name drift-detector-v1
 ```
 
 ## Data Flow
@@ -80,6 +96,12 @@ tests/               API and detection tests
 ## Runtime Configuration
 
 Configuration owner: `docs/CONFIGURATION.md`.
+
+Detection thresholds, the 18-row direction table, group eligibility, recovery
+settings, and tuned CUSUM knobs live in `api/config/detection.yaml`. They are
+file-based config, not environment variables. Use the synthetic `evaluate`
+CLI's repeatable `--set world...` and `--set detection...` overrides for tune
+profile sweeps; reports record applied overrides and config hashes.
 
 Expected API variables:
 
@@ -116,6 +138,9 @@ Future API tests should cover:
 - Temporary recovered dip does not escalate to Tier 2.
 - Sustained multi-signal drift escalates to Tier 2.
 - Synthetic generator and harness invariants from `../docs/specs/2026-07-05-synthetic-data.md`.
+- Detection mechanics from `../docs/specs/2026-07-06-detection-engine.md`; tests
+  use injected fixture configs and do not assert tuned effectiveness from
+  `config/detection.yaml`.
 - Alert dedup prevents repeated emails for the same episode.
 - Demo endpoints are disabled when flags are off.
 
@@ -128,3 +153,5 @@ Future API tests should cover:
 - `../docs/SCHEMAS.md`
 - `../docs/specs/2026-07-04-hackathon-mvp-design.md`
 - `../docs/specs/2026-07-05-synthetic-data.md`
+- `../docs/specs/2026-07-06-detection-engine.md`
+- `config/detection.yaml`

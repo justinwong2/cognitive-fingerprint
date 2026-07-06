@@ -3,8 +3,9 @@ from pathlib import Path
 
 import pytest
 
+from app.detection.config import DetectionConfig
+from app.detection.types import Tier, TierState
 from app.synthetic.config import load_config
-from app.synthetic.detector import Tier, TierState
 from app.synthetic.harness import (
     EvaluationReport,
     format_console_table,
@@ -35,13 +36,18 @@ def config():
 
 @pytest.mark.synthetic
 @pytest.mark.integration
-def test_run_evaluation_produces_structured_report(config) -> None:
-    report = run_evaluation(config, profile="tune")
+def test_run_evaluation_produces_structured_report(
+    config,
+    detection_config: DetectionConfig,
+) -> None:
+    report = run_evaluation(config, profile="tune", detection_config=detection_config)
 
     assert isinstance(report, EvaluationReport)
-    assert report.detector == "stub-zscore-v0"
+    assert report.detector == "drift-detector-v1"
     assert report.profile == "tune"
     assert report.config_hash == config.config_hash()
+    assert report.world_config_hash == config.config_hash()
+    assert report.detection_config_hash == detection_config.config_hash()
     assert report.cohort_sizes == {"stable": 4, "drift": 3, "confound": 4}
     assert "false_positive" in report.metrics
     assert "per_cohort" in report.metrics
@@ -55,7 +61,7 @@ def test_run_evaluation_produces_structured_report(config) -> None:
 @pytest.mark.synthetic
 @pytest.mark.integration
 def test_stub_detects_the_stub_drift_and_keeps_stable_quiet(config) -> None:
-    report = run_evaluation(config, profile="tune")
+    report = run_evaluation(config, profile="tune", detector="stub")
 
     fp = report.metrics["false_positive"]
     ttd = report.metrics["time_to_detection"]
@@ -71,8 +77,12 @@ def test_stub_detects_the_stub_drift_and_keeps_stable_quiet(config) -> None:
 
 @pytest.mark.synthetic
 @pytest.mark.integration
-def test_write_report_emits_json_with_required_fields(config, tmp_path: Path) -> None:
-    report = run_evaluation(config, profile="report")
+def test_write_report_emits_json_with_required_fields(
+    config,
+    detection_config: DetectionConfig,
+    tmp_path: Path,
+) -> None:
+    report = run_evaluation(config, profile="report", detection_config=detection_config)
     path = write_report(report, report_dir=tmp_path)
 
     assert path.parent == tmp_path
@@ -80,11 +90,12 @@ def test_write_report_emits_json_with_required_fields(config, tmp_path: Path) ->
     assert "report" in path.name
 
     payload = json.loads(path.read_text(encoding="utf-8"))
-    assert payload["detector"] == "stub-zscore-v0"
+    assert payload["detector"] == "drift-detector-v1"
     assert payload["profile"] == "report"
     assert payload["config_hash"] == config.config_hash()
+    assert payload["world_config_hash"] == config.config_hash()
+    assert payload["detection_config_hash"] == detection_config.config_hash()
     assert payload["cohort_sizes"] == {"stable": 4, "drift": 3, "confound": 4}
-    assert payload["metrics"]["false_positive"]["stable_pct_users_ever_tier2"] == 0.0
     assert "confound_pct_users_ever_tier2" in payload["metrics"]["false_positive"]
     assert "master_seed" not in payload["config_snapshot"]
     assert len(payload["metrics"]["minimum_detectable_drift"]["sweep"]) == 6
@@ -121,13 +132,17 @@ def test_harness_streams_days_in_order_without_look_ahead(config) -> None:
 
 @pytest.mark.synthetic
 @pytest.mark.unit
-def test_console_table_labels_detector_and_targets(config) -> None:
-    report = run_evaluation(config, profile="tune")
+def test_console_table_labels_detector_and_targets(
+    config,
+    detection_config: DetectionConfig,
+) -> None:
+    report = run_evaluation(config, profile="tune", detection_config=detection_config)
     table = format_console_table(report)
 
-    assert "stub-zscore-v0" in table
+    assert "drift-detector-v1" in table
     assert "profile: tune" in table
-    assert "false positive" in table
+    assert "world_config_hash:" in table
+    assert "detection_config_hash:" in table
     assert "confound cohort" in table
     assert "time to detection" in table
     assert "minimum detectable drift" in table
@@ -135,8 +150,11 @@ def test_console_table_labels_detector_and_targets(config) -> None:
 
 @pytest.mark.synthetic
 @pytest.mark.integration
-def test_mdd_sweep_reports_curve_and_derived_value(config) -> None:
-    report = run_evaluation(config, profile="tune")
+def test_mdd_sweep_reports_curve_and_derived_value(
+    config,
+    detection_config: DetectionConfig,
+) -> None:
+    report = run_evaluation(config, profile="tune", detection_config=detection_config)
 
     mdd = report.metrics["minimum_detectable_drift"]
     assert [point["magnitude_sigma"] for point in mdd["sweep"]] == [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
@@ -162,3 +180,13 @@ def test_tune_and_report_profiles_use_disjoint_seed_namespaces(config) -> None:
     tune_user_ids = {user.user_id for user in tune_users}
     report_user_ids = {user.user_id for user in report_users}
     assert tune_user_ids.isdisjoint(report_user_ids)
+
+
+@pytest.mark.synthetic
+@pytest.mark.integration
+def test_run_evaluation_can_select_stub_without_detection_config(config) -> None:
+    report = run_evaluation(config, profile="tune", detector="stub")
+
+    assert report.detector == "stub-zscore-v0"
+    assert report.detection_config_hash is None
+    assert report.world_config_hash == config.config_hash()

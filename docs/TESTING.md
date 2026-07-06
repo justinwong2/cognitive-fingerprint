@@ -163,6 +163,36 @@ schema compatibility with `DailyFeatureVectorRequest`, absence/thin-day
 handling, drift and confound ground truth, metric math, import guards, and
 `seed-demo` payload/privacy/error behavior.
 
+## Detection Engine
+
+The authoritative M3 spec is
+`docs/specs/2026-07-06-detection-engine.md`. Detection testing deliberately
+splits mechanics from effectiveness.
+
+Mechanics belong in automated tests. These tests use small injected fixture
+configs and hand-built timelines so they prove detector rules without depending
+on the frozen tuned file. Cover:
+
+- Baseline freeze, SD floors, covariance shrinkage, inverse guards, and refusal
+  to score before enough usable days arrive.
+- Direction-corrected z-scores, Mahalanobis distance, and the empirical
+  composite reference.
+- CUSUM accumulation, draining, two-sided mode for ambiguous metrics, alarm
+  thresholds, and reset.
+- Group aggregation, usage ineligibility for multi-signal Tier 2, sticky tier
+  transitions, recovery-reset, and episode identity.
+- Thin or absent days as missing data, never decline evidence.
+- Harness detector selection, detection-config hashes, `--set` overrides, and
+  seed protections.
+
+Effectiveness does not belong in CI assertions. No test should read
+`api/config/detection.yaml` and assert false-positive rate, time-to-detection,
+or minimum-detectable-drift targets. Those numbers live only in labeled
+synthetic evaluation reports that include the profile, detector name, world
+config hash, detection config hash, and applied overrides. Retuning the frozen
+file should require rerunning the tune/report workflow, not rewriting mechanics
+tests.
+
 ## Backend Methodology
 
 API tests live under `api/tests/` and should use pytest markers from `api/pyproject.toml` to describe intent, such as `api`, `integration`, `security`, `privacy`, `detection`, and `notifications`.

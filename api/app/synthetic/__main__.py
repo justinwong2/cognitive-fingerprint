@@ -10,8 +10,12 @@ import argparse
 import sys
 from collections.abc import Sequence
 
-from app.synthetic.config import ConfigError, load_config
+from app.detection.config import ConfigError as DetectionConfigError
+from app.detection.config import load_detection_config
+from app.synthetic.config import ConfigError as SyntheticConfigError
+from app.synthetic.config import load_config
 from app.synthetic.harness import format_console_table, run_evaluation, write_report
+from app.synthetic.overrides import OverrideError, apply_evaluation_overrides
 from app.synthetic.seed_demo import (
     DEFAULT_API_BASE_URL,
     DEFAULT_SEED_DEVICE_ID,
@@ -28,7 +32,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     evaluate = subparsers.add_parser(
         "evaluate",
-        help="Generate cohorts in memory, run the stub detector, and print metrics.",
+        help="Generate cohorts in memory, run a detector, and print metrics.",
     )
     evaluate.add_argument(
         "--config",
@@ -40,6 +44,28 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=("tune", "report"),
         default="tune",
         help="Evaluation seed profile; tune/report are disjoint code-owned namespaces.",
+    )
+    evaluate.add_argument(
+        "--detector",
+        choices=("drift", "stub"),
+        default="drift",
+        help="Detector to evaluate; drift is the configured M3 detector, stub is the M2 reference.",
+    )
+    evaluate.add_argument(
+        "--detection-config",
+        default=None,
+        help="Path to a detection config YAML (defaults to api/config/detection.yaml).",
+    )
+    evaluate.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        dest="overrides",
+        metavar="PATH=VALUE",
+        help=(
+            "Repeatable config override for sweeps, prefixed with world. or detection. "
+            "(example: --set detection.cusum.h_composite=5.0)."
+        ),
     )
 
     seed_demo = subparsers.add_parser(
@@ -88,11 +114,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "evaluate":
         try:
             config = load_config(args.config)
-        except ConfigError as exc:
+            detection_config = (
+                load_detection_config(args.detection_config) if args.detector == "drift" else None
+            )
+            config, detection_config, applied_overrides = apply_evaluation_overrides(
+                config,
+                detection_config,
+                args.overrides,
+            )
+        except (SyntheticConfigError, DetectionConfigError, OverrideError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
 
-        report = run_evaluation(config, profile=args.profile)
+        report = run_evaluation(
+            config,
+            profile=args.profile,
+            detector=args.detector,
+            detection_config=detection_config,
+            applied_overrides=applied_overrides,
+        )
         path = write_report(report)
         print(format_console_table(report))
         print(f"\nreport written: {path}")
@@ -108,7 +148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 device_id=args.device_id,
                 timeout_seconds=args.timeout_seconds,
             )
-        except (ConfigError, SeedDemoError) as exc:
+        except (SyntheticConfigError, SeedDemoError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
 

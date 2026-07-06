@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
+from app.detection.types import Detector, Tier
 from app.routes.daily_features import DailyFeatureVectorRequest
 from app.synthetic.config import StubDetectorConfig
-from app.synthetic.detector import Detector, Tier
 from app.synthetic.stub_detector import ZScoreStubDetector, flatten_feature_groups
 
 # 18-metric template mirroring the real keystroke/mouse/usage shape.
