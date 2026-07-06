@@ -17,7 +17,7 @@ This document is the source of truth for runtime configuration. The project is c
 | `APP_ENV` | `local` | Yes | Desktop, API | Selects runtime mode |
 | `API_BASE_URL` | `http://localhost:8000` | Yes | Desktop | API origin for upload and dashboard calls |
 | `DATABASE_URL` | None | Yes | API | Postgres connection string |
-| `INGESTION_AUTH_SECRET` | None | Yes | API | Shared secret or temporary device-auth credential for hackathon ingestion |
+| `INGESTION_AUTH_SECRET` | None | Yes | Desktop, API | Shared secret or temporary device-auth credential for hackathon ingestion |
 | `EMAIL_PROVIDER` | `mailpit` | No | API | Email backend, such as `mailpit`, `resend`, `postmark`, or `ses` |
 | `EMAIL_FROM` | None | In non-local modes | API | Sender address for caregiver alerts |
 | `EMAIL_API_KEY` | None | In non-local modes | API | Transactional email provider credential |
@@ -35,6 +35,17 @@ This document is the source of truth for runtime configuration. The project is c
 - Keep demo-only flags disabled by default.
 
 ## Local Development
+
+For the M1 local demo path:
+
+- Root `.env` is consumed by Docker Compose. When the API runs in Docker, use
+  `postgres` as the database hostname because the API and Postgres share the
+  Compose network.
+- `desktop/.env` is consumed by the desktop dev wrapper before it starts
+  Electron/Vite. The Electron app runs on the Windows host, so it should call the
+  API through the published port, usually `http://127.0.0.1:8000`.
+- If the API is run directly with `uv run uvicorn` on the host instead of inside
+  Compose, use `localhost` in `DATABASE_URL`.
 
 API commands:
 
@@ -66,6 +77,10 @@ bash ./scripts/check.sh --skip-install
 ```
 
 API database setup and desktop packaging commands should be added when those runtime surfaces land.
+
+For the M1 desktop upload pipeline, set the same `INGESTION_AUTH_SECRET` for the
+API and the Electron main process. The desktop upload/readback client consumes
+`API_BASE_URL` and defaults to `http://localhost:8000`.
 
 ## Secrets And Credentials
 

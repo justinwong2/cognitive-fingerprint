@@ -24,11 +24,23 @@ This document is the source of truth for privacy, consent, storage, logging, ret
 5. API stores aggregates, baselines, consent/caregiver mappings, and alert dedup state.
 6. API sends high-confidence opt-in caregiver alerts through email.
 
+M1 live-stats note: the Electron main process may normalize transient keycodes,
+buttons, coordinates, and timestamps in memory so local feature subscribers can
+compute timing aggregates. The renderer live-stats IPC channel receives only
+aggregate counts, rates, and summary statistics.
+
+M1 day-state note: the Electron app may persist closed-session numeric summaries
+and sorted, key-agnostic interval/speed samples in `userData/day-state/` so a
+mid-day restart can still roll up today's daily vector. These files are local
+only and must not include text, keycodes, key sequences, buttons, raw mouse
+coordinates, window titles, or document names.
+
 ## Allowed Persistence
 
 Desktop may persist:
 
 - Upload buffer records containing numeric feature vectors only
+- Closed-session numeric rollup records in `userData/day-state/`
 - Local app settings
 - Demo synthetic data
 - Local model assets

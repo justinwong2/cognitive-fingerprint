@@ -25,7 +25,7 @@ services:
     environment:
       # Only variables documented in docs/CONFIGURATION.md.
       APP_ENV: ${APP_ENV:-local}
-      DATABASE_URL: ${DATABASE_URL:-postgresql://cf_user:cf_password@postgres:5432/cognitive_fingerprint}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://cf_user:cf_password@postgres:5432/cognitive_fingerprint}
       INGESTION_AUTH_SECRET: ${INGESTION_AUTH_SECRET:-local-dev-secret}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mailpit}
       EMAIL_FROM: ${EMAIL_FROM:-alerts@cognitive-fingerprint.local}
