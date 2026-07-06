@@ -7,6 +7,7 @@ look-ahead, mirroring the future production path and the synthetic harness.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from enum import IntEnum
 from typing import Mapping, Protocol, runtime_checkable
 
@@ -30,12 +31,30 @@ class TierState:
 
 
 @dataclass(frozen=True)
+class DetectionEpisode:
+    """In-memory identity for one sustained drift episode."""
+
+    episode_id: str
+    user_id: str
+    started_on: date
+    max_tier: Tier
+
+
+@dataclass(frozen=True)
 class DetectionResult(TierState):
     """Extensible detector result; the harness currently reads only ``tier``."""
 
+    feature_group_drift_status: Mapping[str, bool] = field(default_factory=dict)
     drifting_feature_groups: tuple[str, ...] = ()
     per_feature_cusum_levels: Mapping[str, float] = field(default_factory=dict)
-    open_episode_id: str | None = None
+    open_episode: DetectionEpisode | None = None
+    recovery_reset: bool = False
+
+    @property
+    def open_episode_id(self) -> str | None:
+        """Backward-compatible shorthand for downstream dedup keys."""
+
+        return None if self.open_episode is None else self.open_episode.episode_id
 
 
 @runtime_checkable

@@ -7,7 +7,8 @@ from app.detection.baseline import BaselineAccumulator, BaselineStats
 from app.detection.config import DetectionConfig, Direction
 from app.detection.cusum import CusumAccumulator
 from app.detection.scoring import direction_by_metric, score_day
-from app.detection.types import DetectionResult, Tier
+from app.detection.tiers import TierStateMachine, TierUpdate
+from app.detection.types import DetectionResult
 from app.routes.daily_features import DailyFeatureVectorRequest
 
 DETECTOR_NAME = "drift-detector-v1"
@@ -58,15 +59,25 @@ class DriftDetector:
             threshold_h=self._config.cusum.h_composite,
             allowance_k=self._config.cusum.allowance_k,
         )
+        self._tiers = TierStateMachine(self._config)
 
     def observe_day(self, day: DailyFeatureVectorRequest) -> DetectionResult:
         if not day.quality.usable_day:
-            return self._result(composite_z=0.0)
+            return self._result(
+                self._tiers.observe_thin_day(
+                    feature_cusum_alarms=self._feature_alarm_states(),
+                )
+            )
 
         keys, row = _flatten_configured_feature_groups(day.feature_groups, self._metric_keys)
         if self._baseline_stats is None:
             self._baseline_stats = self._baseline.observe(keys, row)
-            return self._result(composite_z=0.0)
+            return self._result(
+                self._tiers.snapshot(
+                    composite_z=0.0,
+                    feature_cusum_alarms=self._feature_alarm_states(),
+                )
+            )
 
         score = score_day(
             metric_keys=keys,
@@ -78,14 +89,35 @@ class DriftDetector:
             self._feature_cusums[key].observe(score.corrected_z_scores[key])
         self._composite_cusum.observe(score.composite_z)
 
-        return self._result(composite_z=score.composite_z)
+        tier_update = self._tiers.observe_usable_day(
+            user_id=day.user_id,
+            observed_on=day.date,
+            composite_z=score.composite_z,
+            composite_alarmed=self._composite_cusum.alarmed,
+            feature_cusum_alarms=self._feature_alarm_states(),
+        )
+        if tier_update.recovery_reset:
+            self._reset_cusums()
 
-    def _result(self, *, composite_z: float) -> DetectionResult:
-        tier = Tier.TIER_1 if self._composite_cusum.alarmed else Tier.TIER_0
+        return self._result(tier_update)
+
+    def _feature_alarm_states(self) -> dict[str, bool]:
+        return {key: accumulator.alarmed for key, accumulator in self._feature_cusums.items()}
+
+    def _reset_cusums(self) -> None:
+        self._composite_cusum.reset()
+        for accumulator in self._feature_cusums.values():
+            accumulator.reset()
+
+    def _result(self, tier_update: TierUpdate) -> DetectionResult:
         return DetectionResult(
-            tier=tier,
-            composite_z=composite_z,
+            tier=tier_update.tier,
+            composite_z=tier_update.composite_z,
+            feature_group_drift_status=tier_update.feature_group_drift_status,
+            drifting_feature_groups=tier_update.drifting_feature_groups,
             per_feature_cusum_levels={
                 key: accumulator.level for key, accumulator in self._feature_cusums.items()
             },
+            open_episode=tier_update.open_episode,
+            recovery_reset=tier_update.recovery_reset,
         )

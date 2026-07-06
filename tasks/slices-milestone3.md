@@ -152,13 +152,13 @@ per-group drift status, per-feature CUSUM levels, open episode) — harness read
 
 ### Acceptance criteria
 
-- [ ] Property-style test: random score sequences never produce an illegal transition (no 1→0 or 2→1 without recovery-reset, no 0→2 skip).
-- [ ] Recovery-reset erases accumulated evidence: a scripted dip-recover-then-drift sequence detects the drift no earlier than a never-dipped control (head-start test).
-- [ ] With `usage` ineligible, keystroke+usage drift alone never reaches Tier 2; keystroke+mouse does (fixture configs with low test thresholds).
-- [ ] Episodes open/close correctly with max-tier recorded; a second episode after recovery gets a new identity.
-- [ ] Unknown metric groups are ignored (forward-compat with M6 linguistic); a known-but-missing metric fails loudly.
-- [ ] Thin days advance neither sustain counters nor the recovery counter.
-- [ ] All tests use injected fixture configs; retuning `detection.yaml` can never break this suite.
+- [x] Property-style test: random score sequences never produce an illegal transition (no 1→0 or 2→1 without recovery-reset, no 0→2 skip).
+- [x] Recovery-reset erases accumulated evidence: a scripted dip-recover-then-drift sequence detects the drift no earlier than a never-dipped control (head-start test).
+- [x] With `usage` ineligible, keystroke+usage drift alone never reaches Tier 2; keystroke+mouse does (fixture configs with low test thresholds).
+- [x] Episodes open/close correctly with max-tier recorded; a second episode after recovery gets a new identity.
+- [x] Unknown metric groups are ignored (forward-compat with M6 linguistic); a known-but-missing metric fails loudly.
+- [x] Thin days advance neither sustain counters nor the recovery counter.
+- [x] All tests use injected fixture configs; retuning `detection.yaml` can never break this suite.
 
 ### Blocked by
 
