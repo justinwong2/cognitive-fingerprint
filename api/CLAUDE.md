@@ -36,9 +36,13 @@ Add migration commands when database migrations land.
 ```text
 app/routes/                        API endpoints (demo, ingestion, dashboard)
 app/detection/                     Baselines, z-score group drift, sustained tier state
-app/db/                            Persistence models and repositories
-app/notifications/                 Alert publisher, email provider adapter, Jinja2 renderer
+app/detection/pipeline.py          Shared detect+persist path (ingestion and demo drift)
+app/db/                            Persistence models and repositories (Postgres)
+app/notifications/                 Alert publisher, caregiver directory, email provider, renderer
+app/notifications/alerting.py      Detection->Tier 2 alert trigger (episode dedup key)
+app/notifications/caregivers.py    User->caregiver mapping + consent directory
 app/notifications/templates/       Compiled email HTML (source: ../../emails/, MJML)
+app/demo/                          Demo-only synthetic feature-vector generators
 app/config.py                      pydantic-settings Settings (env var contract)
 app/main.py                        FastAPI app factory, `/health`, router wiring
 emails/                             Build-time-only Node workspace: MJML source -> compiled HTML
@@ -53,7 +57,9 @@ tests/                              API and detection tests
 4. Update or compare against personal baseline.
 5. Compute detection result and tier state.
 6. Record detection result and tier state.
-7. Publish Tier 2 caregiver alert through the alert publisher once caregiver consent/mapping exists.
+7. On a Tier 2 result, resolve the user's caregiver mapping; if it exists and consent is
+   granted, schedule a Tier 2 alert through the alert publisher (in-process `BackgroundTasks`).
+   The publisher's per-episode dedup key keeps one sustained episode to a single email.
 
 ## Invariants
 

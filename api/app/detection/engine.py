@@ -20,6 +20,10 @@ from app.detection.models import (
 MIN_BASELINE_DAYS = 14
 TARGET_BASELINE_DAYS = 21
 GROUP_DRIFT_Z = 1.5
+# Persistence is measured PER GROUP (consecutive days that one group stays drifted), not by a
+# shared "any group drifted" counter. Tier 1 = at least one group drifted for this many days;
+# Tier 2 = at least TIER2_MIN_GROUPS groups each drifted for TIER2_SUSTAINED_DAYS. Requiring the
+# same signals to persist is what keeps a single noisy signal from escalating to a family alert.
 TIER1_SUSTAINED_DAYS = 3
 TIER2_SUSTAINED_DAYS = 5
 TIER2_MIN_GROUPS = 2
@@ -127,30 +131,40 @@ class DriftDetector:
         group_deviations = {
             group: fmean(scores) for group, scores in group_scores.items() if scores
         }
-        drifting_groups: list[FeatureGroup] = sorted(
-            [group for group, score in group_deviations.items() if score >= GROUP_DRIFT_Z]
-        )
+        today_drifting: set[FeatureGroup] = {
+            group for group, score in group_deviations.items() if score >= GROUP_DRIFT_Z
+        }
 
         composite_deviation = fmean(feature_scores.values()) if feature_scores else 0.0
         updated_cusum = dict(baseline.cusum_state)
-        sustained_days = int(updated_cusum.get("composite", 0))
-        if drifting_groups:
-            sustained_days += 1
-        else:
-            sustained_days = 0
-        updated_cusum["composite"] = sustained_days
+
+        # Per-group persistence: consecutive days each group has stayed drifted. Tiering is driven
+        # by these counters so a tier reflects the SAME signal(s) persisting, not unrelated
+        # day-to-day crossings across different groups.
+        group_run_lengths: dict[FeatureGroup, int] = {}
         for group in ("keystroke", "linguistic", "mouse", "usage"):
             previous = int(updated_cusum.get(group, 0))
-            updated_cusum[group] = previous + 1 if group in drifting_groups else 0
+            run_length = previous + 1 if group in today_drifting else 0
+            group_run_lengths[group] = run_length
+            updated_cusum[group] = run_length
+
+        # "composite" tracks the length of the current drift episode (any group drifting). It is
+        # used for alert-episode dedup (see app.notifications.alerting), not for tier decisions.
+        episode_length = int(updated_cusum.get("composite", 0))
+        episode_length = episode_length + 1 if today_drifting else 0
+        updated_cusum["composite"] = episode_length
+
+        persistent_groups: list[FeatureGroup] = sorted(
+            group for group, run in group_run_lengths.items() if run >= TIER1_SUSTAINED_DAYS
+        )
+        multi_signal_groups = [
+            group for group, run in group_run_lengths.items() if run >= TIER2_SUSTAINED_DAYS
+        ]
 
         tier: AlertTier = "tier_0"
-        if drifting_groups and sustained_days >= TIER1_SUSTAINED_DAYS:
+        if persistent_groups:
             tier = "tier_1"
-        if (
-            len(drifting_groups) >= TIER2_MIN_GROUPS
-            and sustained_days >= TIER2_SUSTAINED_DAYS
-            and composite_deviation >= 2.0
-        ):
+        if len(multi_signal_groups) >= TIER2_MIN_GROUPS:
             tier = "tier_2"
 
         result = DetectionResult(
@@ -158,9 +172,9 @@ class DriftDetector:
             date=payload.date,
             composite_deviation=round(composite_deviation, 3),
             alert_tier=tier,
-            drifting_feature_groups=drifting_groups,
+            drifting_feature_groups=persistent_groups,
             recovered_confound=False,
-            plain_language_summary=_summary_for_tier(tier, drifting_groups),
+            plain_language_summary=_summary_for_tier(tier, persistent_groups),
         )
         updated_baseline = baseline.model_copy(
             update={"cusum_state": updated_cusum, "updated_at": datetime.now(tz=UTC)}

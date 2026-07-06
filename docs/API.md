@@ -43,8 +43,9 @@ Do not return stack traces or sensitive validation details to clients.
 | `GET` | `/health` | None | TBD | Health check, implemented |
 | `POST` | `/v1/ingest/daily-features` | Device auth TBD | TBD | Upload one daily aggregate feature vector, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, implemented |
-| `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift |
-| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip |
+| `POST` | `/v1/demo/register-caregiver` | Demo-only | Local/demo only | Register a user's caregiver mapping and consent, implemented |
+| `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift, implemented |
+| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip, implemented |
 | `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Local/demo only | Send a Tier 2 caregiver alert email for demo/testing |
 
 ## `GET /health`
@@ -75,6 +76,11 @@ Behavior:
 - Return accepted status and current tier summary.
 - Treat unusable or very low-usage days as missing data, not a concerning shift.
 - Build a personal baseline after 14 usable days, with 21 usable days as the target baseline window.
+- When the result is Tier 2 and the user has a caregiver mapping with `consent = true`,
+  schedule a caregiver alert email through the alert publisher (in-process
+  `BackgroundTasks`, behind the `publish_alert` seam). The publisher enforces
+  dedup/cooldown, so a single sustained episode yields one email, not one per day.
+  If no caregiver mapping exists or consent has not been given, no email is sent.
 
 Response:
 
@@ -107,6 +113,87 @@ Behavior:
 - Hide technical statistics unless a developer/debug mode explicitly allows them.
 
 The current implementation returns the last 30 detection trend points for the requested pseudonymous user id.
+
+## `POST /v1/demo/register-caregiver`
+
+Registers (or updates) the caregiver mapping and consent state for a user, so the Tier 2
+auto-trigger on `/v1/ingest/daily-features` and `/v1/demo/inject-drift` can deliver an alert.
+Demo/test-only: production caregiver onboarding and consent capture are future work and must
+carry real authentication. Available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`;
+returns `404` otherwise.
+
+Request body (only `caregiver_email` is required):
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "caregiver_email": "caregiver@example.com",
+  "display_name": "Mum",
+  "consent": true,
+  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo"
+}
+```
+
+Response:
+
+```json
+{ "user_id": "usr_demo_001", "consent": true }
+```
+
+## `POST /v1/demo/inject-drift`
+
+Fast-forwards synthetic sustained multi-signal drift for the requested demo user, driving the
+same detection pipeline as real ingestion until it reaches Tier 2. Applies the same Tier 2
+auto-trigger, so a caregiver registered via `/v1/demo/register-caregiver` (with consent)
+receives the alert end-to-end. Synthetic data only; never touches real user records. Available
+only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`; returns `404` otherwise.
+
+Request body (all fields optional):
+
+```json
+{ "user_id": "usr_demo_001", "baseline_days": 21, "drift_days": 6 }
+```
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "days_injected": 27,
+  "final_tier": "tier_2",
+  "tier_sequence": ["tier_0", "tier_0", "tier_1", "tier_1", "tier_2", "tier_2"],
+  "composite_deviation": 40.0,
+  "alert_scheduled": true
+}
+```
+
+`tier_sequence` covers the injected drift days. `alert_scheduled` is `true` only when a
+consenting caregiver mapping existed at injection time.
+
+## `POST /v1/demo/inject-holiday-dip`
+
+Fast-forwards a temporary low-usage dip (holiday/absence) that recovers — the "no false
+alarm" demo beat. The dip is treated as missing data, not decline, and never escalates to
+Tier 2. Synthetic data only. Available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`;
+returns `404` otherwise.
+
+Request body (all fields optional):
+
+```json
+{ "user_id": "usr_demo_001", "baseline_days": 21, "dip_days": 4, "recovery_days": 3 }
+```
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "days_injected": 28,
+  "final_tier": "tier_0",
+  "reached_tier_2": false,
+  "tier_sequence": ["tier_0", "tier_0", "tier_0", "tier_0", "tier_0", "tier_0", "tier_0"]
+}
+```
 
 ## `POST /v1/demo/send-tier2-alert`
 

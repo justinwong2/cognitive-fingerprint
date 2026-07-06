@@ -137,8 +137,9 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 |--------|------|------|---------|
 | `POST` | `/v1/ingest/daily-features` | TBD device auth | Accept daily anonymous feature vectors, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, implemented |
-| `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo |
-| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat) |
+| `POST` | `/v1/demo/register-caregiver` | Demo-only | Register a user's caregiver mapping and consent for the demo, implemented |
+| `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo, implemented |
+| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat), implemented |
 | `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Send a Tier 2 caregiver alert email for demo/testing, implemented |
 | `GET` | `/health` | None | Health check |
 

@@ -3,10 +3,9 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 
 from app.config import Settings, get_settings
-from app.detection.engine import DriftDetector
 from app.detection.models import (
     FEATURE_GROUP_LABELS,
     DailyFeatureVector,
@@ -14,10 +13,12 @@ from app.detection.models import (
     FeatureGroup,
     FeatureGroupSummary,
     IngestDailyFeaturesResponse,
-    StoredDailyFeatureVector,
     TrendPoint,
 )
+from app.detection.pipeline import process_daily_features
 from app.detection.repository import DetectionRepository, get_detection_repository
+from app.notifications.alerting import schedule_tier2_alert_if_needed
+from app.notifications.caregivers import CaregiverDirectory, get_caregiver_directory
 
 logger = logging.getLogger(__name__)
 
@@ -28,27 +29,35 @@ def _repository(settings: Settings = Depends(get_settings)) -> DetectionReposito
     return get_detection_repository(settings)
 
 
+def _caregiver_directory(settings: Settings = Depends(get_settings)) -> CaregiverDirectory:
+    return get_caregiver_directory(settings)
+
+
 @router.post("/ingest/daily-features", response_model=IngestDailyFeaturesResponse)
 def ingest_daily_features(
     payload: DailyFeatureVector,
+    background_tasks: BackgroundTasks,
     repository: DetectionRepository = Depends(_repository),
+    directory: CaregiverDirectory = Depends(_caregiver_directory),
+    settings: Settings = Depends(get_settings),
 ) -> IngestDailyFeaturesResponse:
-    history = repository.list_feature_vectors(payload.user_id)
-    baseline = repository.get_baseline(payload.user_id)
-    result, updated_baseline = DriftDetector().evaluate(
-        payload=payload,
-        history=history,
-        baseline=baseline,
-    )
+    result, updated_baseline = process_daily_features(payload, repository)
 
-    repository.save_feature_vector(StoredDailyFeatureVector(**payload.model_dump()))
-    if updated_baseline is not None:
-        repository.save_baseline(updated_baseline)
-    repository.save_detection_result(result)
+    scheduled = schedule_tier2_alert_if_needed(
+        result=result,
+        baseline=updated_baseline,
+        directory=directory,
+        settings=settings,
+        background_tasks=background_tasks,
+    )
 
     logger.info(
         "daily_features_ingested",
-        extra={"tier": result.alert_tier, "user_id": payload.user_id},
+        extra={
+            "tier": result.alert_tier,
+            "user_id": payload.user_id,
+            "alert_scheduled": scheduled,
+        },
     )
     return IngestDailyFeaturesResponse(accepted=True, detection=result)
 
