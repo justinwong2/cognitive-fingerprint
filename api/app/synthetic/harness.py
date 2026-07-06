@@ -59,6 +59,7 @@ class EvaluationReport:
     cohort_sizes: dict[str, int]
     metrics: dict[str, Any]
     config_snapshot: dict[str, Any] = field(repr=False)
+    applied_overrides: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -71,6 +72,7 @@ class EvaluationReport:
             "cohort_sizes": self.cohort_sizes,
             "metrics": self.metrics,
             "config_snapshot": self.config_snapshot,
+            "applied_overrides": self.applied_overrides,
         }
 
 
@@ -204,6 +206,7 @@ def run_evaluation(
     profile: EvaluationProfile = "tune",
     detector: DetectorChoice = "drift",
     detection_config: DetectionConfig | None = None,
+    applied_overrides: list[dict[str, Any]] | None = None,
 ) -> EvaluationReport:
     """Generate cohorts, run the selected detector, and compute slice-4 metrics."""
 
@@ -258,6 +261,7 @@ def run_evaluation(
         },
         metrics=metrics,
         config_snapshot=config.model_dump(mode="json"),
+        applied_overrides=applied_overrides or [],
     )
 
 

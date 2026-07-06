@@ -183,11 +183,11 @@ slide's motivation pair.
 
 ### Acceptance criteria
 
-- [ ] `--set detection.cusum.h_composite=5.0 --set world.cohorts.stable.size=10` style overrides apply to a run without touching any YAML file.
-- [ ] Unknown or mistyped keys fail fast, listing valid keys; type errors surface through pydantic validation.
-- [ ] Applied overrides + resulting config hashes recorded in the report JSON.
-- [ ] Seeds remain non-settable via `--set` (the M2 profile rule holds; test).
-- [ ] Back-to-back stub and drift runs on the same profile produce two reports distinguishable by detector name.
+- [x] `--set detection.cusum.h_composite=5.0 --set world.cohorts.stable.size=10` style overrides apply to a run without touching any YAML file.
+- [x] Unknown or mistyped keys fail fast, listing valid keys; type errors surface through pydantic validation.
+- [x] Applied overrides + resulting config hashes recorded in the report JSON.
+- [x] Seeds remain non-settable via `--set` (the M2 profile rule holds; test).
+- [x] Back-to-back stub and drift runs on the same profile produce two reports distinguishable by detector name.
 
 ### Blocked by
 
