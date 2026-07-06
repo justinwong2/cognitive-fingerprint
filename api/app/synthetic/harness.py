@@ -17,23 +17,31 @@ from typing import Any, Literal
 from app.detection.config import DetectionConfig, load_detection_config
 from app.detection.detector import DETECTOR_NAME as DRIFT_DETECTOR_NAME
 from app.detection.detector import DriftDetector
+from app.detection.detector_v2 import DETECTOR_NAME as DRIFT_V2_DETECTOR_NAME
+from app.detection.detector_v2 import DriftDetectorV2
 from app.detection.types import Detector, Tier
 from app.synthetic.config import SyntheticConfig
 from app.synthetic.metrics import (
     SweepPoint,
+    count_users_ever_at_tier,
     derive_minimum_detectable_drift,
     pct_user_weeks_at_or_above_tier,
     pct_users_ever_at_tier,
     summarize_time_to_detection,
+    wilson_interval,
 )
+from app.synthetic.oracle_detector import DETECTOR_NAME as ORACLE_DETECTOR_NAME
+from app.synthetic.oracle_detector import OracleDetector
 from app.synthetic.stub_detector import DETECTOR_NAME as STUB_DETECTOR_NAME
 from app.synthetic.stub_detector import ZScoreStubDetector
 from app.synthetic.world import GeneratedUser, generate_cohorts
 
 DEFAULT_REPORT_DIR = Path(__file__).resolve().parents[2] / "reports"
 EvaluationProfile = Literal["tune", "report"]
-DetectorChoice = Literal["drift", "stub"]
-DetectorFactory = Callable[[], Detector]
+DetectorChoice = Literal["drift", "drift-v2", "stub", "oracle"]
+# Factories receive the generated user so eval-only detectors (the oracle) can
+# see per-user ground truth; real detectors must ignore the argument.
+DetectorFactory = Callable[[GeneratedUser], Detector]
 PROFILE_MASTER_SEEDS: dict[EvaluationProfile, int] = {"tune": 0, "report": 10000}
 MDD_SWEEP_MAGNITUDES = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 MDD_WITHIN_DAYS = 56
@@ -86,16 +94,28 @@ def _build_detector_factory(
         return (
             STUB_DETECTOR_NAME,
             None,
-            lambda: ZScoreStubDetector(config.stub_detector),
+            lambda _user: ZScoreStubDetector(config.stub_detector),
+        )
+    if detector == "oracle":
+        return (
+            ORACLE_DETECTOR_NAME,
+            None,
+            lambda user: OracleDetector(user, config),
         )
 
     resolved_detection_config = (
         detection_config if detection_config is not None else load_detection_config()
     )
+    if detector == "drift-v2":
+        return (
+            DRIFT_V2_DETECTOR_NAME,
+            resolved_detection_config.config_hash(),
+            lambda _user: DriftDetectorV2(resolved_detection_config),
+        )
     return (
         DRIFT_DETECTOR_NAME,
         resolved_detection_config.config_hash(),
-        lambda: DriftDetector(resolved_detection_config),
+        lambda _user: DriftDetector(resolved_detection_config),
     )
 
 
@@ -104,7 +124,7 @@ def _stream_timeline(
 ) -> list[tuple[date, Tier]]:
     """Stream one user's days through a fresh detector, one day at a time."""
 
-    detector = detector_factory()
+    detector = detector_factory(user)
     detector.start_user()
     return [(day.date, detector.observe_day(day).tier) for day in user.days]
 
@@ -123,10 +143,14 @@ def _time_to_detection_by_date(
     return None
 
 
-def _summarize_false_positive(timelines: list[list[tuple[date, Tier]]]) -> dict[str, float]:
+def _summarize_false_positive(timelines: list[list[tuple[date, Tier]]]) -> dict[str, Any]:
     tier_only = [_tiers(timeline) for timeline in timelines]
+    ever_tier2_count, cohort_size = count_users_ever_at_tier(tier_only, Tier.TIER_2)
     return {
+        "cohort_size": cohort_size,
+        "users_ever_tier2_count": ever_tier2_count,
         "pct_users_ever_tier2": pct_users_ever_at_tier(tier_only, Tier.TIER_2),
+        "pct_users_ever_tier2_ci95": list(wilson_interval(ever_tier2_count, cohort_size)),
         "pct_user_weeks_tier1_plus": pct_user_weeks_at_or_above_tier(
             timelines,
             Tier.TIER_1,
@@ -139,7 +163,7 @@ def _summarize_drift_users(
     detector_factory: DetectorFactory,
     *,
     within_days: int,
-) -> dict[str, float | int | None]:
+) -> dict[str, Any]:
     detections: list[int | None] = []
     for user in users:
         timeline = _stream_timeline(user, detector_factory)
@@ -187,7 +211,15 @@ def _run_mdd_sweep(
         )
         rate = summary[f"pct_detected_within_{MDD_WITHIN_DAYS}d"]
         assert isinstance(rate, float)
-        sweep.append({"magnitude_sigma": magnitude, "detection_rate_pct": rate})
+        sweep.append(
+            {
+                "magnitude_sigma": magnitude,
+                "detection_rate_pct": rate,
+                "detected_within_count": summary[f"detected_within_{MDD_WITHIN_DAYS}d_count"],
+                "cohort_size": summary["cohort_size"],
+                "detection_rate_ci95_pct": summary[f"pct_detected_within_{MDD_WITHIN_DAYS}d_ci95"],
+            }
+        )
 
     return {
         "within_days": MDD_WITHIN_DAYS,
@@ -209,6 +241,12 @@ def run_evaluation(
     applied_overrides: list[dict[str, Any]] | None = None,
 ) -> EvaluationReport:
     """Generate cohorts, run the selected detector, and compute slice-4 metrics."""
+
+    if detector == "oracle" and profile == "report":
+        raise ValueError(
+            "The oracle bound is tune-side analysis tooling and never runs on "
+            "the report profile (plan task A2 anti-leakage guard)."
+        )
 
     master_seed = profile_master_seed(profile)
     detector_name, detection_config_hash, detector_factory = _build_detector_factory(
@@ -232,9 +270,15 @@ def run_evaluation(
 
     metrics: dict[str, Any] = {
         "false_positive": {
+            "stable_cohort_size": stable_summary["cohort_size"],
+            "stable_users_ever_tier2_count": stable_summary["users_ever_tier2_count"],
             "stable_pct_users_ever_tier2": stable_summary["pct_users_ever_tier2"],
+            "stable_pct_users_ever_tier2_ci95": stable_summary["pct_users_ever_tier2_ci95"],
             "stable_pct_user_weeks_tier1_plus": stable_summary["pct_user_weeks_tier1_plus"],
+            "confound_cohort_size": confound_summary["cohort_size"],
+            "confound_users_ever_tier2_count": confound_summary["users_ever_tier2_count"],
             "confound_pct_users_ever_tier2": confound_summary["pct_users_ever_tier2"],
+            "confound_pct_users_ever_tier2_ci95": confound_summary["pct_users_ever_tier2_ci95"],
             "confound_pct_user_weeks_tier1_plus": confound_summary["pct_user_weeks_tier1_plus"],
         },
         "time_to_detection": drift_summary,
@@ -282,6 +326,12 @@ def _format_optional_days(value: object) -> str:
     return f"{value:.1f}"
 
 
+def _format_ci(bounds: object) -> str:
+    assert isinstance(bounds, list | tuple) and len(bounds) == 2
+    lo, hi = bounds
+    return f"CI95 {lo:.1f}-{hi:.1f}%"
+
+
 def format_console_table(report: EvaluationReport) -> str:
     """Render a compact human-readable summary of the run."""
 
@@ -290,6 +340,16 @@ def format_console_table(report: EvaluationReport) -> str:
     mdd = report.metrics["minimum_detectable_drift"]
     mdd_sigma = mdd["mdd_sigma"]
     mdd_label = "n/a" if mdd_sigma is None else f"{mdd_sigma:.2f} sigma"
+    stable_tier2 = (
+        f"{fp['stable_users_ever_tier2_count']}/{fp['stable_cohort_size']}"
+        f" ({fp['stable_pct_users_ever_tier2']:.1f}%, "
+        f"{_format_ci(fp['stable_pct_users_ever_tier2_ci95'])})"
+    )
+    confound_tier2 = (
+        f"{fp['confound_users_ever_tier2_count']}/{fp['confound_cohort_size']}"
+        f" ({fp['confound_pct_users_ever_tier2']:.1f}%, "
+        f"{_format_ci(fp['confound_pct_users_ever_tier2_ci95'])})"
+    )
     lines = [
         f"detector: {report.detector}",
         f"profile: {report.profile}",
@@ -302,25 +362,29 @@ def format_console_table(report: EvaluationReport) -> str:
         f"confound={report.cohort_sizes['confound']}",
         "",
         "false positive (stable cohort):",
-        f"  users ever Tier 2      : {fp['stable_pct_users_ever_tier2']:.1f}%   (target 0)",
+        f"  users ever Tier 2      : {stable_tier2}   (target: upper 95% bound < 3%)",
         f"  user-weeks Tier 1+     : {fp['stable_pct_user_weeks_tier1_plus']:.1f}%   (target <5)",
         "",
         "false positive (confound cohort):",
-        f"  users ever Tier 2      : {fp['confound_pct_users_ever_tier2']:.1f}%",
+        f"  users ever Tier 2      : {confound_tier2}   (target: upper 95% bound < 6%)",
         f"  user-weeks Tier 1+     : {fp['confound_pct_user_weeks_tier1_plus']:.1f}%",
         "",
         "time to detection (drift cohort):",
         f"  detected               : {ttd['detected_count']}/{ttd['cohort_size']}"
-        f"  ({ttd['detection_rate_pct']:.1f}%)",
+        f"  ({ttd['detection_rate_pct']:.1f}%, {_format_ci(ttd['detection_rate_ci95_pct'])})",
         f"  median days from onset : {_format_optional_days(ttd['median_days'])}",
         f"  p90 days from onset    : {_format_optional_days(ttd['p90_days'])}",
-        f"  detected within 42d    : {ttd['pct_detected_within_42d']:.1f}%",
+        f"  detected within 42d    : {ttd['detected_within_42d_count']}/{ttd['cohort_size']}"
+        f"  ({ttd['pct_detected_within_42d']:.1f}%, "
+        f"{_format_ci(ttd['pct_detected_within_42d_ci95'])})",
         "",
         "minimum detectable drift:",
         f"  detected within {mdd['within_days']}d, threshold {mdd['threshold_pct']:.0f}%",
     ]
     lines.extend(
-        f"  {point['magnitude_sigma']:.2f} sigma              : {point['detection_rate_pct']:.1f}%"
+        f"  {point['magnitude_sigma']:.2f} sigma              : "
+        f"{point['detected_within_count']}/{point['cohort_size']}"
+        f" ({point['detection_rate_pct']:.1f}%, {_format_ci(point['detection_rate_ci95_pct'])})"
         for point in mdd["sweep"]
     )
     lines.append(f"  MDD                    : {mdd_label}")

@@ -61,6 +61,11 @@ def test_run_evaluation_produces_structured_report(
 @pytest.mark.synthetic
 @pytest.mark.integration
 def test_stub_detects_the_stub_drift_and_keeps_stable_quiet(config) -> None:
+    # The untuned stub only reliably catches blatant drift; the headline cohort
+    # now runs at spec magnitude (~1.5 sigma), so pin the blatant one here.
+    config = config.model_copy(
+        update={"drift": config.drift.model_copy(update={"magnitude_sigma": 5.0})}
+    )
     report = run_evaluation(config, profile="tune", detector="stub")
 
     fp = report.metrics["false_positive"]
@@ -100,6 +105,39 @@ def test_write_report_emits_json_with_required_fields(
     assert "master_seed" not in payload["config_snapshot"]
     assert len(payload["metrics"]["minimum_detectable_drift"]["sweep"]) == 6
     assert payload["metrics"]["minimum_detectable_drift"]["within_days"] == 56
+
+
+@pytest.mark.synthetic
+@pytest.mark.integration
+def test_report_metrics_carry_counts_and_wilson_bounds(
+    config,
+    detection_config: DetectionConfig,
+) -> None:
+    """Every headline rate must ship its numerator/denominator and 95% CI (task A1)."""
+
+    report = run_evaluation(config, profile="tune", detection_config=detection_config)
+
+    fp = report.metrics["false_positive"]
+    assert fp["stable_cohort_size"] == 4
+    assert fp["confound_cohort_size"] == 4
+    assert isinstance(fp["stable_users_ever_tier2_count"], int)
+    assert isinstance(fp["confound_users_ever_tier2_count"], int)
+    for key in ("stable_pct_users_ever_tier2_ci95", "confound_pct_users_ever_tier2_ci95"):
+        lo, hi = fp[key]
+        assert 0.0 <= lo <= hi <= 100.0
+
+    ttd = report.metrics["time_to_detection"]
+    assert "detected_within_42d_count" in ttd
+    lo, hi = ttd["detection_rate_ci95_pct"]
+    assert lo <= ttd["detection_rate_pct"] <= hi
+    lo, hi = ttd["pct_detected_within_42d_ci95"]
+    assert lo <= ttd["pct_detected_within_42d"] <= hi
+
+    for point in report.metrics["minimum_detectable_drift"]["sweep"]:
+        assert point["cohort_size"] == 3
+        assert 0 <= point["detected_within_count"] <= point["cohort_size"]
+        lo, hi = point["detection_rate_ci95_pct"]
+        assert lo <= point["detection_rate_pct"] <= hi
 
 
 @pytest.mark.synthetic
@@ -146,6 +184,10 @@ def test_console_table_labels_detector_and_targets(
     assert "confound cohort" in table
     assert "time to detection" in table
     assert "minimum detectable drift" in table
+    # A1: rates come with counts + Wilson bounds, and the unfalsifiable
+    # "target 0" is restated as a CI upper-bound target.
+    assert "CI95" in table
+    assert "target: upper 95% bound < 3%" in table
 
 
 @pytest.mark.synthetic

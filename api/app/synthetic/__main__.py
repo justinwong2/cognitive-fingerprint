@@ -47,9 +47,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     evaluate.add_argument(
         "--detector",
-        choices=("drift", "stub"),
+        choices=("drift", "drift-v2", "stub", "oracle"),
         default="drift",
-        help="Detector to evaluate; drift is the configured M3 detector, stub is the M2 reference.",
+        help=(
+            "Detector to evaluate; drift is the configured M3 detector, drift-v2 the "
+            "whitened/direction-corrected rework candidate, stub is the M2 reference, "
+            "oracle is the tune-only detectability bound (reads ground truth)."
+        ),
     )
     evaluate.add_argument(
         "--detection-config",
@@ -112,10 +116,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "evaluate":
+        if args.detector == "oracle" and args.profile == "report":
+            print(
+                "error: the oracle bound reads generator ground truth and is "
+                "tune-profile analysis tooling only; it never runs on --profile report.",
+                file=sys.stderr,
+            )
+            return 2
         try:
             config = load_config(args.config)
             detection_config = (
-                load_detection_config(args.detection_config) if args.detector == "drift" else None
+                load_detection_config(args.detection_config)
+                if args.detector in ("drift", "drift-v2")
+                else None
             )
             config, detection_config, applied_overrides = apply_evaluation_overrides(
                 config,
