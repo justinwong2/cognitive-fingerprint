@@ -117,11 +117,11 @@ accumulator.
 
 ### Acceptance criteria
 
-- [ ] Crafted-sequence tests: steady small drift (z ≈ 1) accumulates and crosses h; pure noise around zero drains and never alarms; a step-dip builds then drains at rate k after the input returns to baseline; `reset()` zeroes state.
-- [ ] Allowance k defaults to 0.5 and is config-injected in tests, never read from `detection.yaml`.
-- [ ] Two-sided variant alarms on persistent change in either direction; one-sided never alarms on improvement (negative corrected z).
-- [ ] Composite CUSUM reuses the identical accumulator class (asserted structurally, not by copy-paste review).
-- [ ] Harness still runs end-to-end with the interim Tier 1 mapping.
+- [x] Crafted-sequence tests: steady small drift (z ≈ 1) accumulates and crosses h; pure noise around zero drains and never alarms; a step-dip builds then drains at rate k after the input returns to baseline; `reset()` zeroes state.
+- [x] Allowance k defaults to 0.5 and is config-injected in tests, never read from `detection.yaml`.
+- [x] Two-sided variant alarms on persistent change in either direction; one-sided never alarms on improvement (negative corrected z).
+- [x] Composite CUSUM reuses the identical accumulator class (asserted structurally, not by copy-paste review).
+- [x] Harness still runs end-to-end with the interim Tier 1 mapping.
 
 ### Blocked by
 

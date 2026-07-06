@@ -47,7 +47,7 @@ class BaselineConfig(BaseModel):
 class CusumConfig(BaseModel):
     """CUSUM structural allowance and alarm thresholds."""
 
-    allowance_k: float = Field(ge=0.0)
+    allowance_k: float = Field(default=0.5, ge=0.0)
     h_feature: float = Field(gt=0.0)
     h_composite: float = Field(gt=0.0)
 

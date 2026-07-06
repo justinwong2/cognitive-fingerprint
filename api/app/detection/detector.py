@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from app.db.models import FeatureGroups
 from app.detection.baseline import BaselineAccumulator, BaselineStats
-from app.detection.config import DetectionConfig
+from app.detection.config import DetectionConfig, Direction
+from app.detection.cusum import CusumAccumulator
 from app.detection.scoring import direction_by_metric, score_day
 from app.detection.types import DetectionResult, Tier
 from app.routes.daily_features import DailyFeatureVectorRequest
@@ -45,16 +46,27 @@ class DriftDetector:
     def start_user(self) -> None:
         self._baseline = BaselineAccumulator(self._config.baseline)
         self._baseline_stats: BaselineStats | None = None
-        self._tier1_run = 0
+        self._feature_cusums = {
+            key: CusumAccumulator(
+                threshold_h=self._config.cusum.h_feature,
+                allowance_k=self._config.cusum.allowance_k,
+                two_sided=self._directions_by_metric[key] == Direction.BOTH,
+            )
+            for key in self._metric_keys
+        }
+        self._composite_cusum = CusumAccumulator(
+            threshold_h=self._config.cusum.h_composite,
+            allowance_k=self._config.cusum.allowance_k,
+        )
 
     def observe_day(self, day: DailyFeatureVectorRequest) -> DetectionResult:
         if not day.quality.usable_day:
-            return DetectionResult(tier=Tier.TIER_0, composite_z=0.0)
+            return self._result(composite_z=0.0)
 
         keys, row = _flatten_configured_feature_groups(day.feature_groups, self._metric_keys)
         if self._baseline_stats is None:
             self._baseline_stats = self._baseline.observe(keys, row)
-            return DetectionResult(tier=Tier.TIER_0, composite_z=0.0)
+            return self._result(composite_z=0.0)
 
         score = score_day(
             metric_keys=keys,
@@ -62,9 +74,18 @@ class DriftDetector:
             baseline=self._baseline_stats,
             directions_by_metric=self._directions_by_metric,
         )
-        composite = score.composite_z
-        self._tier1_run = self._tier1_run + 1 if composite > self._config.cusum.h_composite else 0
-        tier = (
-            Tier.TIER_1 if self._tier1_run >= self._config.tiers.tier1_sustain_days else Tier.TIER_0
+        for key in keys:
+            self._feature_cusums[key].observe(score.corrected_z_scores[key])
+        self._composite_cusum.observe(score.composite_z)
+
+        return self._result(composite_z=score.composite_z)
+
+    def _result(self, *, composite_z: float) -> DetectionResult:
+        tier = Tier.TIER_1 if self._composite_cusum.alarmed else Tier.TIER_0
+        return DetectionResult(
+            tier=tier,
+            composite_z=composite_z,
+            per_feature_cusum_levels={
+                key: accumulator.level for key, accumulator in self._feature_cusums.items()
+            },
         )
-        return DetectionResult(tier=tier, composite_z=composite)
