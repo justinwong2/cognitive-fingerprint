@@ -8,13 +8,17 @@ written to ``api/reports/`` (gitignored).
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from app.detection.config import DetectionConfig, load_detection_config
+from app.detection.detector import DETECTOR_NAME as DRIFT_DETECTOR_NAME
+from app.detection.detector import DriftDetector
+from app.detection.types import Detector, Tier
 from app.synthetic.config import SyntheticConfig
-from app.synthetic.detector import Tier
 from app.synthetic.metrics import (
     SweepPoint,
     derive_minimum_detectable_drift,
@@ -22,11 +26,14 @@ from app.synthetic.metrics import (
     pct_users_ever_at_tier,
     summarize_time_to_detection,
 )
-from app.synthetic.stub_detector import DETECTOR_NAME, ZScoreStubDetector
+from app.synthetic.stub_detector import DETECTOR_NAME as STUB_DETECTOR_NAME
+from app.synthetic.stub_detector import ZScoreStubDetector
 from app.synthetic.world import GeneratedUser, generate_cohorts
 
 DEFAULT_REPORT_DIR = Path(__file__).resolve().parents[2] / "reports"
 EvaluationProfile = Literal["tune", "report"]
+DetectorChoice = Literal["drift", "stub"]
+DetectorFactory = Callable[[], Detector]
 PROFILE_MASTER_SEEDS: dict[EvaluationProfile, int] = {"tune": 0, "report": 10000}
 MDD_SWEEP_MAGNITUDES = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 MDD_WITHIN_DAYS = 56
@@ -47,6 +54,8 @@ class EvaluationReport:
     profile: EvaluationProfile
     generated_at: str
     config_hash: str
+    world_config_hash: str
+    detection_config_hash: str | None
     cohort_sizes: dict[str, int]
     metrics: dict[str, Any]
     config_snapshot: dict[str, Any] = field(repr=False)
@@ -57,16 +66,43 @@ class EvaluationReport:
             "profile": self.profile,
             "generated_at": self.generated_at,
             "config_hash": self.config_hash,
+            "world_config_hash": self.world_config_hash,
+            "detection_config_hash": self.detection_config_hash,
             "cohort_sizes": self.cohort_sizes,
             "metrics": self.metrics,
             "config_snapshot": self.config_snapshot,
         }
 
 
-def _stream_timeline(user: GeneratedUser, config: SyntheticConfig) -> list[tuple[date, Tier]]:
-    """Stream one user's days through a fresh stub, one day at a time."""
+def _build_detector_factory(
+    config: SyntheticConfig,
+    *,
+    detector: DetectorChoice,
+    detection_config: DetectionConfig | None,
+) -> tuple[str, str | None, DetectorFactory]:
+    if detector == "stub":
+        return (
+            STUB_DETECTOR_NAME,
+            None,
+            lambda: ZScoreStubDetector(config.stub_detector),
+        )
 
-    detector = ZScoreStubDetector(config.stub_detector)
+    resolved_detection_config = (
+        detection_config if detection_config is not None else load_detection_config()
+    )
+    return (
+        DRIFT_DETECTOR_NAME,
+        resolved_detection_config.config_hash(),
+        lambda: DriftDetector(resolved_detection_config),
+    )
+
+
+def _stream_timeline(
+    user: GeneratedUser, detector_factory: DetectorFactory
+) -> list[tuple[date, Tier]]:
+    """Stream one user's days through a fresh detector, one day at a time."""
+
+    detector = detector_factory()
     detector.start_user()
     return [(day.date, detector.observe_day(day).tier) for day in user.days]
 
@@ -98,13 +134,13 @@ def _summarize_false_positive(timelines: list[list[tuple[date, Tier]]]) -> dict[
 
 def _summarize_drift_users(
     users: list[GeneratedUser],
-    config: SyntheticConfig,
+    detector_factory: DetectorFactory,
     *,
     within_days: int,
 ) -> dict[str, float | int | None]:
     detections: list[int | None] = []
     for user in users:
-        timeline = _stream_timeline(user, config)
+        timeline = _stream_timeline(user, detector_factory)
         if user.drift_onset_date is None:
             detections.append(None)
         else:
@@ -126,14 +162,25 @@ def _drift_only_config(config: SyntheticConfig, magnitude_sigma: float) -> Synth
     )
 
 
-def _run_mdd_sweep(config: SyntheticConfig, *, master_seed: int) -> dict[str, Any]:
+def _run_mdd_sweep(
+    config: SyntheticConfig,
+    *,
+    master_seed: int,
+    detector: DetectorChoice,
+    detection_config: DetectionConfig | None,
+) -> dict[str, Any]:
     sweep: list[SweepPoint] = []
     for magnitude in MDD_SWEEP_MAGNITUDES:
         sweep_config = _drift_only_config(config, magnitude)
+        _, _, detector_factory = _build_detector_factory(
+            sweep_config,
+            detector=detector,
+            detection_config=detection_config,
+        )
         cohorts = generate_cohorts(sweep_config, master_seed=master_seed)
         summary = _summarize_drift_users(
             cohorts.drift,
-            sweep_config,
+            detector_factory,
             within_days=MDD_WITHIN_DAYS,
         )
         rate = summary[f"pct_detected_within_{MDD_WITHIN_DAYS}d"]
@@ -155,18 +202,30 @@ def run_evaluation(
     config: SyntheticConfig,
     *,
     profile: EvaluationProfile = "tune",
+    detector: DetectorChoice = "drift",
+    detection_config: DetectionConfig | None = None,
 ) -> EvaluationReport:
-    """Generate cohorts, run the stub detector, and compute slice-4 metrics."""
+    """Generate cohorts, run the selected detector, and compute slice-4 metrics."""
 
     master_seed = profile_master_seed(profile)
+    detector_name, detection_config_hash, detector_factory = _build_detector_factory(
+        config,
+        detector=detector,
+        detection_config=detection_config,
+    )
     cohorts = generate_cohorts(config, master_seed=master_seed)
 
-    stable_timelines = [_stream_timeline(user, config) for user in cohorts.stable]
-    confound_timelines = [_stream_timeline(user, config) for user in cohorts.confound]
-    drift_summary = _summarize_drift_users(cohorts.drift, config, within_days=42)
+    stable_timelines = [_stream_timeline(user, detector_factory) for user in cohorts.stable]
+    confound_timelines = [_stream_timeline(user, detector_factory) for user in cohorts.confound]
+    drift_summary = _summarize_drift_users(cohorts.drift, detector_factory, within_days=42)
     stable_summary = _summarize_false_positive(stable_timelines)
     confound_summary = _summarize_false_positive(confound_timelines)
-    mdd_summary = _run_mdd_sweep(config, master_seed=master_seed)
+    mdd_summary = _run_mdd_sweep(
+        config,
+        master_seed=master_seed,
+        detector=detector,
+        detection_config=detection_config,
+    )
 
     metrics: dict[str, Any] = {
         "false_positive": {
@@ -183,12 +242,15 @@ def run_evaluation(
             "confound": confound_summary,
         },
     }
+    world_config_hash = config.config_hash()
 
     return EvaluationReport(
-        detector=DETECTOR_NAME,
+        detector=detector_name,
         profile=profile,
         generated_at=datetime.now(UTC).isoformat(),
-        config_hash=config.config_hash(),
+        config_hash=world_config_hash,
+        world_config_hash=world_config_hash,
+        detection_config_hash=detection_config_hash,
         cohort_sizes={
             "stable": len(cohorts.stable),
             "drift": len(cohorts.drift),
@@ -227,7 +289,9 @@ def format_console_table(report: EvaluationReport) -> str:
     lines = [
         f"detector: {report.detector}",
         f"profile: {report.profile}",
-        f"config_hash: {report.config_hash[:12]}",
+        f"world_config_hash: {report.world_config_hash[:12]}",
+        "detection_config_hash: "
+        f"{report.detection_config_hash[:12] if report.detection_config_hash else 'n/a'}",
         "cohorts: "
         f"stable={report.cohort_sizes['stable']} "
         f"drift={report.cohort_sizes['drift']} "

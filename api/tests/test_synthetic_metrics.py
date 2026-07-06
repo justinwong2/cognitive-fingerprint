@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.synthetic.detector import Tier
+from app.detection.types import Tier
 from app.synthetic.metrics import (
     derive_minimum_detectable_drift,
     pct_user_weeks_at_or_above_tier,

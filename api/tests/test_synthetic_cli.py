@@ -6,7 +6,7 @@ import app.synthetic.__main__ as cli
 
 
 @pytest.fixture(autouse=True)
-def report_into_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+def report_into_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, detection_config) -> Path:  # noqa: ANN001
     """Keep CLI runs from writing into the real api/reports/ directory."""
 
     def _fake_write(report) -> Path:  # noqa: ANN001
@@ -14,7 +14,11 @@ def report_into_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
         path.write_text("{}", encoding="utf-8")
         return path
 
+    def _fake_load_detection_config(path=None):  # noqa: ANN001, ANN202
+        return detection_config
+
     monkeypatch.setattr(cli, "write_report", _fake_write)
+    monkeypatch.setattr(cli, "load_detection_config", _fake_load_detection_config, raising=False)
     return tmp_path
 
 
@@ -25,7 +29,7 @@ def test_cli_evaluate_prints_table_and_report_path(capsys: pytest.CaptureFixture
 
     out = capsys.readouterr().out
     assert exit_code == 0
-    assert "stub-zscore-v0" in out
+    assert "drift-detector-v1" in out
     assert "profile: tune" in out
     assert "report written:" in out
 
@@ -53,6 +57,16 @@ def test_cli_evaluate_accepts_report_profile(capsys: pytest.CaptureFixture[str])
     out = capsys.readouterr().out
     assert exit_code == 0
     assert "profile: report" in out
+
+
+@pytest.mark.synthetic
+@pytest.mark.integration
+def test_cli_evaluate_selects_stub_detector(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = cli.main(["evaluate", "--detector", "stub"])
+
+    out = capsys.readouterr().out
+    assert exit_code == 0
+    assert "stub-zscore-v0" in out
 
 
 @pytest.mark.synthetic

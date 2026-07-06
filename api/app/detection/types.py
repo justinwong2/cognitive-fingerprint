@@ -1,16 +1,14 @@
-"""The streaming detector seam.
+"""Streaming detector seam and tier result types.
 
 A ``Detector`` sees one user's days one at a time, in date order, with no
-look-ahead — mirroring production and mechanically blocking future-peeking when
-the real M3 detector plugs into this same protocol. The harness is responsible
-for feeding days in order and never handing a detector a future day.
+look-ahead, mirroring the future production path and the synthetic harness.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Protocol, runtime_checkable
+from typing import Mapping, Protocol, runtime_checkable
 
 from app.routes.daily_features import DailyFeatureVectorRequest
 
@@ -29,6 +27,15 @@ class TierState:
 
     tier: Tier
     composite_z: float
+
+
+@dataclass(frozen=True)
+class DetectionResult(TierState):
+    """Extensible detector result; the harness currently reads only ``tier``."""
+
+    drifting_feature_groups: tuple[str, ...] = ()
+    per_feature_cusum_levels: Mapping[str, float] = field(default_factory=dict)
+    open_episode_id: str | None = None
 
 
 @runtime_checkable

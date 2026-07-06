@@ -12,7 +12,7 @@ from math import ceil
 from statistics import median
 from typing import TypedDict
 
-from app.synthetic.detector import Tier
+from app.detection.types import Tier
 
 TierTimeline = list[tuple[date, Tier]]
 
