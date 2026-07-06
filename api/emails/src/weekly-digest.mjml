@@ -1,0 +1,71 @@
+<mjml>
+  <mj-head>
+    <mj-title>{{ display_name }}'s weekly steadiness check-in</mj-title>
+    <mj-preview>A weekly reminder that monitoring is active and caregiver sharing can be managed.</mj-preview>
+    <mj-attributes>
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
+      <mj-text font-size="16px" line-height="25px" color="#263546" />
+      <mj-button font-family="Arial, Helvetica, sans-serif" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="#F3F6F8" width="640px">
+    <mj-section padding="28px 24px 0 24px">
+      <mj-column>
+        <mj-table padding="0">
+          <tr>
+            <td style="width:52px;height:52px;border-radius:14px;background:#102A43;color:#FFFFFF;font-size:18px;font-weight:700;text-align:center;vertical-align:middle;">CF</td>
+            <td style="padding-left:14px;vertical-align:middle;">
+              <div style="font-size:12px;line-height:16px;color:#536273;text-transform:uppercase;letter-spacing:0.08em;font-weight:700;">Cognitive Fingerprint</div>
+              <div style="font-size:16px;line-height:22px;color:#102A43;font-weight:700;">Weekly steadiness check-in</div>
+            </td>
+          </tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#FFFFFF" border="1px solid #D7DDE5" border-radius="12px" padding="34px 32px 12px 32px">
+      <mj-column>
+        <mj-text font-size="13px" line-height="18px" letter-spacing="0.08em" color="#2F80A7" text-transform="uppercase" font-weight="700" padding="0 0 10px 0">
+          Weekly reminder
+        </mj-text>
+        <mj-text font-size="28px" line-height="35px" color="#111827" font-weight="700" padding="0 0 16px 0">
+          {{ status_heading }}
+        </mj-text>
+        <mj-text padding="0 0 20px 0">
+          {{ status_body }}
+        </mj-text>
+
+        <mj-table padding="0 0 22px 0">
+          <tr>
+            <td style="background:#F7FAFC;border:1px solid #D7E2EA;border-radius:10px;padding:16px 18px;">
+              <div style="font-size:13px;line-height:18px;color:#536273;text-transform:uppercase;letter-spacing:0.06em;font-weight:700;padding-bottom:8px;">Consent reminder</div>
+              {% if caregiver_display_name %}
+              <div style="font-size:15px;line-height:24px;color:#263546;">Monitoring is on. {{ caregiver_display_name }} can view your shared dashboard. You can manage or turn off access any time.</div>
+              {% else %}
+              <div style="font-size:15px;line-height:24px;color:#263546;">Monitoring is on. No caregiver access is currently shared. You can add or turn off sharing any time.</div>
+              {% endif %}
+            </td>
+          </tr>
+        </mj-table>
+
+        <mj-button href="{{ dashboard_url }}" background-color="#214F7A" color="#FFFFFF" font-size="15px" font-weight="700" border-radius="8px" padding="0 0 28px 0" inner-padding="15px 26px">
+          View your dashboard
+        </mj-button>
+
+        <mj-divider border-width="1px" border-color="#E5E9EF" padding="0 0 20px 0" />
+
+        <mj-text font-size="14px" line-height="22px" color="#536273" padding="0 0 16px 0">
+          This is <strong>not a diagnosis</strong>. It is a quiet check-in against your own usual patterns.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section padding="18px 24px 28px 24px">
+      <mj-column>
+        <mj-text align="center" font-size="12px" line-height="18px" color="#7A8694" padding="0">
+          Raw words typed, key sequences, and mouse coordinates stay on this device.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

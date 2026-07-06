@@ -143,6 +143,7 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo, implemented |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat), implemented |
 | `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Send a Tier 2 caregiver alert email for demo/testing, implemented |
+| `POST` | `/v1/demo/send-weekly-digest` | Demo-only | Send the weekly user consent-reminder digest for demo/testing, implemented |
 | `POST` | `/v1/demo/invite-caregiver` | Demo-only | Mint a caregiver magic link, grant consent, and email the link, implemented |
 | `POST` | `/v1/demo/revoke-caregiver-access` | Demo-only | Soft-revoke a user's caregiver access tokens, implemented |
 | `GET` | `/caregiver/{token}` | Magic-link token | Server-rendered read-only caregiver dashboard, implemented |

@@ -1,6 +1,6 @@
 # Plan — Milestone 5: Caregiver Loop, Consent, and Access
 
-Status: Parts A (consent gate) and B (caregiver access) built; weekly digest still pending (§8)
+Status: Complete for hackathon M5 demo scope — consent gate, caregiver access, revoke, and weekly digest demo trigger built
 Date: 2026-07-07
 Owner: ppeixinn
 Source: `cognitive-fingerprint-design-doc.md` §16 (M5); `docs/DATA_GOVERNANCE.md` (Consent
@@ -17,9 +17,9 @@ Scope of this plan is the two unbuilt M5 pieces the team picked up:
 1. **First-run consent gate** (desktop) — addressed to the user; blocks capture/upload until accepted.
 2. **Caregiver invite → magic-link read-only dashboard + revoke** (API + server-rendered HTML).
 
-The Tier 2 caregiver email, dedup/cooldown, and the gentle Tier 2 desktop notification
-(with sharing disclosure) already landed. The **weekly digest email** (§16 M5) and any
-production multi-user auth are **out of scope here** (see §8).
+The Tier 2 caregiver email, dedup/cooldown, gentle Tier 2 desktop notification
+(with sharing disclosure), and weekly user digest demo trigger have landed. Any
+production multi-user auth remains **out of scope here** (see §8).
 
 **Done when:**
 
@@ -118,6 +118,16 @@ user revokes
   - `POST /v1/demo/invite-caregiver` (mint + upsert mapping consent + send email; return the link for local demo). `POST /v1/demo/revoke-caregiver-access` (soft-revoke). Both behind `_require_demo_enabled`.
 - **B6 — Register routes** in `app/main.py` (caregiver HTML router always on; demo router already registered).
 
+### Part C — Weekly digest (API demo trigger)
+
+- **C1 — Digest renderer + sender.** `app/notifications/digest.py`,
+  `app/notifications/templates/weekly_digest.html`
+  - Sends the monitored person a calm weekly check-in via the configured email provider.
+  - Includes monitoring-on and caregiver-sharing reminder; no raw metrics or detailed trend data in email.
+- **C2 — Demo endpoint.** `app/routes/demo.py`
+  - `POST /v1/demo/send-weekly-digest` schedules the digest through FastAPI background tasks.
+  - Demo-gated behind `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`.
+
 ## 5. Doc updates required
 
 - **`docs/API.md`** — add `GET /caregiver/{token}`, `POST /v1/demo/invite-caregiver`,
@@ -156,8 +166,8 @@ Run `bash ./scripts/check.sh --skip-install` for the cross-cutting gate before f
 
 ## 8. Explicitly OUT of scope for this plan
 
-- Weekly digest email (the remaining M5 §16 bullet) — separate slice.
 - Production user authentication / multi-tenant accounts; a real (non-demo) invite onboarding path.
+- Production scheduler/orchestration for weekly digest cadence; M5 exposes a manual demo trigger.
 - A standalone web frontend or lifting the Electron renderer to the browser (roadmap).
 - Detection-results persistence / the full `DashboardSummary` contract (M4) — the caregiver page recomputes from stored vectors like `self-status`.
 - Retention/deletion policy beyond soft-revoke.

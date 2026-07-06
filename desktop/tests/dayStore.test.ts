@@ -105,6 +105,7 @@ describe("day-state store and rollup", () => {
           active_minutes: 2,
           session_count: 2,
           session_length_mean_minutes: 1,
+          routine_variability: 0,
         },
       },
       quality: {

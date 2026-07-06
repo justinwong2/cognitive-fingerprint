@@ -22,10 +22,14 @@ describe("createConsentController", () => {
     await rm(userDataPath, { recursive: true, force: true });
   });
 
-  function controller(startCapturePipeline: () => void) {
+  function controller(
+    startCapturePipeline: () => void,
+    inviteCaregiver?: Parameters<typeof createConsentController>[0]["inviteCaregiver"],
+  ) {
     return createConsentController({
       store: new JsonConsentStore({ userDataPath }),
       startCapturePipeline,
+      inviteCaregiver,
     });
   }
 
@@ -76,5 +80,40 @@ describe("createConsentController", () => {
     expect(decision.status).toBe("declined");
     expect(start).not.toHaveBeenCalled();
     expect((await new JsonConsentStore({ userDataPath }).read())?.status).toBe("declined");
+  });
+
+  it("sends a caregiver invite when caregiver sharing consent is included", async () => {
+    const start = vi.fn();
+    const inviteCaregiver = vi.fn().mockResolvedValue({
+      user_id: "usr_demo_001",
+      magic_link_url: "http://localhost:8000/caregiver/token",
+      accepted: true,
+    });
+    const consent = controller(start, inviteCaregiver);
+
+    const decision = await consent.grant({
+      display_name: "ppeixinn",
+      age_range: "60_69",
+      caregiver: {
+        display_name: "Mum",
+        email: "caregiver@example.test",
+        sharing_consent: true,
+      },
+    });
+
+    expect(inviteCaregiver).toHaveBeenCalledWith({
+      display_name: "ppeixinn",
+      age_range: "60_69",
+      caregiver: {
+        display_name: "Mum",
+        email: "caregiver@example.test",
+        sharing_consent: true,
+      },
+    });
+    expect(decision.caregiver_invite).toEqual({
+      attempted: true,
+      accepted: true,
+      magic_link_url: "http://localhost:8000/caregiver/token",
+    });
   });
 });

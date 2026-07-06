@@ -22,6 +22,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # 2) Application layer: copy source and install the project itself.
 COPY app ./app
+COPY config ./config
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 

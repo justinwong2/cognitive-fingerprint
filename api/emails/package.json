@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Build-time only: compiles MJML email sources into the static HTML shipped in api/app/notifications/templates. Not part of the Python runtime.",
   "scripts": {
-    "build": "mjml src/tier2-alert.mjml -o ../app/notifications/templates/tier2_alert.html && mjml src/caregiver-invite.mjml -o ../app/notifications/templates/caregiver_invite.html"
+    "build": "mjml src/tier2-alert.mjml -o ../app/notifications/templates/tier2_alert.html && mjml src/caregiver-invite.mjml -o ../app/notifications/templates/caregiver_invite.html && mjml src/weekly-digest.mjml -o ../app/notifications/templates/weekly_digest.html"
   },
   "devDependencies": {
     "mjml": "^4.15.3"

@@ -39,7 +39,8 @@ let selfStatusPollRegistration: SelfStatusPollRegistration | undefined;
 
 export async function createMainWindow(): Promise<BrowserWindow> {
   const preloadPath = path.join(currentDirectory, "../preload/index.cjs");
-  const mainWindow = new BrowserWindow(createMainWindowOptions(preloadPath));
+  const iconPath = path.resolve(currentDirectory, "../../src/renderer/assets/logo.png");
+  const mainWindow = new BrowserWindow(createMainWindowOptions(preloadPath, iconPath));
   const rendererDevServerUrl = getRendererDevServerUrl(process.env);
 
   if (rendererDevServerUrl) {
@@ -85,6 +86,11 @@ void app.whenReady().then(async () => {
   const consentController = createConsentController({
     store: new JsonConsentStore({ userDataPath }),
     startCapturePipeline,
+    inviteCaregiver: (setupProfile) =>
+      dailyFeatureRuntime.inviteCaregiver({
+        caregiver_email: setupProfile.caregiver?.email ?? "",
+        display_name: setupProfile.display_name,
+      }),
   });
   registerConsentIpc(consentController);
   await consentController.initialize();

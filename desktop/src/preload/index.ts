@@ -7,13 +7,14 @@ import {
 } from "../shared/ipcChannels";
 import type { LiveInputStats } from "../features/capture";
 import type { ConsentDecision } from "../main/consentIpc";
+import type { ConsentSetupProfile } from "../sync/consentStore";
 import type { DailyFeatureReadback, IngestDailyFeatureResponse } from "../sync/dailyFeatureClient";
 
 export interface CognitiveFingerprintRuntimeApi {
   status: "ready";
   consent: {
     getStatus: () => Promise<ConsentDecision>;
-    grant: () => Promise<ConsentDecision>;
+    grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
     decline: () => Promise<ConsentDecision>;
   };
   dailyFeatures: {
@@ -31,7 +32,8 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
   status: "ready",
   consent: {
     getStatus: () => ipcRenderer.invoke(CONSENT_CHANNELS.get) as Promise<ConsentDecision>,
-    grant: () => ipcRenderer.invoke(CONSENT_CHANNELS.grant) as Promise<ConsentDecision>,
+    grant: (setupProfile) =>
+      ipcRenderer.invoke(CONSENT_CHANNELS.grant, setupProfile) as Promise<ConsentDecision>,
     decline: () => ipcRenderer.invoke(CONSENT_CHANNELS.decline) as Promise<ConsentDecision>,
   },
   dailyFeatures: {

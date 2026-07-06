@@ -1,12 +1,22 @@
 import { ipcMain } from "electron";
 
 import { CONSENT_CHANNELS } from "../shared/ipcChannels";
-import { JsonConsentStore } from "../sync/consentStore";
+import { JsonConsentStore, type ConsentSetupProfile } from "../sync/consentStore";
+import type { InviteCaregiverResponse } from "../sync/dailyFeatureClient";
 
 export type ConsentDecisionStatus = "granted" | "declined" | "undecided";
 
 export interface ConsentDecision {
   status: ConsentDecisionStatus;
+  setup_profile?: ConsentSetupProfile;
+  caregiver_invite?: CaregiverInviteDecision;
+}
+
+export interface CaregiverInviteDecision {
+  attempted: boolean;
+  accepted: boolean;
+  magic_link_url?: string;
+  error?: string;
 }
 
 export interface ConsentControllerOptions {
@@ -17,13 +27,14 @@ export interface ConsentControllerOptions {
    * never double-starts the global input hook.
    */
   startCapturePipeline: () => void;
+  inviteCaregiver?: (setupProfile: ConsentSetupProfile) => Promise<InviteCaregiverResponse>;
 }
 
 export interface ConsentController {
   /** Reads persisted consent and starts the pipeline if already granted. */
   initialize: () => Promise<ConsentDecision>;
   getStatus: () => Promise<ConsentDecision>;
-  grant: () => Promise<ConsentDecision>;
+  grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
   decline: () => Promise<ConsentDecision>;
 }
 
@@ -46,7 +57,10 @@ export function createConsentController(options: ConsentControllerOptions): Cons
 
   const readDecision = async (): Promise<ConsentDecision> => {
     const state = await options.store.read();
-    return { status: state?.status ?? "undecided" };
+    return {
+      status: state?.status ?? "undecided",
+      ...(state?.setup_profile ? { setup_profile: state.setup_profile } : {}),
+    };
   };
 
   return {
@@ -60,10 +74,15 @@ export function createConsentController(options: ConsentControllerOptions): Cons
 
     getStatus: readDecision,
 
-    async grant(): Promise<ConsentDecision> {
-      const state = await options.store.write("granted");
+    async grant(setupProfile?: ConsentSetupProfile): Promise<ConsentDecision> {
+      const state = await options.store.write("granted", setupProfile);
       startPipelineOnce();
-      return { status: state.status };
+      const caregiverInvite = await maybeInviteCaregiver(options, state.setup_profile);
+      return {
+        status: state.status,
+        ...(state.setup_profile ? { setup_profile: state.setup_profile } : {}),
+        ...(caregiverInvite ? { caregiver_invite: caregiverInvite } : {}),
+      };
     },
 
     async decline(): Promise<ConsentDecision> {
@@ -73,6 +92,31 @@ export function createConsentController(options: ConsentControllerOptions): Cons
   };
 }
 
+async function maybeInviteCaregiver(
+  options: ConsentControllerOptions,
+  setupProfile: ConsentSetupProfile | undefined,
+): Promise<CaregiverInviteDecision | undefined> {
+  const caregiver = setupProfile?.caregiver;
+  if (!setupProfile || !caregiver || !options.inviteCaregiver) {
+    return undefined;
+  }
+
+  try {
+    const response = await options.inviteCaregiver(setupProfile);
+    return {
+      attempted: true,
+      accepted: response.accepted,
+      magic_link_url: response.magic_link_url,
+    };
+  } catch (error) {
+    return {
+      attempted: true,
+      accepted: false,
+      error: error instanceof Error ? error.message : "Caregiver invite failed.",
+    };
+  }
+}
+
 export interface ConsentIpcRegistration {
   controller: ConsentController;
 }
@@ -80,7 +124,9 @@ export interface ConsentIpcRegistration {
 /** Wires the consent controller to the renderer over IPC. */
 export function registerConsentIpc(controller: ConsentController): ConsentIpcRegistration {
   ipcMain.handle(CONSENT_CHANNELS.get, async () => controller.getStatus());
-  ipcMain.handle(CONSENT_CHANNELS.grant, async () => controller.grant());
+  ipcMain.handle(CONSENT_CHANNELS.grant, async (_event, setupProfile?: ConsentSetupProfile) =>
+    controller.grant(setupProfile),
+  );
   ipcMain.handle(CONSENT_CHANNELS.decline, async () => controller.decline());
   return { controller };
 }

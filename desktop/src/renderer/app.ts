@@ -1,5 +1,6 @@
 import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeatureClient";
 import { type ConsentBridge, mountConsentGate } from "./consent";
+import logoUrl from "./assets/logo.png";
 
 export const desktopRendererToolingStatus = "ready" as const;
 
@@ -79,6 +80,7 @@ export function renderDailyFeatureMarkup(vector: DailyFeatureVector): string {
           ["Active minutes", usage.active_minutes, "min"],
           ["Sessions", usage.session_count, ""],
           ["Session mean", usage.session_length_mean_minutes, "min"],
+          ["Routine variability", usage.routine_variability, ""],
         ])}
       </div>
     </section>
@@ -140,9 +142,12 @@ export function renderDashboard(root: HTMLElement): void {
   root.innerHTML = `
     <main class="app-shell">
       <section class="dashboard-header" aria-labelledby="app-title">
-        <div>
-          <p class="eyebrow">Local desktop pipeline</p>
-          <h1 id="app-title">Cognitive Fingerprint</h1>
+        <div class="brand-lockup">
+          <img class="brand-mark brand-mark-compact" src="${logoUrl}" alt="" />
+          <div>
+            <p class="eyebrow">Local desktop pipeline</p>
+            <h1 id="app-title">Cognitive Fingerprint</h1>
+          </div>
         </div>
         <p class="status">${getRuntimeStatusText()}</p>
       </section>

@@ -22,6 +22,19 @@ describe("consent screen markup", () => {
     expect(markup).toContain("Not now");
   });
 
+  it("collects only minimal setup and optional caregiver-sharing fields", () => {
+    const markup = renderConsentMarkup();
+
+    expect(markup).toContain("Display name");
+    expect(markup).toContain("Age range");
+    expect(markup).toContain("Caregiver name");
+    expect(markup).toContain("Caregiver email");
+    expect(markup).toContain("Relationship");
+    expect(markup).toContain("read-only access and high-confidence alerts");
+    expect(markup).not.toContain("Date of birth");
+    expect(markup).not.toContain("Medical history");
+  });
+
   it("stays non-diagnostic in its copy", () => {
     const markup = renderConsentMarkup().replace(/\s+/g, " ").toLowerCase();
 

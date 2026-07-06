@@ -261,6 +261,29 @@ derives `{user_id}:tier_2:demo` when no explicit key is supplied.
 
 Alert copy must avoid diagnostic wording.
 
+## WeeklyDigestEmail
+
+Email-only payload for the recurring monitored-person consent reminder. It is not persisted
+as a separate schema in M5; delivery uses the configured email provider and any operational
+send state belongs in logs/provider records.
+
+```json
+{
+  "user_email": "user@example.com",
+  "user_id": "usr_demo_001",
+  "display_name": "Mum",
+  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo",
+  "tier": "tier_0",
+  "duration_weeks": 1,
+  "signal_labels": ["Overall steadiness"],
+  "caregiver_display_name": "Alex"
+}
+```
+
+The email content must remind the monitored person that monitoring is active and whether
+caregiver dashboard sharing is active. It may include a single Tier 1 soft line, but must
+not include raw statistics, raw feature names, or diagnostic/alarm language.
+
 ## DashboardSummary
 
 Status: **planned, not yet implemented.** Backing endpoint

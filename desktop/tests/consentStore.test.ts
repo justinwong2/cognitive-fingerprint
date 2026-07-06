@@ -34,6 +34,40 @@ describe("JsonConsentStore", () => {
     expect(await store.read()).toEqual(written);
   });
 
+  it("round-trips a minimal setup profile locally", async () => {
+    const store = new JsonConsentStore({
+      userDataPath,
+      now: () => new Date("2026-07-07T10:00:00.000Z"),
+    });
+
+    const written = await store.write("granted", {
+      display_name: " ppeixinn ",
+      age_range: "60_69",
+      caregiver: {
+        display_name: " Mum ",
+        email: " caregiver@example.test ",
+        relationship: " daughter ",
+        sharing_consent: true,
+      },
+    });
+
+    expect(written).toEqual({
+      status: "granted",
+      decided_at: "2026-07-07T10:00:00.000Z",
+      setup_profile: {
+        display_name: "ppeixinn",
+        age_range: "60_69",
+        caregiver: {
+          display_name: "Mum",
+          email: "caregiver@example.test",
+          relationship: "daughter",
+          sharing_consent: true,
+        },
+      },
+    });
+    expect(await store.read()).toEqual(written);
+  });
+
   it("overwrites a previous decision", async () => {
     const store = new JsonConsentStore({ userDataPath });
 

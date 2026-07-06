@@ -20,6 +20,7 @@ from app.notifications.caregivers import (
     CaregiverMapping,
     get_caregiver_directory,
 )
+from app.notifications.digest import DigestTier, send_weekly_digest
 from app.notifications.invite import send_caregiver_invite
 from app.notifications.publisher import Tier2AlertEvent, publish_tier2_alert
 from app.routes.daily_features import DailyFeatureVectorRequest
@@ -325,6 +326,56 @@ def send_tier2_alert_demo(
         provider=settings.email_provider,
         dedup_key=dedup_key,
     )
+
+
+# --------------------------------------------------------------------------------------
+# Demo weekly digest email
+# --------------------------------------------------------------------------------------
+
+
+class SendWeeklyDigestRequest(BaseModel):
+    user_email: EmailStr
+    user_id: str = Field(default="usr_demo_001", max_length=100)
+    display_name: str = Field(default="Mum", max_length=100)
+    dashboard_url: str = Field(default="https://cognitive-fingerprint.local/dashboard/demo")
+    tier: DigestTier = "tier_0"
+    duration_weeks: int = Field(default=1, ge=1, le=52)
+    signal_labels: list[str] = Field(default_factory=lambda: ["Overall steadiness"])
+    caregiver_display_name: str | None = Field(default=None, max_length=100)
+
+
+class SendWeeklyDigestResponse(BaseModel):
+    accepted: bool
+    provider: str
+
+
+@router.post(
+    "/send-weekly-digest",
+    response_model=SendWeeklyDigestResponse,
+    dependencies=[Depends(_require_demo_enabled)],
+)
+def send_weekly_digest_demo(
+    payload: SendWeeklyDigestRequest,
+    background_tasks: BackgroundTasks,
+    settings: Settings = Depends(get_settings),
+) -> SendWeeklyDigestResponse:
+    """Demo/test-only trigger for the weekly user consent reminder email."""
+    background_tasks.add_task(
+        send_weekly_digest,
+        user_email=str(payload.user_email),
+        display_name=payload.display_name,
+        dashboard_url=payload.dashboard_url,
+        tier=payload.tier,
+        duration_weeks=payload.duration_weeks,
+        signal_labels=payload.signal_labels,
+        caregiver_display_name=payload.caregiver_display_name,
+        settings=settings,
+    )
+    logger.info(
+        "demo_weekly_digest_accepted",
+        extra={"provider": settings.email_provider, "user_id": payload.user_id},
+    )
+    return SendWeeklyDigestResponse(accepted=True, provider=settings.email_provider)
 
 
 # --------------------------------------------------------------------------------------

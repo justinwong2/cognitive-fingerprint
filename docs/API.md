@@ -53,6 +53,7 @@ Do not return stack traces or sensitive validation details to clients.
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift, implemented |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip, implemented |
 | `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Local/demo only | Send a Tier 2 caregiver alert email for demo/testing |
+| `POST` | `/v1/demo/send-weekly-digest` | Demo-only | Local/demo only | Send the weekly user digest/consent reminder for demo/testing |
 
 ## `GET /health`
 
@@ -309,6 +310,37 @@ Postgres; otherwise local tests fall back to an in-process repository.
 Email content follows the alert copy rules in `cognitive-fingerprint-design-doc.md` §7a: plain-language
 signal names, states the duration, includes the non-diagnosis/confound disclaimer in the body, a single
 non-alarming call to action, and never uses the words "decline", "dementia", "cognitive", or "impairment".
+
+## `POST /v1/demo/send-weekly-digest`
+
+Schedules the weekly user digest email for demo/testing purposes only. This is the
+anti-covert consent reminder: it is sent to the monitored person, states that monitoring
+is on, reminds them whether caregiver dashboard sharing is active, and links back to the
+dashboard. Available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`; returns
+`404` otherwise.
+
+Request body:
+
+```json
+{
+  "user_email": "user@example.com",
+  "user_id": "usr_demo_001",
+  "display_name": "Mum",
+  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo",
+  "tier": "tier_0",
+  "duration_weeks": 1,
+  "signal_labels": ["Overall steadiness"],
+  "caregiver_display_name": "Alex"
+}
+```
+
+Only `user_email` is required; other fields default as shown above. `tier` may be `tier_0`
+or `tier_1`. Tier 1 adds a single soft line to the digest and still avoids diagnostic or
+alarm language. The response confirms FastAPI accepted the background task:
+
+```json
+{ "accepted": true, "provider": "mailpit" }
+```
 
 ## `POST /v1/demo/invite-caregiver`
 

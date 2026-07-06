@@ -15,7 +15,7 @@ This document is the source of truth for runtime configuration. The project is c
 | Variable | Default | Required | Scope | Purpose |
 |----------|---------|----------|-------|---------|
 | `APP_ENV` | `local` | Yes | Desktop, API | Selects runtime mode |
-| `API_BASE_URL` | `http://localhost:8080` | Yes | Desktop | API origin for upload and dashboard calls through the local reverse proxy |
+| `API_BASE_URL` | `http://localhost:8000` | Yes | Desktop | API origin for upload and dashboard calls through the local reverse proxy |
 | `DATABASE_URL` | None | Yes | API | Postgres connection string |
 | `INGESTION_AUTH_SECRET` | None | Yes | Desktop, API | Shared secret or temporary device-auth credential for hackathon ingestion |
 | `EMAIL_PROVIDER` | `mailpit` | No | API | Email backend. Supported values include `mailpit` for local capture and `ses` for real delivery |
@@ -108,7 +108,7 @@ bash ./scripts/check.sh
 bash ./scripts/check.sh --skip-install
 ```
 
-The local compose stack exposes Nginx at `http://localhost:8080`; the API container
+The local compose stack exposes Nginx at `http://localhost:8000`; the API container
 listens on `8000` inside the compose network.
 
 Local database URLs:

@@ -54,7 +54,7 @@ Add migration commands when database migrations land.
 app/routes/          API endpoints
 app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers, episodes
 app/db/              Persistence models and repositories
-app/notifications/   Alert publisher, caregiver directory + access tokens, dedup, invite/email adapter
+app/notifications/   Alert publisher, caregiver directory + access tokens, dedup, digest/invite/email adapters
 app/synthetic/       Synthetic world generator, evaluation harness, demo seeding
 app/main.py          FastAPI app factory and `/health` endpoint
 emails/              Build-time-only Node workspace: MJML source -> compiled HTML
@@ -153,6 +153,8 @@ Future API tests should cover:
   `config/detection.yaml`.
 - Alert dedup prevents repeated emails for the same episode.
 - Demo endpoints are disabled when flags are off.
+- Weekly digest copy reminds the monitored person that monitoring is active and whether
+  caregiver sharing is active, without exposing raw metrics in email.
 
 ## Related Files
 

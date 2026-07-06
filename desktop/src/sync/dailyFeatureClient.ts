@@ -51,6 +51,18 @@ export interface SelfStatusReadback {
   caregiver_disclosure: CaregiverDisclosure;
 }
 
+export interface InviteCaregiverRequest {
+  user_id?: string;
+  caregiver_email: string;
+  display_name: string;
+}
+
+export interface InviteCaregiverResponse {
+  user_id: string;
+  magic_link_url: string;
+  accepted: boolean;
+}
+
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export interface DailyFeatureClientConfig {
@@ -65,6 +77,7 @@ export interface DailyFeatureClient {
   sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
   fetchSelfStatus: () => Promise<SelfStatusReadback>;
+  inviteCaregiver: (payload: InviteCaregiverRequest) => Promise<InviteCaregiverResponse>;
 }
 
 export class DailyFeatureClientError extends Error {
@@ -103,6 +116,7 @@ export function createCannedDailyFeatureVector(now = new Date()): DailyFeatureVe
         active_minutes: 96,
         session_count: 4,
         session_length_mean_minutes: 24,
+        routine_variability: 0.18,
       },
     },
     quality: {
@@ -125,7 +139,7 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
       throw new DailyFeatureClientError("INGESTION_AUTH_SECRET is required to send a vector.");
     }
 
-    const response = await fetchImpl(`${baseUrl}/v1/ingest/daily-features`, {
+    const response = await fetchApi(fetchImpl, `${baseUrl}/v1/ingest/daily-features`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${config.ingestionSecret}`,
@@ -145,7 +159,8 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
     },
 
     async fetchLatestDailyFeature(): Promise<DailyFeatureReadback> {
-      const response = await fetchImpl(
+      const response = await fetchApi(
+        fetchImpl,
         `${baseUrl}/v1/users/${DEMO_USER_ID}/daily-features/latest`,
         { method: "GET" },
       );
@@ -154,13 +169,44 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
     },
 
     async fetchSelfStatus(): Promise<SelfStatusReadback> {
-      const response = await fetchImpl(`${baseUrl}/v1/users/${DEMO_USER_ID}/self-status`, {
-        method: "GET",
-      });
+      const response = await fetchApi(
+        fetchImpl,
+        `${baseUrl}/v1/users/${DEMO_USER_ID}/self-status`,
+        {
+          method: "GET",
+        },
+      );
 
       return parseJsonResponse<SelfStatusReadback>(response);
     },
+
+    async inviteCaregiver(payload: InviteCaregiverRequest): Promise<InviteCaregiverResponse> {
+      const response = await fetchApi(fetchImpl, `${baseUrl}/v1/demo/invite-caregiver`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          user_id: payload.user_id ?? DEMO_USER_ID,
+          caregiver_email: payload.caregiver_email,
+          display_name: payload.display_name,
+        }),
+      });
+
+      return parseJsonResponse<InviteCaregiverResponse>(response);
+    },
   };
+}
+
+async function fetchApi(fetchImpl: FetchLike, url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchImpl(url, init);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "network request failed";
+    throw new DailyFeatureClientError(
+      `Could not reach API at ${url}. Check API_BASE_URL and whether Docker/nginx is running. (${detail})`,
+    );
+  }
 }
 
 export function hasProhibitedRawFields(value: unknown): boolean {

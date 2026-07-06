@@ -113,6 +113,11 @@ local pipeline only. Declining leaves the global input hook, upload buffer, and 
 polling stopped; the person can turn monitoring on later from the same screen. This is
 separate from caregiver-notification consent (`caregiver_mappings.consent` in the API).
 
+The weekly user digest is the recurring consent reminder. It goes to the monitored person,
+not the caregiver, and says monitoring is on, whether caregiver dashboard sharing is active,
+and where to manage the dashboard/access. It must contain only plain-language status copy and
+links, not raw metrics or detailed trend data.
+
 ### Caregiver access (magic-link tokens)
 
 A caregiver's read-only dashboard access is granted by an unguessable magic-link token — the

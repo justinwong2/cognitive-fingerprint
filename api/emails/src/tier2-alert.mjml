@@ -3,50 +3,135 @@
     <mj-title>An update about {{ display_name }}'s steadiness patterns</mj-title>
     <mj-preview>A gentle note worth a conversation — not a diagnosis.</mj-preview>
     <mj-attributes>
-      <mj-all font-family="Georgia, 'Times New Roman', serif" />
-      <mj-text font-size="16px" line-height="26px" color="#3A3E3B" />
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
+      <mj-text font-size="16px" line-height="25px" color="#263546" />
+      <mj-button font-family="Arial, Helvetica, sans-serif" />
     </mj-attributes>
   </mj-head>
-  <mj-body background-color="#EFEAE1" width="560px">
-    <mj-section background-color="#FAF8F3" border-radius="12px" padding="40px 32px">
+  <mj-body background-color="#F2F5F7" width="640px">
+    <mj-section padding="28px 24px 0 24px">
       <mj-column>
-        <mj-text font-size="13px" letter-spacing="0.06em" color="#8AA399" text-transform="uppercase" padding-bottom="8px">
-          A steadiness check-in
-        </mj-text>
+        <mj-table padding="0">
+          <tr>
+            <td style="width:52px;height:52px;border-radius:14px;background:#173C36;color:#FFFFFF;font-size:18px;font-weight:700;text-align:center;vertical-align:middle;">
+              S
+            </td>
+            <td style="padding-left:14px;vertical-align:middle;">
+              <div style="font-size:12px;line-height:16px;color:#536273;text-transform:uppercase;letter-spacing:0.08em;font-weight:700;">
+                Steadiness check-in
+              </div>
+              <div style="font-size:16px;line-height:22px;color:#173C36;font-weight:700;">
+                Personal-baseline update
+              </div>
+            </td>
+          </tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
 
-        <mj-text font-size="21px" line-height="30px" color="#3A3E3B" padding-bottom="16px">
+    <mj-section background-color="#173C36" border-radius="12px 12px 0 0" padding="30px 32px 24px 32px">
+      <mj-column>
+        <mj-text font-size="12px" line-height="16px" letter-spacing="0.08em" color="#B9D7CF" text-transform="uppercase" font-weight="700" padding="0 0 10px 0">
+          Worth a conversation
+        </mj-text>
+        <mj-text font-size="27px" line-height="34px" color="#FFFFFF" font-weight="700" padding="0 0 12px 0">
           An update about {{ display_name }}'s steadiness patterns
         </mj-text>
-
-        <mj-text padding-bottom="16px">
-          Over the past {{ duration_weeks }} weeks, several of {{ display_name }}'s computer-use patterns
-          &mdash; {{ signal_list }} &mdash; have shown a sustained change from their personal baseline.
+        <mj-text font-size="16px" line-height="25px" color="#DDECE8" padding="0">
+          Over the past {{ duration_weeks }} weeks, several computer-use patterns have shown a sustained change from {{ display_name }}'s personal baseline.
         </mj-text>
+      </mj-column>
+    </mj-section>
 
-        <mj-text padding-bottom="16px">
-          This is <strong>not a diagnosis</strong>; things like stress, medication, or illness can cause
-          similar changes. Because the change has persisted across multiple signals, we think it's worth
-          a gentle conversation, and possibly a routine check-up.
+    <mj-section background-color="#FFFFFF" border-left="1px solid #D7DDE5" border-right="1px solid #D7DDE5" padding="28px 32px 8px 32px">
+      <mj-column>
+        <mj-table padding="0 0 22px 0">
+          <tr>
+            <td style="background:#EEF8F5;border:1px solid #CFE5DF;border-left:5px solid #2E8C7B;border-radius:10px;padding:18px 20px;">
+              <div style="font-size:12px;line-height:16px;color:#49635E;text-transform:uppercase;letter-spacing:0.06em;font-weight:700;padding-bottom:7px;">
+                Personal-baseline signal
+              </div>
+              <div style="font-size:21px;line-height:29px;color:#173C36;font-weight:700;">
+                Sustained change across {{ signal_list }}
+              </div>
+            </td>
+          </tr>
+        </mj-table>
+
+        <mj-text font-size="13px" line-height="18px" color="#536273" padding="0 0 10px 0" text-transform="uppercase" letter-spacing="0.06em" font-weight="700">
+          Signals included
         </mj-text>
+        <mj-table padding="0 0 24px 0">
+          <tr>
+            <td>
+              {% for label in signal_labels %}
+              <span style="display:inline-block;background:#F7FAFC;border:1px solid #D7E2EA;border-radius:999px;color:#263546;font-size:14px;line-height:18px;margin:0 6px 8px 0;padding:8px 12px;font-weight:700;">{{ label }}</span>
+              {% endfor %}
+            </td>
+          </tr>
+        </mj-table>
+
+        <mj-table padding="0 0 24px 0">
+          <tr>
+            <td style="background:#FFF8E8;border:1px solid #F0D8A6;border-radius:10px;padding:17px 19px;">
+              <div style="font-size:16px;line-height:25px;color:#3E3320;">
+                This is <strong>not a diagnosis</strong>; things like stress, medication, or illness can cause similar changes. Because the change has persisted across multiple signals, we think it's worth a gentle conversation, and possibly a routine check-up.
+              </div>
+            </td>
+          </tr>
+        </mj-table>
 
         <mj-button
           href="{{ dashboard_url }}"
-          background-color="#8AA399"
+          background-color="#214F7A"
           color="#FFFFFF"
           font-size="15px"
+          font-weight="700"
           border-radius="8px"
-          padding="8px 0 24px 0"
-          inner-padding="14px 28px"
+          padding="0 0 28px 0"
+          inner-padding="15px 26px"
         >
           View the dashboard
         </mj-button>
 
-        <mj-divider border-width="1px" border-color="#E4DFD4" padding="0 0 20px 0" />
+        <mj-raw>{% if include_review_context %}</mj-raw>
+        <mj-text padding="0 0 24px 0">
+          <div style="background:#F7F8FA;border:1px solid #D8DEE4;border-radius:8px;padding:16px 18px;">
+            <div style="font-size:12px;line-height:18px;color:#65726F;text-transform:uppercase;letter-spacing:0.06em;padding-bottom:8px;">
+              Mailpit review context
+            </div>
+            <div style="font-size:14px;line-height:22px;color:#27312D;">
+              <strong>User:</strong> {{ display_name }} ({{ review_user_id }})<br />
+              <strong>Caregiver recipient:</strong> {{ review_caregiver_email }}<br />
+              <strong>Relationship context:</strong> opted-in caregiver for {{ display_name }}<br />
+              <strong>Alert key:</strong> {{ review_dedup_key }}<br />
+              <strong>Triggering metric groups:</strong>
+              {% for label in signal_labels %}{{ label }}{% if not loop.last %}, {% endif %}{% endfor %}
+            </div>
+          </div>
+        </mj-text>
+        <mj-raw>{% endif %}</mj-raw>
 
-        <mj-text font-size="13px" line-height="20px" color="#8A8F8B">
-          You're receiving this because {{ display_name }} has invited you to help keep an eye on their
+        <mj-divider border-width="1px" border-color="#E2E8E5" padding="0 0 18px 0" />
+
+        <mj-text font-size="13px" line-height="20px" color="#65726F" padding="0">
+          You're receiving this because {{ display_name }} invited you to help keep an eye on their
           steadiness patterns. You can view the same dashboard {{ display_name }} sees at any time.
         </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#FFFFFF" border-left="1px solid #D7DDE5" border-right="1px solid #D7DDE5" border-bottom="1px solid #D7DDE5" border-radius="0 0 12px 12px" padding="0 32px 28px 32px">
+      <mj-column>
+        <mj-table padding="0">
+          <tr>
+            <td style="background:#F7FAFC;border:1px solid #D7E2EA;border-radius:10px;padding:14px 16px;">
+              <div style="font-size:13px;line-height:20px;color:#536273;">
+                The dashboard uses aggregate rhythm and steadiness patterns only. It never shows what {{ display_name }} types.
+              </div>
+            </td>
+          </tr>
+        </mj-table>
       </mj-column>
     </mj-section>
   </mj-body>
