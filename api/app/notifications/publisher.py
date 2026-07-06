@@ -167,14 +167,26 @@ def publish_tier2_alert(
         )
         return AlertPublishResult(status="duplicate", sent=False, provider=settings.email_provider)
 
-    result = send_tier2_alert(
-        caregiver_email=event.caregiver_email,
-        display_name=event.display_name,
-        duration_weeks=event.duration_weeks,
-        signal_labels=event.signal_labels,
-        dashboard_url=event.dashboard_url,
-        settings=settings,
-    )
+    try:
+        result = send_tier2_alert(
+            caregiver_email=event.caregiver_email,
+            display_name=event.display_name,
+            duration_weeks=event.duration_weeks,
+            signal_labels=event.signal_labels,
+            dashboard_url=event.dashboard_url,
+            settings=settings,
+        )
+    except Exception:
+        # send_tier2_alert is contracted never to raise, but guard anyway: a
+        # reserved dedup key must never be left "queued", or it would silently
+        # block every future alert for that key. Record failure so retry is allowed.
+        # Use a generic message so a caregiver address can never leak via the error.
+        logger.warning("tier2_alert_publish_error", extra={"provider": settings.email_provider})
+        failure = EmailSendResult(sent=False, provider=settings.email_provider, error="send_error")
+        dedup_repository.record_failed(event, failure)
+        return AlertPublishResult(
+            status="failed", sent=False, provider=settings.email_provider, error="send_error"
+        )
 
     if result.sent:
         dedup_repository.record_sent(event, result)

@@ -31,14 +31,18 @@ def send_tier2_alert(
     Never raises: failures are reported in the result so callers (e.g. a live demo route)
     can degrade gracefully instead of surfacing a 500.
     """
-    subject, html_body = render_tier2_alert(
-        display_name=display_name,
-        duration_weeks=duration_weeks,
-        signal_labels=signal_labels,
-        dashboard_url=dashboard_url,
-    )
-    provider = get_email_provider(settings)
+    # Rendering and provider construction are inside the try on purpose: a bad
+    # template or a misconfigured EMAIL_PROVIDER must be reported in the result,
+    # not raised. Callers (e.g. the alert publisher) rely on this to avoid
+    # leaving a reserved dedup key stranded when setup fails.
     try:
+        subject, html_body = render_tier2_alert(
+            display_name=display_name,
+            duration_weeks=duration_weeks,
+            signal_labels=signal_labels,
+            dashboard_url=dashboard_url,
+        )
+        provider = get_email_provider(settings)
         provider.send(to=caregiver_email, subject=subject, html_body=html_body)
     except Exception as exc:  # reported to caller; never log the caregiver address
         logger.warning(

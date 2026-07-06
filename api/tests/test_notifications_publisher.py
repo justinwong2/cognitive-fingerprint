@@ -85,6 +85,32 @@ def test_publish_tier2_alert_allows_retry_after_failed_send() -> None:
 
 
 @pytest.mark.notifications
+def test_publish_tier2_alert_does_not_poison_dedup_key_when_send_raises() -> None:
+    # Regression: if send_tier2_alert raises after the dedup key is reserved, the
+    # record must be marked "failed" (retryable), never left stuck "queued" which
+    # would silently block every future alert for that key.
+    repository = InMemoryAlertDedupRepository()
+    settings = Settings(email_provider="mailpit")
+    event = _event()
+
+    with patch("app.notifications.publisher.send_tier2_alert") as send_mock:
+        send_mock.side_effect = [
+            RuntimeError("provider construction blew up"),
+            EmailSendResult(sent=True, provider="mailpit"),
+        ]
+
+        first = publish_tier2_alert(event=event, settings=settings, repository=repository)
+        record_after_failure = repository.get(event.dedup_key)
+        retried = publish_tier2_alert(event=event, settings=settings, repository=repository)
+
+    assert first.status == "failed"
+    assert record_after_failure is not None
+    assert record_after_failure.status == "failed"
+    assert retried.status == "sent"
+    assert send_mock.call_count == 2
+
+
+@pytest.mark.notifications
 @pytest.mark.privacy
 def test_publish_tier2_alert_never_logs_caregiver_email(
     caplog: pytest.LogCaptureFixture,
