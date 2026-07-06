@@ -1,10 +1,18 @@
 """Synthetic world generator.
 
 The generator is world-first: per-user baselines, per-user variance, and
-per-user loadings are sampled from config priors; a hidden AR(1) sluggishness
-state advances every calendar day; feature correlations and tired weeks emerge
-from that shared state. Presence is part of the world too: absent days emit no
-vector and thin days emit an unusable vector.
+per-user loadings are sampled from config priors; hidden AR(1) states advance
+every calendar day; feature correlations and tired weeks emerge from those
+shared states. Presence is part of the world too: absent days emit no vector
+and thin days emit an unusable vector.
+
+The latent space is a small factor model (M3 rework task B2): one global
+common-mode "energy" state plus per-domain wobble states. Each group's
+``day_state = w_global*global + w_domain*domain``. Drift is injected into the
+domain latents (motor + linguistic) with per-user loading jitter; illness and
+tired weeks are global-only. That makes decline domain-structured while
+confounds are common-mode - the structure the product hypothesis claims
+reality has.
 
 This module must never import from a detector/threshold module. The generator
 cannot be allowed to see how it is scored (design-doc section 14a).
@@ -30,7 +38,9 @@ SCHEMA_SOURCE = "synthetic_eval"
 # Metrics that are physically counts - emitted as rounded, non-negative values.
 _INTEGER_METRICS = frozenset({"pause_count", "movement_count", "session_count"})
 # Metrics bounded to the unit interval by construction.
-_UNIT_INTERVAL_METRICS = frozenset({"path_efficiency", "routine_variability"})
+_UNIT_INTERVAL_METRICS = frozenset(
+    {"path_efficiency", "routine_variability", "mattr", "semantic_coherence_global"}
+)
 # Usage fields depressed on thin days and short illnesses. Routine variability is
 # already bounded and stays as a noisy shape feature rather than a volume metric.
 _LOW_USAGE_METRICS = frozenset({"active_minutes", "session_count", "session_length_mean_minutes"})
@@ -46,18 +56,28 @@ class ConfoundKind(str, Enum):
     NONE = "none"
     HOLIDAY = "holiday"
     ILLNESS = "illness"
+    MOTOR_EXCURSION = "motor_excursion"
 
 
 @dataclass(frozen=True)
 class GroundTruthDay:
-    """Per-calendar-day generator truth, including days with no emitted vector."""
+    """Per-calendar-day generator truth, including days with no emitted vector.
+
+    ``*_observed`` fields are the superposed states an ideal metric-fusion
+    detector could at best recover (base wobble + drift/illness); eval-only
+    tooling such as the oracle bound must read ONLY those, never the clean
+    ``drift_component``.
+    """
 
     day_index: int
     date: date
-    base_hidden_state: float
+    global_state: float
+    global_observed: float
+    domain_states: dict[str, float]
+    domain_observed: dict[str, float]
     drift_component: float
     illness_component: float
-    total_hidden_state: float
+    excursion_component: float
     present: bool
     usable_day: bool
     confound_kind: ConfoundKind
@@ -76,6 +96,7 @@ class GeneratedUser:
     drift_onset_date: date | None
     drift_magnitude_sigma: float | None
     drift_ramp_days: int | None
+    drift_domain_loadings: dict[str, float]
     confound_kind: ConfoundKind
     confound_start_day: int | None
     confound_end_day: int | None
@@ -260,6 +281,15 @@ def _draw_confound_window(
             illness.duration_max_days,
         )
         return start, min(start + duration, config.cohort.duration_days)
+    if confound_kind == ConfoundKind.MOTOR_EXCURSION:
+        excursion = config.confounds.motor_excursion
+        start = _random_int_inclusive(rng, excursion.start_min_day, excursion.start_max_day)
+        duration = _random_int_inclusive(
+            rng,
+            excursion.duration_min_days,
+            excursion.duration_max_days,
+        )
+        return start, min(start + duration, config.cohort.duration_days)
     return None, None
 
 
@@ -294,18 +324,28 @@ def _generate_user(
     rng = _user_rng(master_seed, user_index)
     baseline, noise_sds, loadings = _draw_user_priors(config, rng)
     usage_rhythm = _sample_usage_rhythm(config, rng)
-    latent_state = rng.normal(0.0, config.latent_state.initial_sd)
+    latent_values = {
+        name: float(rng.normal(0.0, process.initial_sd))
+        for name, process in config.latent_states.items()
+    }
 
     if is_drift:
         drift_onset_day, drift_ramp_days, drift_components = _draw_drift_curve(config, rng)
         drift_onset_date = COHORT_START_DATE + timedelta(days=drift_onset_day)
         drift_magnitude_sigma: float | None = config.drift.magnitude_sigma
+        # Per-user drift loading jitter: decline is never a scripted
+        # proportional shift across domains (design-doc section 14a).
+        drift_domain_loadings = {
+            domain: max(0.0, mean_loading + float(rng.normal(0.0, config.drift.loading_user_sd)))
+            for domain, mean_loading in config.drift.domain_loadings.items()
+        }
     else:
         drift_onset_day = None
         drift_onset_date = None
         drift_magnitude_sigma = None
         drift_ramp_days = None
         drift_components = np.zeros(config.cohort.duration_days, dtype=np.float64)
+        drift_domain_loadings = {}
 
     confound_start_day, confound_end_day = _draw_confound_window(config, rng, confound_kind)
     if confound_kind == ConfoundKind.NONE:
@@ -318,10 +358,10 @@ def _generate_user(
     days: list[DailyFeatureVectorRequest] = []
     for day_index in range(config.cohort.duration_days):
         vector_date = COHORT_START_DATE + timedelta(days=day_index)
-        latent_state = config.latent_state.ar_coefficient * latent_state + rng.normal(
-            0.0,
-            config.latent_state.innovation_sd,
-        )
+        for name, process in config.latent_states.items():
+            latent_values[name] = process.ar_coefficient * latent_values[name] + float(
+                rng.normal(0.0, process.innovation_sd)
+            )
 
         present = _is_present(
             config,
@@ -332,6 +372,7 @@ def _generate_user(
         thin_day = _is_thin_day(config, rng) if present else False
         day_confound = ConfoundKind.NONE
         illness_component = 0.0
+        excursion_component = 0.0
 
         if confound_kind == ConfoundKind.HOLIDAY and _is_in_window(
             day_index,
@@ -355,18 +396,41 @@ def _generate_user(
             present = True
             thin_day = False
             illness_component = config.confounds.illness.magnitude_sigma
+        elif confound_kind == ConfoundKind.MOTOR_EXCURSION and _is_in_window(
+            day_index,
+            confound_start_day,
+            confound_end_day,
+        ):
+            # Presence is untouched: the user keeps working through a sprained
+            # wrist; only the affected domain degrades, then fully recovers.
+            day_confound = ConfoundKind.MOTOR_EXCURSION
+            excursion_component = config.confounds.motor_excursion.magnitude_sigma
 
         usable_day = present and not thin_day
         drift_component = float(drift_components[day_index])
-        total_hidden_state = float(latent_state + drift_component + illness_component)
+        global_state = latent_values["global"]
+        global_observed = global_state + illness_component
+        domain_states = {name: value for name, value in latent_values.items() if name != "global"}
+        excursion_domain = config.confounds.motor_excursion.domain
+        domain_observed = {
+            name: (
+                value
+                + drift_domain_loadings.get(name, 0.0) * drift_component
+                + (excursion_component if name == excursion_domain else 0.0)
+            )
+            for name, value in domain_states.items()
+        }
         ground_truth.append(
             GroundTruthDay(
                 day_index=day_index,
                 date=vector_date,
-                base_hidden_state=float(latent_state),
+                global_state=global_state,
+                global_observed=global_observed,
+                domain_states=domain_states,
+                domain_observed=domain_observed,
                 drift_component=drift_component,
                 illness_component=illness_component,
-                total_hidden_state=total_hidden_state,
+                excursion_component=excursion_component,
                 present=present,
                 usable_day=usable_day,
                 confound_kind=day_confound,
@@ -376,16 +440,22 @@ def _generate_user(
         if not present:
             continue
 
+        # Outlier days stay whole-day shocks applied to every metric's
+        # day_state (unchanged from the M2 world) rather than a latent event.
         outlier_state = (
             rng.normal(0.0, config.outliers.magnitude_sigma)
             if rng.random() < config.outliers.probability
             else 0.0
         )
-        day_state = total_hidden_state + outlier_state
 
         feature_groups: dict[str, dict[str, float]] = {}
         session_count_metric = 0
         for group, metrics in config.feature_groups.items():
+            weights = config.group_state_weights[group]
+            domain_value = domain_observed[weights.domain] if weights.domain is not None else 0.0
+            day_state = (
+                weights.w_global * global_observed + weights.w_domain * domain_value + outlier_state
+            )
             emitted: dict[str, float] = {}
             for metric_name in metrics:
                 key = (group, metric_name)
@@ -438,6 +508,7 @@ def _generate_user(
         drift_onset_date=drift_onset_date,
         drift_magnitude_sigma=drift_magnitude_sigma,
         drift_ramp_days=drift_ramp_days,
+        drift_domain_loadings=drift_domain_loadings,
         confound_kind=confound_kind,
         confound_start_day=confound_start_day,
         confound_end_day=confound_end_day,
@@ -471,6 +542,11 @@ def generate_cohorts(config: SyntheticConfig, *, master_seed: int = 0) -> Cohort
         for i in range(config.cohort.drift_users)
     ]
     confound_offset = config.cohort.stable_users + config.cohort.drift_users
+    confound_kinds = (
+        ConfoundKind.HOLIDAY,
+        ConfoundKind.ILLNESS,
+        ConfoundKind.MOTOR_EXCURSION,
+    )
     confound = [
         _generate_user(
             config,
@@ -478,7 +554,7 @@ def generate_cohorts(config: SyntheticConfig, *, master_seed: int = 0) -> Cohort
             user_index=confound_offset + i,
             cohort="confound",
             is_drift=False,
-            confound_kind=ConfoundKind.HOLIDAY if i % 2 == 0 else ConfoundKind.ILLNESS,
+            confound_kind=confound_kinds[i % len(confound_kinds)],
         )
         for i in range(config.cohort.confound_users)
     ]

@@ -18,22 +18,39 @@ def test_default_config_loads_through_pydantic() -> None:
     config = load_config()
 
     assert isinstance(config, SyntheticConfig)
-    # keystroke(7) + mouse(7) + usage(4) == 18 metrics, per plan decision 3.
-    assert config.metric_count == 18
+    # keystroke(7) + mouse(7) + usage(4) + linguistic(6) == 24 metrics (M3 rework B1).
+    assert config.metric_count == 24
     assert "keystroke" in config.feature_groups
     assert "mouse" in config.feature_groups
     assert "usage" in config.feature_groups
+    assert "linguistic" in config.feature_groups
     assert config.stub_detector.baseline_usable_days == 21
-    assert 0.0 <= config.latent_state.ar_coefficient < 1.0
+    assert set(config.latent_states) == {"global", "motor", "linguistic"}
+    for process in config.latent_states.values():
+        assert 0.0 <= process.ar_coefficient < 1.0
+        assert process.innovation_sd > 0.0
+    assert set(config.group_state_weights) == set(config.feature_groups)
+    assert config.group_state_weights["usage"].domain is None
+    assert config.group_state_weights["usage"].w_domain == 0.0
+    assert config.group_state_weights["keystroke"].domain == "motor"
+    assert config.group_state_weights["mouse"].domain == "motor"
+    assert config.group_state_weights["linguistic"].domain == "linguistic"
     assert config.presence.weekday_rhythm_probability > 0.0
     assert config.outliers.probability > 0.0
-    assert config.cohort.stable_users == 100
-    assert config.cohort.drift_users == 50
-    assert config.cohort.confound_users == 50
+    # Checkpoint 1 (2026-07-07): sizes make the Wilson upper-bound targets satisfiable.
+    assert config.cohort.stable_users == 300
+    assert config.cohort.drift_users == 100
+    assert config.cohort.confound_users == 100
     assert config.cohort.duration_days == 180
     assert "master_seed" not in config.model_dump(mode="json")
     assert config.drift.onset_start_day <= config.drift.onset_end_day
     assert 42 <= config.drift.ramp_min_days <= config.drift.ramp_max_days <= 56
+    # Spec-magnitude headline cohort (design doc 14a): ~1-1.5 sigma, not the
+    # old blatant 5.0; drift is domain-structured and never loads global.
+    assert config.drift.magnitude_sigma == 1.5
+    assert set(config.drift.domain_loadings) == {"motor", "linguistic"}
+    assert "global" not in config.drift.domain_loadings
+    assert config.drift.domain_loadings["linguistic"] < config.drift.domain_loadings["motor"]
 
 
 @pytest.mark.synthetic
@@ -70,6 +87,14 @@ def test_default_config_constants_are_calibrated_and_source_tagged() -> None:
             "session_length_mean_minutes",
             "routine_variability",
         },
+        "linguistic": {
+            "idea_density_per_10_words",
+            "mattr",
+            "pronoun_noun_ratio",
+            "mean_sentence_length_words",
+            "self_correction_rate_per_100_words",
+            "semantic_coherence_global",
+        },
     }
     assert {
         group: set(metrics) for group, metrics in payload["feature_groups"].items()
@@ -104,6 +129,25 @@ def test_default_config_constants_are_calibrated_and_source_tagged() -> None:
     assert 1.0 <= usage["session_count"].population_mean <= 12.0
     assert 5.0 <= usage["session_length_mean_minutes"].population_mean <= 60.0
     assert 0.0 <= usage["routine_variability"].population_mean <= 1.0
+
+    linguistic = config.feature_groups["linguistic"]
+    assert 3.5 <= linguistic["idea_density_per_10_words"].population_mean <= 7.0
+    assert 0.5 <= linguistic["mattr"].population_mean <= 0.9
+    assert 0.1 <= linguistic["pronoun_noun_ratio"].population_mean <= 0.8
+    assert 8.0 <= linguistic["mean_sentence_length_words"].population_mean <= 25.0
+    assert 0.5 <= linguistic["self_correction_rate_per_100_words"].population_mean <= 6.0
+    assert 0.5 <= linguistic["semantic_coherence_global"].population_mean <= 1.0
+    # Linguistic loadings stay weaker than keystroke's strongest (Vizer & Sears:
+    # linguistic-alone underperforms keystroke-alone).
+    assert all(abs(m.state_loading) <= 0.60 for m in linguistic.values())
+    # Declines: idea density, lexical richness, sentence length, coherence drop;
+    # pronoun substitution and self-corrections rise.
+    assert linguistic["idea_density_per_10_words"].state_loading < 0.0
+    assert linguistic["mattr"].state_loading < 0.0
+    assert linguistic["mean_sentence_length_words"].state_loading < 0.0
+    assert linguistic["semantic_coherence_global"].state_loading < 0.0
+    assert linguistic["pronoun_noun_ratio"].state_loading > 0.0
+    assert linguistic["self_correction_rate_per_100_words"].state_loading > 0.0
 
 
 def _preceding_comment_window(raw: str, metric_name: str) -> str:

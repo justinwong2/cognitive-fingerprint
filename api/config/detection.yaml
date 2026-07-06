@@ -11,7 +11,7 @@
 #   design-doc - directional effect comes from project research notes.
 #   assumed - engineering prior chosen for plausible synthetic data only.
 
-schema_version: "2026-07-06"
+schema_version: "2026-07-07"
 
 # source_tag: design-doc.
 # Frozen personal baseline. Later slices replace the slice-1 diagonal score with
@@ -52,8 +52,15 @@ feature_groups:
     counts_toward_multisignal: true
   usage:
     counts_toward_multisignal: false
+  # Writing clarity is an independent decline domain (design doc section 5,
+  # Vizer & Sears combined-model gain), so it is eligible to confirm Tier 2.
+  # With three eligible groups, tier2_min_groups=2 means any two of
+  # keystroke/mouse/linguistic; re-swept in the M3 rework Phase C campaign.
+  linguistic:
+    counts_toward_multisignal: true
 
-# 18 metric direction rows across keystroke (7) + mouse (7) + usage (4).
+# 24 metric direction rows across keystroke (7) + mouse (7) + usage (4) +
+# linguistic (6).
 # Direction means which movement is worse relative to the user's own baseline;
 # scoring later sign-flips so positive z always means "more concerning".
 metrics:
@@ -147,3 +154,33 @@ metrics:
     metric: routine_variability
     direction: higher_worse
     source_tag: assumed
+  # source_tag: researched (Snowdon 1996 Nun Study; decline lowers idea density).
+  - group: linguistic
+    metric: idea_density_per_10_words
+    direction: lower_worse
+    source_tag: researched
+  # source_tag: researched (lexical richness shrinks with decline).
+  - group: linguistic
+    metric: mattr
+    direction: lower_worse
+    source_tag: researched
+  # source_tag: researched (word-finding difficulty raises pronoun substitution).
+  - group: linguistic
+    metric: pronoun_noun_ratio
+    direction: higher_worse
+    source_tag: researched
+  # source_tag: researched (syntactic simplification shortens sentences).
+  - group: linguistic
+    metric: mean_sentence_length_words
+    direction: lower_worse
+    source_tag: researched
+  # source_tag: design-doc (section 5: self-corrections rise with planning difficulty).
+  - group: linguistic
+    metric: self_correction_rate_per_100_words
+    direction: higher_worse
+    source_tag: design-doc
+  # source_tag: researched (section 5a: discourse coherence erodes early).
+  - group: linguistic
+    metric: semantic_coherence_global
+    direction: lower_worse
+    source_tag: researched
