@@ -11,9 +11,11 @@ This repository is currently being bootstrapped from the design documents:
 - `cognitive-fingerprint-design-doc.md`
 - `cognitive-fingerprint-architecture-hackathon.md`
 
-Quality tooling and package scaffolds have landed for the API and desktop app. Product runtime code is still stubbed. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
+Quality tooling, the API notification path, aggregate ingestion, personal-baseline drift detection, dashboard summaries, and the local reverse-proxy stack have landed. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
 
 ## Quick Start
+
+Prerequisite: the desktop app requires Node 22.14.0 or newer. If you use `nvm`, run `nvm use 22.14.0` before installing desktop dependencies.
 
 Install and verify each subproject independently:
 
@@ -40,6 +42,14 @@ From the repo root, run the combined local quality gate:
 bash ./scripts/check.sh
 ```
 
+Run the single-host local stack through Nginx:
+
+```bash
+docker compose up --build
+```
+
+The API is exposed at `http://localhost:8080`; Mailpit is available at `http://localhost:8025`.
+
 Install the Git pre-commit hooks:
 
 ```bash
@@ -63,7 +73,8 @@ bash ./scripts/check.sh --skip-install
   ARCHITECTURE.md                   Stable system architecture
   cognitive-fingerprint-*.md        Original design and hackathon architecture notes
   desktop/                          Planned Electron desktop app
-  api/                              Planned FastAPI service
+  api/                              FastAPI service
+  nginx.conf                        Local reverse-proxy configuration
   scripts/check.sh                  Local quality gate runner
   docs/                             Source-of-truth project documentation
   tasks/                            Working plans, handovers, and implementation notes

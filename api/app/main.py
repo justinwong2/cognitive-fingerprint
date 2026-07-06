@@ -1,7 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app import __version__
 from app.routes import demo as demo_routes
+from app.routes import ingestion as ingestion_routes
 
 
 def create_app() -> FastAPI:
@@ -19,6 +22,22 @@ def create_app() -> FastAPI:
             "version": __version__,
         }
 
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "validation_error",
+                    "message": "The request could not be processed.",
+                    "request_id": request.headers.get("x-request-id", ""),
+                }
+            },
+        )
+
+    app.include_router(ingestion_routes.router)
     app.include_router(demo_routes.router)
 
     return app

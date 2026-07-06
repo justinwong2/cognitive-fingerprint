@@ -1,6 +1,6 @@
 # API Reference
 
-This document is the source of truth for API contracts. Product endpoints are planned until their implementation slices land.
+This document is the source of truth for API contracts.
 
 ## Conventions
 
@@ -41,8 +41,8 @@ Do not return stack traces or sensitive validation details to clients.
 | Method | Path | Auth | Rate Limit | Purpose |
 |--------|------|------|------------|---------|
 | `GET` | `/health` | None | TBD | Health check, implemented |
-| `POST` | `/v1/ingest/daily-features` | Device auth TBD | TBD | Upload one daily aggregate feature vector |
-| `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state |
+| `POST` | `/v1/ingest/daily-features` | Device auth TBD | TBD | Upload one daily aggregate feature vector, implemented |
+| `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip |
 | `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Local/demo only | Send a Tier 2 caregiver alert email for demo/testing |
@@ -67,12 +67,31 @@ Accepts one daily aggregate feature vector. The payload must contain only numeri
 
 Request schema owner: `docs/SCHEMAS.md#dailyfeaturevector`.
 
-Expected behavior:
+Behavior:
 
 - Validate schema and reject raw-content fields.
 - Store the daily aggregate.
-- Run or schedule detection.
+- Run personal-baseline drift detection synchronously for the MVP.
 - Return accepted status and current tier summary.
+- Treat unusable or very low-usage days as missing data, not a concerning shift.
+- Build a personal baseline after 14 usable days, with 21 usable days as the target baseline window.
+
+Response:
+
+```json
+{
+  "accepted": true,
+  "detection": {
+    "user_id": "usr_demo_001",
+    "date": "2026-07-04",
+    "composite_deviation": 2.3,
+    "alert_tier": "tier_1",
+    "drifting_feature_groups": ["keystroke", "linguistic"],
+    "recovered_confound": false,
+    "plain_language_summary": "A few patterns have shifted from the usual baseline and are being watched."
+  }
+}
+```
 
 ## `GET /v1/users/{user_id}/dashboard`
 
@@ -80,25 +99,29 @@ Returns the self/caregiver dashboard summary.
 
 Response schema owner: `docs/SCHEMAS.md#dashboardsummary`.
 
-Expected behavior:
+Behavior:
 
 - Return overall steadiness trend.
 - Return plain-language feature group trends.
 - Return current alert tier and non-alarming copy.
 - Hide technical statistics unless a developer/debug mode explicitly allows them.
 
+The current implementation returns the last 30 detection trend points for the requested pseudonymous user id.
+
 ## `POST /v1/demo/send-tier2-alert`
 
-Sends a Tier 2 caregiver alert email immediately, for demo/testing purposes only. Unlike a real
-Tier 2 alert, this route does not read from detection state or persisted consent — it builds the
-alert email from request-supplied values. Available only when `DEMO_MODE=true` and
-`FEATURE_DEMO_DRIFT=true`; returns `404` otherwise.
+Schedules a Tier 2 caregiver alert email through the alert publisher, for demo/testing purposes
+only. Unlike a real Tier 2 alert, this route does not read from detection state or persisted consent —
+it builds a demo alert event from request-supplied values. Available only when `DEMO_MODE=true`
+and `FEATURE_DEMO_DRIFT=true`; returns `404` otherwise.
 
 Request body:
 
 ```json
 {
   "caregiver_email": "caregiver@example.com",
+  "user_id": "usr_demo_001",
+  "dedup_key": "usr_demo_001:tier_2:demo",
   "display_name": "Mum",
   "duration_weeks": 6,
   "signal_labels": ["Typing rhythm", "Mouse steadiness", "Writing clarity"],
@@ -106,17 +129,23 @@ Request body:
 }
 ```
 
-Only `caregiver_email` is required; other fields default as shown above.
+Only `caregiver_email` is required; other fields default as shown above. If `dedup_key` is omitted,
+the route derives `"{user_id}:tier_2:demo"`.
 
 Response:
 
 ```json
 {
-  "sent": true,
+  "accepted": true,
   "provider": "mailpit",
-  "error": null
+  "dedup_key": "usr_demo_001:tier_2:demo"
 }
 ```
+
+The response confirms that FastAPI accepted the background task; it does not guarantee provider
+delivery. The alert publisher enforces deduplication before sending and records sent/failed state in
+the configured alert repository. When `DATABASE_URL` is configured, alert state is stored in
+Postgres; otherwise local tests fall back to an in-process repository.
 
 Email content follows the alert copy rules in `cognitive-fingerprint-design-doc.md` §7a: plain-language
 signal names, states the duration, includes the non-diagnosis/confound disclaimer in the body, a single

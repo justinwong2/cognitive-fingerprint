@@ -34,9 +34,9 @@ Add migration commands when database migrations land.
 ## Current Structure
 
 ```text
-app/routes/                        API endpoints (demo.py implemented; ingestion/dashboard planned)
-app/detection/                     Baselines, Mahalanobis scoring, CUSUM, tiers (planned)
-app/db/                            Persistence models and repositories (planned)
+app/routes/                        API endpoints (demo, ingestion, dashboard)
+app/detection/                     Baselines, z-score group drift, sustained tier state
+app/db/                            Persistence models and repositories
 app/notifications/                 Alert publisher, email provider adapter, Jinja2 renderer
 app/notifications/templates/       Compiled email HTML (source: ../../emails/, MJML)
 app/config.py                      pydantic-settings Settings (env var contract)
@@ -52,8 +52,8 @@ tests/                              API and detection tests
 3. Store valid aggregate payload.
 4. Update or compare against personal baseline.
 5. Compute detection result and tier state.
-6. Record alert event when thresholds are met.
-7. Publish Tier 2 caregiver alert through the alert publisher.
+6. Record detection result and tier state.
+7. Publish Tier 2 caregiver alert through the alert publisher once caregiver consent/mapping exists.
 
 ## Invariants
 
@@ -75,9 +75,12 @@ Expected API variables:
 - `INGESTION_AUTH_SECRET`
 - `EMAIL_PROVIDER`
 - `EMAIL_FROM`
-- `EMAIL_API_KEY`
+- `EMAIL_AWS_REGION`
 - `EMAIL_SMTP_HOST`
 - `EMAIL_SMTP_PORT`
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `AWS_SESSION_TOKEN`
 - `DEMO_MODE`
 - `FEATURE_DEMO_DRIFT`
 - `LOG_LEVEL`

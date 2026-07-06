@@ -41,18 +41,23 @@ def test_send_tier2_alert_returns_404_when_feature_flag_disabled() -> None:
 
 
 @pytest.mark.api
-def test_send_tier2_alert_succeeds_when_enabled() -> None:
+def test_send_tier2_alert_schedules_background_publish_when_enabled() -> None:
     client = _client_with_settings()
 
-    with patch("app.routes.demo.send_tier2_alert") as send_mock:
-        send_mock.return_value.sent = True
-        send_mock.return_value.provider = "mailpit"
-        send_mock.return_value.error = None
-
+    with patch("app.routes.demo.publish_tier2_alert") as publish_mock:
         response = client.post("/v1/demo/send-tier2-alert", json=VALID_PAYLOAD)
 
     assert response.status_code == 200
-    assert response.json() == {"sent": True, "provider": "mailpit", "error": None}
+    assert response.json() == {
+        "accepted": True,
+        "provider": "mailpit",
+        "dedup_key": "usr_demo_001:tier_2:demo",
+    }
+    publish_mock.assert_called_once()
+    event = publish_mock.call_args.kwargs["event"]
+    assert event.user_id == "usr_demo_001"
+    assert event.caregiver_email == "caregiver@example.com"
+    assert event.dedup_key == "usr_demo_001:tier_2:demo"
 
 
 @pytest.mark.api
@@ -70,11 +75,7 @@ def test_send_tier2_alert_never_logs_caregiver_email(caplog: pytest.LogCaptureFi
     client = _client_with_settings()
     caplog.set_level("INFO")
 
-    with patch("app.routes.demo.send_tier2_alert") as send_mock:
-        send_mock.return_value.sent = True
-        send_mock.return_value.provider = "mailpit"
-        send_mock.return_value.error = None
-
+    with patch("app.routes.demo.publish_tier2_alert"):
         client.post(
             "/v1/demo/send-tier2-alert",
             json={"caregiver_email": "secret-caregiver@example.com"},

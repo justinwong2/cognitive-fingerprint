@@ -30,6 +30,8 @@ desktop/
 
 ## Commands
 
+Requires Node 22.14.0 or newer for Electron development.
+
 Install dependencies:
 
 ```bash

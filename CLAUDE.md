@@ -15,7 +15,7 @@ The repository is in bootstrap state. The source design docs are:
 - `cognitive-fingerprint-design-doc.md`
 - `cognitive-fingerprint-architecture-hackathon.md`
 
-Implementation folders currently contain package and quality-tooling scaffolds. Product runtime code is still stubbed until feature slices land.
+Implementation folders contain package/tooling scaffolds plus the first API slices: notification publishing, aggregate ingestion, personal-baseline drift detection, dashboard summaries, and the local Nginx reverse proxy.
 
 ## Read Order For Implementation
 
@@ -135,8 +135,8 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `POST` | `/v1/ingest/daily-features` | TBD device auth | Accept daily anonymous feature vectors |
-| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state |
+| `POST` | `/v1/ingest/daily-features` | TBD device auth | Accept daily anonymous feature vectors, implemented |
+| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat) |
 | `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Send a Tier 2 caregiver alert email for demo/testing, implemented |

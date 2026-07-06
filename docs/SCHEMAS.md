@@ -1,6 +1,6 @@
 # Schema Reference
 
-This document is the source of truth for public API models, persistence shapes, and event payloads. Schemas are planned until implementation code exists.
+This document is the source of truth for public API models, persistence shapes, and event payloads.
 
 ## Machine Values
 
@@ -89,10 +89,11 @@ Prohibited fields:
 ## BaselineStats
 
 Persistence model for personal-baseline detection. The baseline is built from
-**21 usable days (hard minimum 14)** and is frozen for the MVP. `baseline_start`
-and `baseline_end` are calendar dates spanning that window, so the elapsed
-calendar range is normally wider than 21 days because unused/low-usage days do
-not count toward the usable-day total.
+**21 usable days (hard minimum 14)**. The MVP creates a baseline once 14 usable
+days exist and uses up to the first 21 usable days as the target baseline window.
+`baseline_start` and `baseline_end` are calendar dates spanning that window, so
+the elapsed calendar range can be wider than the usable-day total because
+unused/low-usage days do not count toward the baseline.
 
 ```json
 {
@@ -122,6 +123,9 @@ not count toward the usable-day total.
   "plain_language_summary": "A few patterns have shifted from the usual baseline and are being watched."
 }
 ```
+
+Unusable or very low-usage days return `tier_0`, set `recovered_confound` to
+`true`, and do not increase sustained-drift counters.
 
 ## AlertEvent
 
