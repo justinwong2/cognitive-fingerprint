@@ -88,12 +88,12 @@ at PR time.
 
 ### Acceptance criteria
 
-- [ ] Shrinkage formula verified on a hand-computed 2–3 metric fixture; α=1 reproduces the diagonal-only case exactly.
-- [ ] Mahalanobis verified on a hand-computable 2×2 correlated case; SD floor and α lower bound covered by tests.
-- [ ] Direction table has all 18 metrics, each with a direction and source tag; table-driven test asserts the correction flips exactly the configured signs.
-- [ ] In-sample composite reference computed at freeze; a stable post-baseline day scores near composite z ≈ 0 on a hand-built fixture.
-- [ ] Detector refuses to score before the baseline freezes; a user who never reaches `baseline_usable_days` usable days stays Tier 0 forever.
-- [ ] Thin days (`usable_day: false`) never enter the baseline (regression test at the new layer).
+- [x] Shrinkage formula verified on a hand-computed 2–3 metric fixture; α=1 reproduces the diagonal-only case exactly.
+- [x] Mahalanobis verified on a hand-computable 2×2 correlated case; SD floor and α lower bound covered by tests.
+- [x] Direction table has all 18 metrics, each with a direction and source tag; table-driven test asserts the correction flips exactly the configured signs.
+- [x] In-sample composite reference computed at freeze; a stable post-baseline day scores near composite z ≈ 0 on a hand-built fixture.
+- [x] Detector refuses to score before the baseline freezes; a user who never reaches `baseline_usable_days` usable days stays Tier 0 forever.
+- [x] Thin days (`usable_day: false`) never enter the baseline (regression test at the new layer).
 
 ### Blocked by
 

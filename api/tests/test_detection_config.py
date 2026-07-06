@@ -67,6 +67,19 @@ def test_detection_config_rejects_duplicate_metric_rows() -> None:
 
 @pytest.mark.detection
 @pytest.mark.unit
+def test_detection_config_enforces_covariance_shrinkage_lower_bound(
+    detection_config: DetectionConfig,
+) -> None:
+    payload = detection_config.model_dump(mode="json")
+    assert isinstance(payload["baseline"], dict)
+    payload["baseline"]["covariance_shrinkage"] = 0.05
+
+    with pytest.raises(ValidationError, match="greater than or equal to 0.1"):
+        DetectionConfig.model_validate(payload)
+
+
+@pytest.mark.detection
+@pytest.mark.unit
 def test_invalid_detection_config_file_fails_with_clear_error(tmp_path: Path) -> None:
     invalid_config = tmp_path / "detection.yaml"
     invalid_config.write_text(

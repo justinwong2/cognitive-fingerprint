@@ -107,7 +107,7 @@ def test_minimal_drift_detector_freezes_baseline_then_maps_large_shift_to_tier_o
 
 @pytest.mark.detection
 @pytest.mark.unit
-def test_minimal_drift_detector_treats_non_usable_days_as_missing(
+def test_drift_detector_treats_non_usable_days_as_missing(
     detection_config: DetectionConfig,
 ) -> None:
     detector = DriftDetector(detection_config)
@@ -163,3 +163,52 @@ def test_minimal_drift_detector_treats_non_usable_days_as_missing(
         ).tier
         == Tier.TIER_0
     )
+
+
+@pytest.mark.detection
+@pytest.mark.unit
+def test_drift_detector_stays_tier_zero_until_usable_baseline_freezes(
+    detection_config: DetectionConfig,
+) -> None:
+    detector = DriftDetector(detection_config)
+
+    first_two_usable_days = [
+        _build_day(
+            date="2026-01-01",
+            flight_time=100.0,
+            typing_speed=180.0,
+            movement_speed=500.0,
+            active_minutes=120.0,
+        ),
+        _build_day(
+            date="2026-01-02",
+            flight_time=101.0,
+            typing_speed=179.0,
+            movement_speed=501.0,
+            active_minutes=121.0,
+        ),
+    ]
+    assert [detector.observe_day(day).tier for day in first_two_usable_days] == [
+        Tier.TIER_0,
+        Tier.TIER_0,
+    ]
+
+    thin_shifted_days = [
+        _build_day(
+            date=f"2026-01-{day:02d}",
+            flight_time=500.0,
+            typing_speed=10.0,
+            movement_speed=10.0,
+            active_minutes=0.0,
+            usable=False,
+        )
+        for day in range(3, 8)
+    ]
+
+    assert [detector.observe_day(day).tier for day in thin_shifted_days] == [
+        Tier.TIER_0,
+        Tier.TIER_0,
+        Tier.TIER_0,
+        Tier.TIER_0,
+        Tier.TIER_0,
+    ]

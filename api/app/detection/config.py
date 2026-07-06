@@ -39,7 +39,7 @@ class BaselineConfig(BaseModel):
 
     baseline_usable_days: int = Field(ge=1)
     sd_floor: float = Field(gt=0.0)
-    covariance_shrinkage: float = Field(ge=0.0, le=1.0)
+    covariance_shrinkage: float = Field(ge=0.1, le=1.0)
 
     model_config = ConfigDict(extra="forbid")
 
