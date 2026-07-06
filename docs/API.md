@@ -44,7 +44,7 @@ Do not return stack traces or sensitive validation details to clients.
 | `GET` | `/health` | None | TBD | Health check, implemented |
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
-| `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state |
+| `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, planned (not yet implemented) |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Local/demo only | Register a user's caregiver mapping and consent, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift, implemented |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip, implemented |
@@ -135,14 +135,18 @@ Returns the self/caregiver dashboard summary.
 
 Response schema owner: `docs/SCHEMAS.md#dashboardsummary`.
 
-Behavior:
+Status: **planned, not yet implemented.** The route is not registered in
+`api/app/main.py`, and there is no detection-results persistence to back it —
+`api/app/detection/` is pure computation and ingestion does not store detection
+outputs. Implementing this endpoint requires persisting detection results plus a
+`DashboardSummary` schema and route with tests.
+
+Planned behavior:
 
 - Return overall steadiness trend.
 - Return plain-language feature group trends.
 - Return current alert tier and non-alarming copy.
 - Hide technical statistics unless a developer/debug mode explicitly allows them.
-
-The current implementation returns the last 30 detection trend points for the requested pseudonymous user id.
 
 ## `POST /v1/demo/register-caregiver`
 

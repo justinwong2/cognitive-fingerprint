@@ -10,6 +10,20 @@ import {
 import { registerLiveStatsIpc, type LiveStatsIpcRegistration } from "./liveStatsIpc";
 import { createMainWindowOptions, getRendererDevServerUrl } from "./window";
 
+// A broken stdout/stderr pipe (e.g. the launching terminal or parent process
+// closed its end) must never crash the main process. Node emits these as async
+// error events, so they escape try/catch around the log/send call site.
+function ignoreBrokenPipe(stream: NodeJS.WriteStream): void {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code === "EPIPE") {
+      return;
+    }
+    throw error;
+  });
+}
+ignoreBrokenPipe(process.stdout);
+ignoreBrokenPipe(process.stderr);
+
 const currentFilePath = fileURLToPath(import.meta.url);
 const currentDirectory = path.dirname(currentFilePath);
 let liveStatsIpcRegistration: LiveStatsIpcRegistration | undefined;

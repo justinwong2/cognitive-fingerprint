@@ -244,6 +244,9 @@ Alert copy must avoid diagnostic wording.
 
 ## DashboardSummary
 
+Status: **planned, not yet implemented.** Backing endpoint
+`GET /v1/users/{user_id}/dashboard` is not registered yet (see `docs/API.md`).
+
 ```json
 {
   "user_id": "usr_demo_001",
