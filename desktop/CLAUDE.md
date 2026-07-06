@@ -39,18 +39,30 @@ src/sync/       Upload buffer, API client, retry behavior
 tests/          Desktop tests
 ```
 
+Current M1 capture paths:
+
+- `src/features/capture.ts` owns the `uiohook-napi` adapter, normalized in-memory input stream, and live timing stats.
+- `src/features/session.ts` owns 5-minute idle segmentation, manual session close, and per-session aggregate feature extraction.
+- `src/main/liveStatsIpc.ts` starts capture in the Electron main process and publishes aggregate live stats to renderer windows.
+- `src/sync/sessionRecorder.ts` subscribes to the capture stream and persists closed-session aggregate records.
+- `src/sync/dayStore.ts` owns `userData/day-state/<local-date>.json`, daily rollup, and generated device-id persistence.
+- `src/preload/index.ts` exposes the isolated live-stats subscription bridge.
+- `src/renderer/app.ts` renders the local live-stats panel.
+
 ## Data Flow
 
 1. Capture raw local input events.
 2. Segment activity into sessions using the agreed idle timeout.
 3. Compute per-session features.
-4. Roll up features into a daily numeric vector.
-5. Discard raw events and text content.
-6. Upload only approved aggregate vectors to the API.
+4. Persist closed-session numeric rollup inputs in `userData/day-state/`, keyed by local close date.
+5. Roll up features into a daily numeric vector.
+6. Discard raw events and text content.
+7. Upload only approved aggregate vectors to the API.
 
 ## Invariants
 
 - Raw text and raw input events never leave the device.
+- Renderer live stats receive only aggregate counts/medians, never keycodes, buttons, coordinates, or raw event payloads.
 - Password fields and sensitive contexts must be excluded from text processing.
 - Foreground context should be coarse category only, not full private titles.
 - Upload payloads must match `docs/SCHEMAS.md#dailyfeaturevector`.
@@ -65,6 +77,7 @@ Expected desktop variables:
 
 - `APP_ENV`
 - `API_BASE_URL`
+- `INGESTION_AUTH_SECRET`
 - `DEMO_MODE`
 - `FEATURE_SEMANTIC_COHERENCE`
 - `LOG_LEVEL`

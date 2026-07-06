@@ -25,11 +25,13 @@ This document is the source of truth for public API models, persistence shapes, 
 ## DailyFeatureVector
 
 Uploaded by the desktop app to the API. Must contain aggregate numeric values only.
+M1 populates `keystroke`, `mouse`, and `usage`; `linguistic` remains out of scope
+until the future local text-buffer and embedding milestone.
 
 ```json
 {
   "user_id": "usr_demo_001",
-  "device_id": "dev_demo_001",
+  "device_id": "dev_11111111-2222-4333-8444-555555555555",
   "date": "2026-07-04",
   "schema_version": "2026-07-04",
   "feature_groups": {
@@ -71,10 +73,21 @@ Uploaded by the desktop app to the API. Must contain aggregate numeric values on
   "quality": {
     "usable_day": true,
     "session_count": 4,
-    "source": "synthetic_demo"
+    "source": "captured_local"
   }
 }
 ```
+
+Field-semantics notes:
+
+- `mouse.movement_count` is the count of discrete mouse movement **episodes** (a
+  bout of motion bounded by a rest longer than the movement-episode gap, a short
+  threshold separate from and much shorter than the mouse pause threshold), not
+  the number of raw hardware move samples. A single continuous sweep is one
+  movement regardless of its pixel length or the hook's sampling rate.
+- `mouse.movement_speed_variability` is the **standard deviation** of per-sample
+  movement speed (same `px/s` unit as `movement_speed_mean`), not the variance,
+  so it is directly interpretable on the same scale as the mean.
 
 Prohibited fields:
 
@@ -85,6 +98,66 @@ Prohibited fields:
 - `mouse_coordinates`
 - `window_title`
 - `document_name`
+
+The API rejects those keys anywhere in the submitted JSON object.
+
+### M1 Desktop Day-State Shape
+
+The Electron app persists closed-session numeric summaries under
+`userData/day-state/<local-date>.json` before uploading a daily vector. The local
+date is the session close date; if a session spans local midnight, M1 attributes
+that session to the date it closes.
+
+Day-state records are local-only rollup inputs. They contain aggregate counts,
+per-session summary statistics, and sorted key-agnostic interval/speed samples
+needed to pool daily medians and IQRs. They must not contain typed text,
+keycodes, key sequences, buttons, raw mouse coordinates, window titles, or
+document names.
+
+### M1 Persistence Shape
+
+The `daily_feature_vectors` table is created on API startup with SQLAlchemy
+metadata during M1. It uses a unique `(user_id, date)` constraint so repeated
+uploads update the same daily row.
+
+Typed columns:
+
+- `user_id`
+- `device_id`
+- `date`
+- `schema_version`
+- `usable_day`
+- `session_count`
+- `source`
+- `created_at`
+- `updated_at`
+
+JSONB columns:
+
+- `feature_groups`
+
+### DailyFeatureReadback
+
+Returned by `GET /v1/users/{user_id}/daily-features/latest` for the Electron
+in-app dashboard.
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "daily_feature": {
+    "user_id": "usr_demo_001",
+    "device_id": "dev_demo_001",
+    "date": "2026-07-04",
+    "schema_version": "2026-07-04",
+    "feature_groups": {},
+    "quality": {
+      "usable_day": true,
+      "session_count": 4,
+      "source": "synthetic_demo"
+    }
+  }
+}
+```
 
 ## BaselineStats
 

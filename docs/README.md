@@ -22,6 +22,8 @@ This index defines the current source-of-truth docs for Cognitive Fingerprint an
 1. Original working design doc: `cognitive-fingerprint-design-doc.md`
 2. Original hackathon architecture note: `cognitive-fingerprint-architecture-hackathon.md`
 3. MVP implementation spec: `docs/specs/2026-07-04-hackathon-mvp-design.md`
+4. Synthetic data and evaluation spec: `docs/specs/2026-07-05-synthetic-data.md`
+5. Detection engine spec: `docs/specs/2026-07-06-detection-engine.md`
 
 The original design docs are retained as high-context source material. When implementation behavior diverges, the canonical docs above should be updated first.
 
@@ -35,6 +37,20 @@ The original design docs are retained as high-context source material. When impl
 2. API service guide: `api/CLAUDE.md`
 
 Add new subproject guides when a directory has its own package manager, runtime, deployment target, test suite, or sensitive boundary.
+
+## Implementation Path Map
+
+1. API runtime package: `api/app/`
+2. Detection engine: `api/app/detection/`
+   - Config loader and models: `api/app/detection/config.py`
+   - Frozen baseline and scoring: `api/app/detection/baseline.py`, `api/app/detection/scoring.py`
+   - CUSUM, tiers, recovery, episodes: `api/app/detection/cusum.py`, `api/app/detection/tiers.py`
+   - Streaming detector assembly: `api/app/detection/detector.py`
+   - File-based thresholds and direction table: `api/config/detection.yaml`
+3. Synthetic world, evaluation harness, and demo seeding: `api/app/synthetic/`
+   - Detector selection: `uv run python -m app.synthetic evaluate --detector drift|stub`
+   - Sweep overrides: repeat `--set world...` or `--set detection...`
+4. Desktop runtime package: `desktop/src/`
 
 ## Working Notes
 

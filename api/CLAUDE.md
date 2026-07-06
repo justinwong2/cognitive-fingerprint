@@ -29,24 +29,50 @@ Run the local FastAPI dev server:
 uv run uvicorn app.main:app --reload
 ```
 
+Run the synthetic evaluation harness:
+
+```bash
+uv run python -m app.synthetic evaluate --profile tune
+uv run python -m app.synthetic evaluate --profile report
+uv run python -m app.synthetic evaluate --profile tune --detector drift --set detection.cusum.h_composite=250
+uv run python -m app.synthetic evaluate --profile report --detector stub
+```
+
+Seed one demo history through the real ingestion route:
+
+```bash
+uv run python -m app.synthetic seed-demo --scenario stable
+uv run python -m app.synthetic seed-demo --scenario holiday-dip
+uv run python -m app.synthetic seed-demo --scenario drift
+```
+
 Add migration commands when database migrations land.
 
 ## Current Structure
 
 ```text
-app/routes/                        API endpoints (demo, ingestion, dashboard)
-app/detection/                     Baselines, z-score group drift, sustained tier state
-app/detection/pipeline.py          Shared detect+persist path (ingestion and demo drift)
-app/db/                            Persistence models and repositories (Postgres)
-app/notifications/                 Alert publisher, caregiver directory, email provider, renderer
-app/notifications/alerting.py      Detection->Tier 2 alert trigger (episode dedup key)
-app/notifications/caregivers.py    User->caregiver mapping + consent directory
-app/notifications/templates/       Compiled email HTML (source: ../../emails/, MJML)
-app/demo/                          Demo-only synthetic feature-vector generators
-app/config.py                      pydantic-settings Settings (env var contract)
-app/main.py                        FastAPI app factory, `/health`, router wiring
-emails/                             Build-time-only Node workspace: MJML source -> compiled HTML
-tests/                              API and detection tests
+app/routes/          API endpoints
+app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers, episodes
+app/db/              Persistence models and repositories
+app/notifications/   Alert publisher, caregiver directory, dedup, email provider adapter
+app/synthetic/       Synthetic world generator, evaluation harness, demo seeding
+app/main.py          FastAPI app factory and `/health` endpoint
+emails/              Build-time-only Node workspace: MJML source -> compiled HTML
+tests/               API and detection tests
+config/detection.yaml
+                     File-based M3 detection thresholds and direction table
+```
+
+Detection path map:
+
+```text
+app/detection/types.py      Tier, TierState, DetectionResult, Detector protocol
+app/detection/config.py     Pydantic detection config loader and config hash
+app/detection/baseline.py   Frozen personal baseline and shrunk covariance
+app/detection/scoring.py    Direction correction, Mahalanobis, composite z
+app/detection/cusum.py      CUSUM accumulator shared by features and composite
+app/detection/tiers.py      Group gates, sticky tiers, recovery-reset, episodes
+app/detection/detector.py   DriftDetector, name drift-detector-v1
 ```
 
 ## Data Flow
@@ -74,6 +100,12 @@ tests/                              API and detection tests
 
 Configuration owner: `docs/CONFIGURATION.md`.
 
+Detection thresholds, the 18-row direction table, group eligibility, recovery
+settings, and tuned CUSUM knobs live in `api/config/detection.yaml`. They are
+file-based config, not environment variables. Use the synthetic `evaluate`
+CLI's repeatable `--set world...` and `--set detection...` overrides for tune
+profile sweeps; reports record applied overrides and config hashes.
+
 Expected API variables:
 
 - `APP_ENV`
@@ -90,6 +122,10 @@ Expected API variables:
 - `DEMO_MODE`
 - `FEATURE_DEMO_DRIFT`
 - `LOG_LEVEL`
+
+The `seed-demo` synthetic CLI also reads `INGESTION_AUTH_SECRET` and, unless
+`--api-base-url` is passed, `API_BASE_URL` to post through the real ingestion
+endpoint.
 
 ## API Contracts
 
@@ -109,6 +145,10 @@ Future API tests should cover:
 - Detection stays stable for baseline data.
 - Temporary recovered dip does not escalate to Tier 2.
 - Sustained multi-signal drift escalates to Tier 2.
+- Synthetic generator and harness invariants from `../docs/specs/2026-07-05-synthetic-data.md`.
+- Detection mechanics from `../docs/specs/2026-07-06-detection-engine.md`; tests
+  use injected fixture configs and do not assert tuned effectiveness from
+  `config/detection.yaml`.
 - Alert dedup prevents repeated emails for the same episode.
 - Demo endpoints are disabled when flags are off.
 
@@ -120,3 +160,6 @@ Future API tests should cover:
 - `../docs/API.md`
 - `../docs/SCHEMAS.md`
 - `../docs/specs/2026-07-04-hackathon-mvp-design.md`
+- `../docs/specs/2026-07-05-synthetic-data.md`
+- `../docs/specs/2026-07-06-detection-engine.md`
+- `config/detection.yaml`

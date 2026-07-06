@@ -1,0 +1,149 @@
+# Detection-engine configuration (Milestone 3, frozen by slice 6).
+#
+# Tuned values came from the 2026-07-06 M3 slice 6 tune-profile sweep recorded
+# in api/reports/eval_tune_drift-detector-v1_*.json, selecting the high-shrinkage
+# no-false-Tier-2 plateau around h_feature 85-90 and h_composite 250-300.
+# They are synthetic-harness thresholds, not clinical parameters or diagnostic
+# cutoffs. Tests inject fixture configs instead of reading this file.
+#
+# Source tag vocabulary:
+#   researched - anchored to cited typing/computer-use literature or public HCI norms.
+#   design-doc - directional effect comes from project research notes.
+#   assumed - engineering prior chosen for plausible synthetic data only.
+
+schema_version: "2026-07-06"
+
+# source_tag: design-doc.
+# Frozen personal baseline. Later slices replace the slice-1 diagonal score with
+# shrinkage covariance using covariance_shrinkage as the alpha knob.
+baseline:
+  baseline_usable_days: 21
+  sd_floor: 0.001
+  covariance_shrinkage: 0.90
+
+# source_tag: design-doc.
+# CUSUM knobs. Slice 1 uses h_composite only as a placeholder composite-z gate;
+# slices 3-6 give these their final streaming meaning and tuned values.
+cusum:
+  allowance_k: 0.50
+  h_feature: 85.00
+  h_composite: 250.00
+
+# source_tag: design-doc.
+# Usage remains visible to the composite score but cannot confirm Tier 2 on its
+# own; independent motor groups must agree before family-facing escalation.
+tiers:
+  group_alarm_min_metrics: 2
+  tier1_sustain_days: 1
+  tier2_min_groups: 2
+  tier2_sustain_days: 1
+
+# source_tag: design-doc.
+# Recovery reset erases accumulated evidence only after sustained return to the
+# personal baseline band.
+recovery:
+  recovery_band: 0.50
+  recovery_days: 7
+
+feature_groups:
+  keystroke:
+    counts_toward_multisignal: true
+  mouse:
+    counts_toward_multisignal: true
+  usage:
+    counts_toward_multisignal: false
+
+# 18 metric direction rows across keystroke (7) + mouse (7) + usage (4).
+# Direction means which movement is worse relative to the user's own baseline;
+# scoring later sign-flips so positive z always means "more concerning".
+metrics:
+  # source_tag: researched.
+  - group: keystroke
+    metric: flight_time_median_ms
+    direction: higher_worse
+    source_tag: researched
+  # source_tag: researched.
+  - group: keystroke
+    metric: flight_time_iqr_ms
+    direction: higher_worse
+    source_tag: researched
+  # source_tag: researched.
+  - group: keystroke
+    metric: hold_time_median_ms
+    direction: higher_worse
+    source_tag: researched
+  # source_tag: researched.
+  - group: keystroke
+    metric: hold_time_iqr_ms
+    direction: higher_worse
+    source_tag: researched
+  # source_tag: researched.
+  - group: keystroke
+    metric: typing_speed_keys_per_min
+    direction: lower_worse
+    source_tag: researched
+  # source_tag: assumed.
+  - group: keystroke
+    metric: backspace_rate_per_100_keys
+    direction: higher_worse
+    source_tag: assumed
+  # source_tag: design-doc.
+  - group: keystroke
+    metric: pause_rate_per_100_keys
+    direction: higher_worse
+    source_tag: design-doc
+  # source_tag: assumed.
+  - group: mouse
+    metric: movement_speed_mean
+    direction: lower_worse
+    source_tag: assumed
+  # source_tag: design-doc.
+  - group: mouse
+    metric: movement_speed_variability
+    direction: higher_worse
+    source_tag: design-doc
+  # source_tag: design-doc.
+  - group: mouse
+    metric: path_efficiency
+    direction: lower_worse
+    source_tag: design-doc
+  # source_tag: design-doc.
+  - group: mouse
+    metric: pause_count
+    direction: higher_worse
+    source_tag: design-doc
+  # source_tag: design-doc.
+  - group: mouse
+    metric: pause_duration_mean_ms
+    direction: higher_worse
+    source_tag: design-doc
+  # source_tag: assumed.
+  - group: mouse
+    metric: click_rate_per_min
+    direction: lower_worse
+    source_tag: assumed
+  # source_tag: design-doc.
+  - group: mouse
+    metric: movement_count
+    direction: lower_worse
+    source_tag: design-doc
+  # source_tag: assumed.
+  - group: usage
+    metric: active_minutes
+    direction: lower_worse
+    source_tag: assumed
+  # source_tag: assumed.
+  - group: usage
+    metric: session_count
+    direction: lower_worse
+    source_tag: assumed
+  # source_tag: assumed.
+  - group: usage
+    metric: session_length_mean_minutes
+    direction: lower_worse
+    source_tag: assumed
+  # source_tag: assumed.
+  - group: usage
+    metric: routine_variability
+    direction: higher_worse
+    source_tag: assumed

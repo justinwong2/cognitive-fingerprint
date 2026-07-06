@@ -4,10 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings, get_settings
-from app.detection.repository import InMemoryDetectionRepository
 from app.main import create_app
 from app.notifications.caregivers import InMemoryCaregiverDirectory
-from app.routes.demo import _caregiver_directory, _repository
+from app.routes.demo import _caregiver_directory
 
 VALID_PAYLOAD = {"caregiver_email": "caregiver@example.com"}
 
@@ -16,7 +15,6 @@ def _client_with_settings(**overrides: object) -> TestClient:
     app = create_app()
     settings = Settings(demo_mode=True, feature_demo_drift=True, **overrides)  # type: ignore[arg-type]
     app.dependency_overrides[get_settings] = lambda: settings
-    app.dependency_overrides[_repository] = lambda: InMemoryDetectionRepository()
     app.dependency_overrides[_caregiver_directory] = lambda: InMemoryCaregiverDirectory()
     return TestClient(app)
 
@@ -84,7 +82,7 @@ def test_inject_drift_reaches_tier_2() -> None:
     body = response.json()
     assert body["final_tier"] == "tier_2"
     assert "tier_2" in body["tier_sequence"]
-    assert body["composite_deviation"] >= 2.0
+    assert body["composite_z"] >= 2.0
     # No caregiver registered in this client, so nothing is sent.
     assert body["alert_scheduled"] is False
 
@@ -124,7 +122,6 @@ def test_register_caregiver_then_inject_drift_schedules_alert() -> None:
     app = create_app()
     settings = Settings(demo_mode=True, feature_demo_drift=True)
     app.dependency_overrides[get_settings] = lambda: settings
-    app.dependency_overrides[_repository] = lambda: InMemoryDetectionRepository()
     app.dependency_overrides[_caregiver_directory] = lambda: directory
     client = TestClient(app)
 

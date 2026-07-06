@@ -6,8 +6,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Runtime configuration. Source of truth for the env var contract: docs/CONFIGURATION.md."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
     app_env: str = "local"
     database_url: str = ""
     ingestion_auth_secret: str = ""
@@ -20,6 +18,8 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     feature_demo_drift: bool = False
     log_level: str = "info"
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 @lru_cache

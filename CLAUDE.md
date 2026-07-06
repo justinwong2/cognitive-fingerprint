@@ -135,7 +135,8 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `POST` | `/v1/ingest/daily-features` | TBD device auth | Accept daily anonymous feature vectors, implemented |
+| `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | Accept daily anonymous feature vectors, implemented |
+| `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | Return latest stored daily vector for in-app readback, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, implemented |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Register a user's caregiver mapping and consent for the demo, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo, implemented |

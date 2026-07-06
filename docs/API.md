@@ -12,13 +12,14 @@ This document is the source of truth for API contracts.
 
 ## Authentication
 
-Authentication is TBD. Planned hackathon approach:
+Implemented hackathon approach:
 
-- Temporary ingestion auth for desktop upload.
+- `POST /v1/ingest/daily-features` requires `Authorization: Bearer <INGESTION_AUTH_SECRET>`.
 - User/caregiver auth for dashboard views before real deployment.
 - Demo endpoints available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`.
 
-Document final auth headers and scopes here when implemented.
+Missing or invalid ingestion credentials return the standard error shape with
+`code: "unauthorized"` and no stack trace, token, or raw payload detail.
 
 ## Error Shape
 
@@ -41,8 +42,9 @@ Do not return stack traces or sensitive validation details to clients.
 | Method | Path | Auth | Rate Limit | Purpose |
 |--------|------|------|------------|---------|
 | `GET` | `/health` | None | TBD | Health check, implemented |
-| `POST` | `/v1/ingest/daily-features` | Device auth TBD | TBD | Upload one daily aggregate feature vector, implemented |
-| `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, implemented |
+| `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
+| `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
+| `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Local/demo only | Register a user's caregiver mapping and consent, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift, implemented |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip, implemented |
@@ -68,33 +70,61 @@ Accepts one daily aggregate feature vector. The payload must contain only numeri
 
 Request schema owner: `docs/SCHEMAS.md#dailyfeaturevector`.
 
-Behavior:
+Request headers:
+
+```http
+Authorization: Bearer <INGESTION_AUTH_SECRET>
+```
+
+Implemented behavior:
 
 - Validate schema and reject raw-content fields.
-- Store the daily aggregate.
-- Run personal-baseline drift detection synchronously for the MVP.
-- Return accepted status and current tier summary.
-- Treat unusable or very low-usage days as missing data, not a concerning shift.
-- Build a personal baseline after 14 usable days, with 21 usable days as the target baseline window.
-- When the result is Tier 2 and the user has a caregiver mapping with `consent = true`,
-  schedule a caregiver alert email through the alert publisher (in-process
-  `BackgroundTasks`, behind the `publish_alert` seam). The publisher enforces
-  dedup/cooldown, so a single sustained episode yields one email, not one per day.
-  If no caregiver mapping exists or consent has not been given, no email is sent.
+- Store the daily aggregate in Postgres using typed columns plus JSONB `feature_groups`.
+- Upsert on `(user_id, date)` so repeated demo flushes update the same daily row.
+- Return accepted status. Production persisted detection/tier summaries are out of M1 scope.
+
+Success response (`202`):
+
+```json
+{
+  "status": "accepted",
+  "user_id": "usr_demo_001",
+  "date": "2026-07-04"
+}
+```
+
+## `GET /v1/users/{user_id}/daily-features/latest`
+
+Returns the latest stored daily feature vector for the in-app Electron dashboard
+readback. This is a lightweight M1 JSON readback endpoint, not the future
+`DashboardSummary` contract.
 
 Response:
 
 ```json
 {
-  "accepted": true,
-  "detection": {
+  "user_id": "usr_demo_001",
+  "daily_feature": {
     "user_id": "usr_demo_001",
+    "device_id": "dev_11111111-2222-4333-8444-555555555555",
     "date": "2026-07-04",
-    "composite_deviation": 2.3,
-    "alert_tier": "tier_1",
-    "drifting_feature_groups": ["keystroke", "linguistic"],
-    "recovered_confound": false,
-    "plain_language_summary": "A few patterns have shifted from the usual baseline and are being watched."
+    "schema_version": "2026-07-04",
+    "feature_groups": {
+      "keystroke": {
+        "typing_speed_keys_per_min": 180.0
+      },
+      "mouse": {
+        "movement_speed_mean": 420.0
+      },
+      "usage": {
+        "active_minutes": 96.0
+      }
+    },
+    "quality": {
+      "usable_day": true,
+      "session_count": 4,
+      "source": "captured_local"
+    }
   }
 }
 ```
@@ -142,11 +172,12 @@ Response:
 
 ## `POST /v1/demo/inject-drift`
 
-Fast-forwards synthetic sustained multi-signal drift for the requested demo user, driving the
-same detection pipeline as real ingestion until it reaches Tier 2. Applies the same Tier 2
-auto-trigger, so a caregiver registered via `/v1/demo/register-caregiver` (with consent)
-receives the alert end-to-end. Synthetic data only; never touches real user records. Available
-only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`; returns `404` otherwise.
+Fast-forwards synthetic sustained multi-signal drift for the requested demo user. It uses
+`app.synthetic` demo history and drives `main`'s `DriftDetector` until the final demo state.
+Applies the Tier 2 auto-trigger, so a caregiver registered via
+`/v1/demo/register-caregiver` (with consent) receives the alert end-to-end. Synthetic data
+only; never touches real user records. Available only when `DEMO_MODE=true` and
+`FEATURE_DEMO_DRIFT=true`; returns `404` otherwise.
 
 Request body (all fields optional):
 
@@ -162,7 +193,7 @@ Response:
   "days_injected": 27,
   "final_tier": "tier_2",
   "tier_sequence": ["tier_0", "tier_0", "tier_1", "tier_1", "tier_2", "tier_2"],
-  "composite_deviation": 40.0,
+  "composite_z": 40.0,
   "alert_scheduled": true
 }
 ```
@@ -174,8 +205,9 @@ consenting caregiver mapping existed at injection time.
 
 Fast-forwards a temporary low-usage dip (holiday/absence) that recovers — the "no false
 alarm" demo beat. The dip is treated as missing data, not decline, and never escalates to
-Tier 2. Synthetic data only. Available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`;
-returns `404` otherwise.
+Tier 2. It uses `app.synthetic` demo history and `main`'s `DriftDetector`. Synthetic data
+only. Available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`; returns `404`
+otherwise.
 
 Request body (all fields optional):
 

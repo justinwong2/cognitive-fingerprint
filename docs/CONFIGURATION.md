@@ -17,8 +17,8 @@ This document is the source of truth for runtime configuration. The project is c
 | `APP_ENV` | `local` | Yes | Desktop, API | Selects runtime mode |
 | `API_BASE_URL` | `http://localhost:8080` | Yes | Desktop | API origin for upload and dashboard calls through the local reverse proxy |
 | `DATABASE_URL` | None | Yes | API | Postgres connection string |
-| `INGESTION_AUTH_SECRET` | None | Yes | API | Shared secret or temporary device-auth credential for hackathon ingestion |
-| `EMAIL_PROVIDER` | `mailpit` | No | API | Email backend. Supported values: `mailpit` for local capture or `ses` for real delivery |
+| `INGESTION_AUTH_SECRET` | None | Yes | Desktop, API | Shared secret or temporary device-auth credential for hackathon ingestion |
+| `EMAIL_PROVIDER` | `mailpit` | No | API | Email backend. Supported values include `mailpit` for local capture and `ses` for real delivery |
 | `EMAIL_FROM` | None | In non-local modes | API | Sender address for caregiver alerts |
 | `EMAIL_AWS_REGION` | `us-east-1` | For `EMAIL_PROVIDER=ses` | API | AWS region where Amazon SES sender identity is verified |
 | `EMAIL_SMTP_HOST` | `localhost` | No | API | SMTP host for the Mailpit/local email sink provider |
@@ -32,6 +32,30 @@ This document is the source of truth for runtime configuration. The project is c
 | `FEATURE_SEMANTIC_COHERENCE` | `false` | No | Desktop | Enables optional local embedding-based coherence feature |
 | `LOG_LEVEL` | `info` | No | Desktop, API | Logging verbosity |
 
+## File-Based Configuration
+
+Detection-engine thresholds are not environment variables. The M3 detector reads
+`api/config/detection.yaml` through `app.detection.config.load_detection_config()`.
+That file owns:
+
+- Baseline freeze settings and covariance shrinkage.
+- CUSUM allowance and feature/composite thresholds.
+- Tier sustain gates, multi-signal group eligibility, and recovery-reset gates.
+- The 18-row metric direction table with source tags.
+
+Use the synthetic evaluation CLI's repeatable `--set` overrides for tune-profile
+sweeps instead of editing YAML for every trial:
+
+```bash
+cd api
+uv run python -m app.synthetic evaluate --profile tune --detector drift --set detection.cusum.h_composite=250
+```
+
+After choosing a plateau, freeze the selected values into
+`api/config/detection.yaml`, then run the report profile once. Detection config
+changes require rerunning the detector or evaluation process that loaded the
+file. They do not require adding env vars.
+
 ## Rules
 
 - Do not add a new environment variable without updating this document.
@@ -41,6 +65,17 @@ This document is the source of truth for runtime configuration. The project is c
 - Keep demo-only flags disabled by default.
 
 ## Local Development
+
+For the M1 local demo path:
+
+- Root `.env` is consumed by Docker Compose. When the API runs in Docker, use
+  `postgres` as the database hostname because the API and Postgres share the
+  Compose network.
+- `desktop/.env` is consumed by the desktop dev wrapper before it starts
+  Electron/Vite. The Electron app runs on the Windows host, so it should call the
+  API through the published port, usually `http://127.0.0.1:8000`.
+- If the API is run directly with `uv run uvicorn` on the host instead of inside
+  Compose, use `localhost` in `DATABASE_URL`.
 
 API commands:
 
@@ -84,6 +119,10 @@ For real email delivery through Amazon SES, use `EMAIL_PROVIDER=ses`, set
 identity's SES region, and provide AWS credentials through the standard AWS SDK
 environment variables, such as `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and
 optionally `AWS_SESSION_TOKEN`.
+
+For the M1 desktop upload pipeline, set the same `INGESTION_AUTH_SECRET` for the
+API and the Electron main process. The desktop upload/readback client consumes
+`API_BASE_URL` and defaults to `http://localhost:8000`.
 
 ## Secrets And Credentials
 

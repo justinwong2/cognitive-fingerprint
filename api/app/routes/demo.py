@@ -5,10 +5,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 
 from app.config import Settings, get_settings
-from app.demo.synthetic import build_drift_series, build_holiday_dip_series
-from app.detection.models import AlertTier
-from app.detection.pipeline import process_daily_features
-from app.detection.repository import DetectionRepository, get_detection_repository
+from app.detection.config import DetectionConfig, load_detection_config
+from app.detection.detector import DriftDetector
+from app.detection.types import DetectionResult, Tier
 from app.notifications.alerting import schedule_tier2_alert_if_needed
 from app.notifications.caregivers import (
     CaregiverDirectory,
@@ -16,6 +15,13 @@ from app.notifications.caregivers import (
     get_caregiver_directory,
 )
 from app.notifications.publisher import Tier2AlertEvent, publish_tier2_alert
+from app.routes.daily_features import DailyFeatureVectorRequest
+from app.synthetic.config import SyntheticConfig
+from app.synthetic.config import load_config as load_synthetic_config
+from app.synthetic.seed_demo import (
+    DEFAULT_SEED_DEVICE_ID,
+    build_seed_demo_history,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +33,30 @@ def _require_demo_enabled(settings: Settings = Depends(get_settings)) -> None:
         raise HTTPException(status_code=404, detail="Not found")
 
 
-def _repository(settings: Settings = Depends(get_settings)) -> DetectionRepository:
-    return get_detection_repository(settings)
-
-
 def _caregiver_directory(settings: Settings = Depends(get_settings)) -> CaregiverDirectory:
     return get_caregiver_directory(settings)
+
+
+def _detection_config() -> DetectionConfig:
+    return load_detection_config()
+
+
+def _synthetic_config() -> SyntheticConfig:
+    return load_synthetic_config()
+
+
+def _tier_name(tier: Tier) -> str:
+    return f"tier_{int(tier)}"
+
+
+def _observe_demo_history(
+    *,
+    history: list[DailyFeatureVectorRequest],
+    detection_config: DetectionConfig,
+) -> list[DetectionResult]:
+    detector = DriftDetector(detection_config)
+    detector.start_user()
+    return [detector.observe_day(day) for day in history]
 
 
 # --------------------------------------------------------------------------------------
@@ -97,9 +121,9 @@ class InjectDriftRequest(BaseModel):
 class InjectDriftResponse(BaseModel):
     user_id: str
     days_injected: int
-    final_tier: AlertTier
-    tier_sequence: list[AlertTier]
-    composite_deviation: float
+    final_tier: str
+    tier_sequence: list[str]
+    composite_z: float
     alert_scheduled: bool
 
 
@@ -113,9 +137,9 @@ class InjectHolidayDipRequest(BaseModel):
 class InjectHolidayDipResponse(BaseModel):
     user_id: str
     days_injected: int
-    final_tier: AlertTier
+    final_tier: str
     reached_tier_2: bool
-    tier_sequence: list[AlertTier]
+    tier_sequence: list[str]
 
 
 @router.post(
@@ -126,9 +150,10 @@ class InjectHolidayDipResponse(BaseModel):
 def inject_drift_demo(
     payload: InjectDriftRequest,
     background_tasks: BackgroundTasks,
-    repository: DetectionRepository = Depends(_repository),
     directory: CaregiverDirectory = Depends(_caregiver_directory),
     settings: Settings = Depends(get_settings),
+    detection_config: DetectionConfig = Depends(_detection_config),
+    synthetic_config: SyntheticConfig = Depends(_synthetic_config),
 ) -> InjectDriftResponse:
     """Fast-forward synthetic sustained multi-signal drift so the demo reaches Tier 2.
 
@@ -137,27 +162,28 @@ def inject_drift_demo(
     consenting caregiver receives an alert end-to-end. Synthetic data only.
     """
     end = datetime.now(tz=UTC).date()
-    vectors = build_drift_series(
+    history_days = max(120, payload.baseline_days + payload.drift_days)
+    vectors = build_seed_demo_history(
+        synthetic_config,
+        scenario="drift",
         user_id=payload.user_id,
-        baseline_days=payload.baseline_days,
-        drift_days=payload.drift_days,
-        end=end,
+        device_id=DEFAULT_SEED_DEVICE_ID,
+        end_date=end,
+        history_days=history_days,
     )
 
-    tiers: list[AlertTier] = []
-    final_result = None
-    final_baseline = None
-    for vector in vectors:
-        result, updated_baseline = process_daily_features(vector, repository)
-        final_result, final_baseline = result, updated_baseline
-        tiers.append(result.alert_tier)
+    results = _observe_demo_history(history=vectors, detection_config=detection_config)
+    tiers = [_tier_name(result.tier) for result in results]
 
-    assert final_result is not None  # at least baseline_days + drift_days vectors processed
+    assert results  # build_seed_demo_history generated at least one vector
+    final_result = results[-1]
+    final_vector = vectors[-1]
     tier_sequence = tiers[-payload.drift_days :]
 
     scheduled = schedule_tier2_alert_if_needed(
         result=final_result,
-        baseline=final_baseline,
+        user_id=payload.user_id,
+        observed_on=final_vector.date,
         directory=directory,
         settings=settings,
         background_tasks=background_tasks,
@@ -167,16 +193,16 @@ def inject_drift_demo(
         "demo_drift_injected",
         extra={
             "user_id": payload.user_id,
-            "final_tier": final_result.alert_tier,
+            "final_tier": _tier_name(final_result.tier),
             "alert_scheduled": scheduled,
         },
     )
     return InjectDriftResponse(
         user_id=payload.user_id,
         days_injected=len(vectors),
-        final_tier=final_result.alert_tier,
+        final_tier=_tier_name(final_result.tier),
         tier_sequence=tier_sequence,
-        composite_deviation=final_result.composite_deviation,
+        composite_z=final_result.composite_z,
         alert_scheduled=scheduled,
     )
 
@@ -188,7 +214,8 @@ def inject_drift_demo(
 )
 def inject_holiday_dip_demo(
     payload: InjectHolidayDipRequest,
-    repository: DetectionRepository = Depends(_repository),
+    detection_config: DetectionConfig = Depends(_detection_config),
+    synthetic_config: SyntheticConfig = Depends(_synthetic_config),
 ) -> InjectHolidayDipResponse:
     """Fast-forward a temporary low-usage dip that recovers (the no-alarm demo beat).
 
@@ -196,22 +223,22 @@ def inject_holiday_dip_demo(
     data, not decline. It never escalates to Tier 2. Synthetic data only.
     """
     end = datetime.now(tz=UTC).date()
-    vectors = build_holiday_dip_series(
+    history_days = max(120, payload.baseline_days + payload.dip_days + payload.recovery_days)
+    vectors = build_seed_demo_history(
+        synthetic_config,
+        scenario="holiday-dip",
         user_id=payload.user_id,
-        baseline_days=payload.baseline_days,
-        dip_days=payload.dip_days,
-        recovery_days=payload.recovery_days,
-        end=end,
+        device_id=DEFAULT_SEED_DEVICE_ID,
+        end_date=end,
+        history_days=history_days,
     )
 
-    tiers: list[AlertTier] = []
-    for vector in vectors:
-        result, _ = process_daily_features(vector, repository)
-        tiers.append(result.alert_tier)
+    results = _observe_demo_history(history=vectors, detection_config=detection_config)
+    tiers = [_tier_name(result.tier) for result in results]
 
     tier_sequence = tiers[-(payload.dip_days + payload.recovery_days) :]
     reached_tier_2 = any(tier == "tier_2" for tier in tiers)
-    final_tier: AlertTier = tiers[-1] if tiers else "tier_0"
+    final_tier = tiers[-1] if tiers else "tier_0"
     logger.info(
         "demo_holiday_dip_injected",
         extra={"user_id": payload.user_id, "reached_tier_2": reached_tier_2},

@@ -29,5 +29,8 @@
     "typescript-eslint": "^8.0.0",
     "vite": "^7.3.6",
     "vitest": "^4.0.0"
+  },
+  "dependencies": {
+    "uiohook-napi": "^1.5.5"
   }
 }
