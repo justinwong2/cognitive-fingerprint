@@ -211,3 +211,93 @@ Anti-leakage note: every run above was `--profile tune`; the report profile
 remained untouched through the entire campaign (all 8 stages, 198 combos, run
 with `--no-write-reports`). The report profile is spent ONCE in Phase D, after
 the Checkpoint 3 freeze.
+
+---
+
+## Post-Phase-D follow-up: never-detected diagnostic + iteration 9 (2026-07-07)
+
+Triggered by the Phase D writeup's headline gap (§14a target missed: 10% vs 80%
+within 56d, `tasks/m3-report-run-writeup.md`) and a follow-up question during
+owner review: of the drift cohort, 41/100 (tune) are **ever** detected within
+the full observation window — what explains the other 59, and is it fixable?
+Both steps below are `--profile tune` only; the report profile was not touched
+and nothing here has been frozen into `api/config/detection.yaml`.
+
+### Diagnostic: why are 59/100 spec-drift users never detected?
+
+Two candidate mechanisms were tested against instrumented per-user CUSUM
+trajectories on the frozen Checkpoint-3 config (`api/scripts/diagnose_never_detected.py`,
+throwaway, not part of production code):
+
+1. **Generic per-user estimation noise** — weak realized daily evidence never
+   nets positive enough against `allowance_k` to accumulate.
+2. **Recovery-reset erasure** — a user's composite dips into `recovery_band`
+   for `recovery_days` and gets reset before crossing threshold.
+
+Comparing detected (n=41) vs never-detected (n=59), post-onset:
+
+| | detected | never-detected |
+|---|---|---|
+| avg mean daily composite_z | **1.28** | **0.74** |
+| avg reset count | 2.49 | 4.32 |
+| ≥1 reset | 88% | 97% |
+
+Bucketed by mean composite_z, detection rate rises monotonically: [<0.5]→0%
+(n=12), [0.5–0.8)→10% (n=30), [0.8–1.0)→31% (n=13), [1.0–1.3)→77% (n=26),
+[≥1.3]→74% (n=19). Correlations: mean_z vs ever-detected +0.60; reset count vs
+ever-detected −0.39; mean_z vs reset count −0.70.
+
+**Conclusion (high confidence): mechanism 1 (weak realized evidence) is the
+dominant, primary cause.** Mechanism 2 (recovery-reset) is real and nearly
+universal (88–97% of the whole cohort gets reset at least once) but is a
+**downstream symptom of weak evidence, not an independent trap** — weak-evidence
+users spend more time inside the recovery band (since their z rarely climbs),
+so they get reset far more often and never get a long enough uninterrupted run
+to reach threshold; strong-evidence users get reset about as often but escape
+quickly and cross threshold afterward regardless. Implication: `recovery_band`/
+`recovery_days` are not the productive lever here; `allowance_k`/`h_feature`/
+`h_composite` are. (Minor side-finding: 2/59 never-detected users had zero
+resets and were blocked purely by the 3-group AND-gate, not either mechanism.)
+
+### Iteration 9 — confound gate relaxed to ≤10% (point estimate)
+
+Owner decision: restate the confound target from "≤6% upper bound" (already
+shown arithmetically unsatisfiable at n=100 in `tasks/oracle-bound-findings.md`
+§4) to **≤10% point estimate**, reasoning that a confound-triggered Tier 2 in
+this system is a caregiver check-in about something like an existing illness —
+already softened by the Tier 2 alert copy's built-in confound disclaimer
+(design doc §7a) — not a broken promise. Stable target unchanged at ≤3% point
+estimate. Window and metric definitions unchanged (still ≤56d, same 6
+linguistic + other metrics; no move to a 90-day target).
+
+Grid: `allowance_k` ∈ {0.4, 0.5, 0.6} × `h_feature` ∈ {6, 8, 10, 12} ×
+`h_composite` ∈ {6, 8, 10, 12} × `tier2_sustain_days` ∈ {1, 3}, `baseline_usable_days`
+fixed 42, `tier2_min_groups` fixed 3 (96 combos, `api/scripts/sweep.py`, edited
+in place per convention). 33/96 passed the relaxed gate (stable ≤3.0%,
+confound ≤10.0%, both point estimates).
+
+| Config | spec ≤56d | ever detected | median d | stable T2 | confound T2 |
+|---|---|---|---|---|---|
+| **Frozen Checkpoint 3** (k 0.6, h_f 12, h_c 12, sustain 3) | 13% | 41% | 68 | 1.0% | 5.0% |
+| **Best passing** (k 0.6, h_f 8, h_c 12, sustain 1) | **33%** | **59%** | 58 | 3.0% | **10.0%** (zero margin) |
+| Safer runner-up (k 0.5, h_f 10, h_c 6–12, sustain 3) | 27% | 56% | 60 | 3.0% | 9.0% |
+
+The ever-detected ceiling moved meaningfully (41%→56–59%), confirming the
+diagnostic: lowering the thresholds lets marginal-but-real evidence (the
+~0.8–1.0 mean-z bucket) cross the bar that it couldn't before. The gain is
+proportionally larger on spec ≤56d (2.5x) than on ever-detected (1.4x) — i.e.
+mostly *faster* detection for already-eventually-detectable users, not mainly
+rescue of the structurally-undetectable ones.
+
+**Caveat, and current recommendation:** the best-passing config sits exactly
+on the new 10% confound ceiling with no slack — the same "frontier sits at the
+gate limit" pattern flagged repeatedly earlier in this campaign, and a real
+risk of missing the gate again under report-profile sampling noise. **The
+safer runner-up (k 0.5, h_feature 10, h_composite 6–12, sustain 3)** trades
+~6pts of spec-detection for a full point of confound margin and is the
+better-supported pick if anything from this stage gets adopted.
+
+**Status: exploratory, not adopted.** `api/config/detection.yaml` is
+unchanged; this stage is input to an owner decision, not a new freeze. Any
+adoption would need its own Checkpoint-4-style freeze + pre-registration
+before a new report-profile run, per the discipline established at Checkpoint 3.

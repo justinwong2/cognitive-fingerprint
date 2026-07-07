@@ -45,15 +45,18 @@ from app.synthetic.overrides import apply_evaluation_overrides
 # v2 group-pooled revision: h_feature gates the per-group pooled CUSUMs and
 # h_composite the all-metric pooled CUSUM; both statistics are standardized,
 # so thresholds live in single-digit/low-double-digit territory.
-# v2 iteration-8 stage (final): probe the h_feature 12-16 frontier with
-# intermediate allowance k and a Tier-2 sustain requirement - noise
-# excursions recover in days while sustained drift holds its alarm state, so
-# sustain_days is a pure false-positive lever.
+# v2 iteration 9 stage: relaxed-confound-gate sweep (post-Checkpoint-3
+# exploration; NOT a re-freeze). The diagnostic behind this stage found the
+# dominant reason spec-drift users never reach Tier 2 is weak realized daily
+# evidence (mean post-onset composite_z ~0.74, barely above allowance_k=0.6),
+# not recovery-reset mechanics - so the productive levers are allowance_k and
+# the h-thresholds. recovery_band/recovery_days and tier2_min_groups are held
+# at their frozen values; they are not the lever per that diagnostic.
 GRID: dict[str, list[Any]] = {
     "detection.baseline.baseline_usable_days": [42],
-    "detection.cusum.allowance_k": [0.5, 0.6],
-    "detection.cusum.h_feature": [12, 14, 16],
-    "detection.cusum.h_composite": [12],
+    "detection.cusum.allowance_k": [0.4, 0.5, 0.6],
+    "detection.cusum.h_feature": [6, 8, 10, 12],
+    "detection.cusum.h_composite": [6, 8, 10, 12],
     "detection.tiers.tier2_min_groups": [3],
     "detection.tiers.tier2_sustain_days": [1, 3],
 }
@@ -68,8 +71,10 @@ QUICK_GRID: dict[str, list[Any]] = {
 # Gate: a config must keep family-alert (Tier 2) false alarms this low to be a
 # candidate at all. Among survivors we then maximize detection. These reflect the
 # product invariant that holidays/illness must rarely reach a family alert.
-MAX_STABLE_EVER_TIER2_PCT = 2.0
-MAX_CONFOUND_EVER_TIER2_PCT = 6.0
+# Iteration 9: owner relaxed the confound point-estimate target from <=6% to
+# <=10% (stable stays <=3%); see tasks/m3-rework-tuning-campaign.md iter 9.
+MAX_STABLE_EVER_TIER2_PCT = 3.0
+MAX_CONFOUND_EVER_TIER2_PCT = 10.0
 
 APPROX_SECONDS_PER_RUN = 15
 
