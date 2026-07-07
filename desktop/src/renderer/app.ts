@@ -4,12 +4,11 @@ import logoUrl from "./assets/logo.png";
 
 export const desktopRendererToolingStatus = "ready" as const;
 
-type ViewMode = "dashboard" | "history" | "rules" | "developer";
+type ViewMode = "dashboard" | "history" | "rules";
 type ThemeMode = "light" | "dark";
 type LanguageCode = "en" | "zh" | "ms" | "ta";
 
 interface DailyFeatureBridge {
-  flushNow: () => Promise<unknown>;
   uploadTodayDailyFeature?: () => Promise<unknown>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
   fetchDailyFeatureHistory?: () => Promise<{
@@ -218,7 +217,6 @@ const NAV_ITEMS: readonly { view: ViewMode; labelKey: TranslationKey; groupKey: 
     { view: "dashboard", labelKey: "navDashboard", groupKey: "groupObserve" },
     { view: "history", labelKey: "navHistory", groupKey: "groupMeasure" },
     { view: "rules", labelKey: "navRules", groupKey: "groupInspect" },
-    { view: "developer", labelKey: "navDeveloper", groupKey: "groupInspect" },
   ] as const;
 
 const LANGUAGE_OPTIONS: readonly { code: LanguageCode; label: string }[] = [
@@ -236,7 +234,6 @@ const TRANSLATIONS = {
     navDashboard: "Dashboard",
     navHistory: "History",
     navRules: "Detection rules",
-    navDeveloper: "Developer data",
     groupObserve: "Observe",
     groupMeasure: "Measure",
     groupInspect: "Inspect",
@@ -250,11 +247,8 @@ const TRANSLATIONS = {
     vectorLoaded: "Vector loaded",
     noVectorYet: "No vector yet",
     refreshSavedData: "Refresh saved data",
-    flushNow: "Flush now",
     dailyFeatureControls: "Daily feature controls",
     showing: "Showing {view}",
-    savingToday: "Saving today's summary",
-    saveUnavailable: "Save unavailable",
     loadingSavedData: "Loading saved data",
     savedDataLoaded: "Saved data loaded",
     noSavedSummary: "No saved summary yet",
@@ -280,7 +274,6 @@ const TRANSLATIONS = {
     navDashboard: "仪表板",
     navHistory: "历史记录",
     navRules: "检测规则",
-    navDeveloper: "开发者数据",
     groupObserve: "观察",
     groupMeasure: "测量",
     groupInspect: "检查",
@@ -294,11 +287,8 @@ const TRANSLATIONS = {
     vectorLoaded: "向量已载入",
     noVectorYet: "还没有向量",
     refreshSavedData: "刷新已保存数据",
-    flushNow: "立即保存",
     dailyFeatureControls: "每日特征控制",
     showing: "正在显示{view}",
-    savingToday: "正在保存今天的摘要",
-    saveUnavailable: "无法保存",
     loadingSavedData: "正在加载已保存数据",
     savedDataLoaded: "已保存数据已载入",
     noSavedSummary: "还没有已保存摘要",
@@ -323,7 +313,6 @@ const TRANSLATIONS = {
     navDashboard: "Papan pemuka",
     navHistory: "Sejarah",
     navRules: "Peraturan pengesanan",
-    navDeveloper: "Data pembangun",
     groupObserve: "Pantau",
     groupMeasure: "Ukur",
     groupInspect: "Semak",
@@ -337,11 +326,8 @@ const TRANSLATIONS = {
     vectorLoaded: "Vektor dimuatkan",
     noVectorYet: "Belum ada vektor",
     refreshSavedData: "Segar semula data tersimpan",
-    flushNow: "Simpan sekarang",
     dailyFeatureControls: "Kawalan ciri harian",
     showing: "Memaparkan {view}",
-    savingToday: "Menyimpan ringkasan hari ini",
-    saveUnavailable: "Simpan tidak tersedia",
     loadingSavedData: "Memuatkan data tersimpan",
     savedDataLoaded: "Data tersimpan dimuatkan",
     noSavedSummary: "Belum ada ringkasan tersimpan",
@@ -367,7 +353,6 @@ const TRANSLATIONS = {
     navDashboard: "டாஷ்போர்டு",
     navHistory: "வரலாறு",
     navRules: "கண்டறிதல் விதிகள்",
-    navDeveloper: "டெவலப்பர் தரவு",
     groupObserve: "கவனிப்பு",
     groupMeasure: "அளவீடு",
     groupInspect: "ஆய்வு",
@@ -381,11 +366,8 @@ const TRANSLATIONS = {
     vectorLoaded: "வெக்டர் ஏற்றப்பட்டது",
     noVectorYet: "இன்னும் வெக்டர் இல்லை",
     refreshSavedData: "சேமித்த தரவை புதுப்பி",
-    flushNow: "இப்போது சேமி",
     dailyFeatureControls: "தினசரி அம்ச கட்டுப்பாடுகள்",
     showing: "{view} காட்டப்படுகிறது",
-    savingToday: "இன்றைய சுருக்கம் சேமிக்கப்படுகிறது",
-    saveUnavailable: "சேமிப்பு கிடைக்கவில்லை",
     loadingSavedData: "சேமித்த தரவு ஏற்றப்படுகிறது",
     savedDataLoaded: "சேமித்த தரவு ஏற்றப்பட்டது",
     noSavedSummary: "சேமித்த சுருக்கம் இன்னும் இல்லை",
@@ -874,14 +856,6 @@ function renderShell(state: DashboardState): string {
 function renderToolbar(state: DashboardState): string {
   return `
     <section class="toolbar" aria-label="${t(state.language, "dailyFeatureControls")}">
-      ${
-        state.currentView === "developer"
-          ? `<button class="primary-action" type="button" data-flush-now>${t(
-              state.language,
-              "flushNow",
-            )}</button>`
-          : ""
-      }
       <button class="secondary-action" type="button" data-refresh-latest>${t(
         state.language,
         "refreshSavedData",
@@ -942,10 +916,6 @@ function renderActiveView(state: DashboardState): string {
     return renderDetectionRulesView();
   }
 
-  if (state.currentView === "developer") {
-    return renderDeveloperView(state);
-  }
-
   return renderUserDashboardMarkup(
     state.latestVector,
     state.liveStats,
@@ -953,23 +923,6 @@ function renderActiveView(state: DashboardState): string {
     state.language,
     state.historyVectors,
   );
-}
-
-function renderDeveloperView(state: DashboardState): string {
-  return `
-    <section class="developer-layout">
-      <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
-        ${renderLiveStatsMarkup(state.liveStats, state.language)}
-      </section>
-      <div class="dashboard-content" data-dashboard-content>
-        ${
-          state.latestVector
-            ? renderDailyFeatureMarkup(state.latestVector, state.language)
-            : renderEmptyState(t(state.language, "noStoredVectorLoaded"))
-        }
-      </div>
-    </section>
-  `;
 }
 
 function bindControls(root: HTMLElement, state: DashboardState, render: () => void): void {
@@ -990,7 +943,6 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   }
 
   const bridge = getDailyFeatureBridge();
-  const flushButton = root.querySelector<HTMLButtonElement>("[data-flush-now]");
   const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh-latest]");
   const themeButton = root.querySelector<HTMLButtonElement>("[data-theme-toggle]");
   const languageSelect = root.querySelector<HTMLSelectElement>("[data-language-select]");
@@ -1008,21 +960,6 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
     state.theme = getNextTheme(state.theme);
     storeTheme(state.theme);
     render();
-  });
-
-  flushButton?.addEventListener("click", () => {
-    void (async () => {
-      state.operationStatus = t(state.language, "savingToday");
-      render();
-      try {
-        await bridge?.flushNow();
-        await loadLatestVector(state, render);
-        await loadHistoryVectors(state, render);
-      } catch (error) {
-        state.operationStatus = formatOperationError(t(state.language, "saveUnavailable"), error);
-        render();
-      }
-    })();
   });
 
   refreshButton?.addEventListener("click", () => {
@@ -1775,7 +1712,7 @@ function getLiveStatsBridge(): LiveStatsBridge | undefined {
 }
 
 function isViewMode(view: string | undefined): view is ViewMode {
-  return view === "dashboard" || view === "history" || view === "rules" || view === "developer";
+  return view === "dashboard" || view === "history" || view === "rules";
 }
 
 function isLanguageCode(value: string | null): value is LanguageCode {
@@ -1788,9 +1725,6 @@ function getViewTitle(view: ViewMode, language: LanguageCode): string {
   }
   if (view === "rules") {
     return t(language, "navRules");
-  }
-  if (view === "developer") {
-    return t(language, "navDeveloper");
   }
   return t(language, "navDashboard");
 }
@@ -1836,11 +1770,6 @@ function getLiveStatsStatusText(stats: LiveStatsSnapshot, language: LanguageCode
   }
 
   return stats.updatedAt === null ? t(language, "waitingForActivity") : t(language, "updatingLive");
-}
-
-function formatOperationError(prefix: string, error: unknown): string {
-  const message = error instanceof Error ? error.message : "";
-  return message ? `${prefix}: ${message}` : prefix;
 }
 
 function renderEmptyState(message: string): string {

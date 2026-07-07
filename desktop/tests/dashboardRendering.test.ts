@@ -21,7 +21,7 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("data-flush-now");
   });
 
-  it("only renders the flush action on the developer data page", () => {
+  it("does not render the developer-only flush action", () => {
     for (const currentView of ["dashboard", "history", "rules"] as const) {
       const markup = renderAppShellForTest({ currentView });
 
@@ -30,22 +30,18 @@ describe("daily feature dashboard rendering", () => {
       expect(markup).not.toContain("data-flush-now");
       expect(markup).not.toContain("Flush now");
     }
-
-    const developerMarkup = renderAppShellForTest({ currentView: "developer" });
-
-    expect(developerMarkup).toContain("Flush now");
-    expect(developerMarkup).toContain("data-flush-now");
   });
 
-  it("removes standalone current session and stored aggregate tabs", () => {
+  it("removes standalone current session, stored aggregate, and developer tabs", () => {
     const markup = renderAppShellForTest({ currentView: "dashboard" });
 
     expect(markup).toContain('data-view="dashboard"');
     expect(markup).toContain('data-view="history"');
     expect(markup).toContain('data-view="rules"');
-    expect(markup).toContain('data-view="developer"');
+    expect(markup).not.toContain('data-view="developer"');
     expect(markup).not.toContain('data-view="session"');
     expect(markup).not.toContain('data-view="stored"');
+    expect(markup).not.toContain("Developer data");
     expect(markup).not.toContain("Stored Aggregate");
   });
 
