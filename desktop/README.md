@@ -20,9 +20,9 @@ derived marks.
 ## Renderer Views
 
 - **Dashboard:** sidebar-driven raw aggregate viewer using the sandbox-safe
-  display name from the preload bridge. It shows latest stored aggregate metadata,
-  quality, every returned feature-group field, current-session aggregate stats,
-  and raw local history.
+  display name from the preload bridge. It combines the current-session aggregate
+  stats with the latest stored aggregate metadata, quality, and every returned
+  feature-group field.
 - **Developer data:** raw aggregate readback view for the team, including live
   local stats, native capture health, a `Flush now` control, and the latest
   stored daily feature vector. This view is reachable from the sidebar and
@@ -41,9 +41,8 @@ aggregate stats from the Electron main process.
 
 The history view uses local sample daily vectors for context. It renders raw
 time-series graphs and a raw table for the same aggregate fields as the latest
-stored aggregate. The dashboard preview keeps this area internally scrollable so
-other page sections do not stretch around it. Future history should replace the
-sample vectors with real aggregate daily vectors once enough saved data exists.
+stored aggregate. Future history should replace the sample vectors with real
+aggregate daily vectors once enough saved data exists.
 
 The detection-rules view mirrors the API's current drift configuration so the
 team can inspect the thresholds that lead to Tier 1/Tier 2 states. These values

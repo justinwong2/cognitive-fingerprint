@@ -10,15 +10,6 @@ import {
 import { buildDailyFeatureVectorFromSessions } from "../src/sync/dayStore";
 
 describe("daily feature dashboard rendering", () => {
-  it("does not render daily feature controls on the current session page", () => {
-    const markup = renderAppShellForTest({ currentView: "session" });
-
-    expect(markup).toContain("Current session");
-    expect(markup).not.toContain("data-flush-now");
-    expect(markup).not.toContain("Refresh saved data");
-    expect(markup).not.toContain("Showing current session");
-  });
-
   it("does not render the save summary action on the dashboard page", () => {
     const markup = renderAppShellForTest({ currentView: "dashboard" });
 
@@ -29,18 +20,8 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("data-flush-now");
   });
 
-  it("does not render the save summary action on the stored aggregate page", () => {
-    const markup = renderAppShellForTest({ currentView: "stored" });
-
-    expect(markup).toContain("Stored Aggregate");
-    expect(markup).toContain("Refresh saved data");
-    expect(markup).not.toContain("Save today&#39;s summary");
-    expect(markup).not.toContain("Save today's summary");
-    expect(markup).not.toContain("data-flush-now");
-  });
-
   it("only renders the flush action on the developer data page", () => {
-    for (const currentView of ["dashboard", "stored", "history", "rules"] as const) {
+    for (const currentView of ["dashboard", "history", "rules"] as const) {
       const markup = renderAppShellForTest({ currentView });
 
       expect(markup).not.toContain("Save today&#39;s summary");
@@ -53,6 +34,18 @@ describe("daily feature dashboard rendering", () => {
 
     expect(developerMarkup).toContain("Flush now");
     expect(developerMarkup).toContain("data-flush-now");
+  });
+
+  it("removes standalone current session and stored aggregate tabs", () => {
+    const markup = renderAppShellForTest({ currentView: "dashboard" });
+
+    expect(markup).toContain('data-view="dashboard"');
+    expect(markup).toContain('data-view="history"');
+    expect(markup).toContain('data-view="rules"');
+    expect(markup).toContain('data-view="developer"');
+    expect(markup).not.toContain('data-view="session"');
+    expect(markup).not.toContain('data-view="stored"');
+    expect(markup).not.toContain("Stored Aggregate");
   });
 
   it("renders a raw aggregate dashboard without derived UI values", () => {
@@ -89,22 +82,23 @@ describe("daily feature dashboard rendering", () => {
 
     expect(markup).toContain("Hi Hsuen");
     expect(markup).toContain("dashboard-stack-compact");
-    expect(markup).toContain("Latest Session Stored Aggregate");
     expect(markup).toContain("Current session");
     expect(markup).toContain("Live aggregate stats");
-    expect(markup).toContain("Alert decision inputs");
-    expect(markup).toContain("baseline_usable_days");
-    expect(markup).toContain("h_composite");
-    expect(markup).toContain("preview-metric-grid");
-    expect(markup).toContain("feature_group_count");
-    expect(markup).toContain("aggregate_field_count");
+    expect(markup).toContain("Stored daily vector");
+    expect(markup).toContain("Vector metadata");
+    expect(markup).toContain("Quality");
+    expect(markup).toContain("click_rate_per_min");
+    expect(markup).toContain("raw-card-wide");
+    expect(markup).not.toContain("Alert decision inputs");
+    expect(markup).not.toContain("baseline_usable_days");
+    expect(markup).not.toContain("h_composite");
+    expect(markup).not.toContain("preview-metric-grid");
+    expect(markup).not.toContain("feature_group_count");
+    expect(markup).not.toContain("aggregate_field_count");
     expect(markup).not.toContain("History raw data");
     expect(markup).not.toContain("dashboard-history-panel");
     expect(markup).not.toContain("history-raw-scroll-compact");
     expect(markup).not.toContain("Raw history graphs");
-    expect(markup).not.toContain("Raw fields from latest saved vector");
-    expect(markup).not.toContain("Vector metadata");
-    expect(markup).not.toContain("raw-card-wide");
     expect(markup).not.toContain("Behaviour chart");
     expect(markup).not.toContain("clampScore");
     expect(markup).not.toContain("Demo");

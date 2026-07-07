@@ -54,13 +54,12 @@ User-facing dashboard guidance:
 
 - Prefer showing aggregate fields exactly as returned by the API or local live-stats bridge until the product defines a supported scoring method.
 - Do not invent 0-100 marks or derived display scores without a documented basis.
-- Use the sidebar layout to separate stored aggregate, current session, history, and developer inspection surfaces.
+- Use the sidebar layout to keep Dashboard, History, Detection rules, and Developer data distinct. The Dashboard combines current-session aggregate stats with the latest stored aggregate readback.
 - Keep the Detection rules view aligned with `api/config/detection.yaml` and
   `api/app/notifications/alerting.py` whenever benchmark, tier, or alert-gate
   behavior changes.
 - Technical field names are acceptable in the raw aggregate viewer because it is currently serving product exploration.
 - The current history view uses local sample daily vectors for context and must render raw aggregate field graphs/tables, not derived trend scores.
-- The dashboard preview of history must stay internally scrollable and visually smaller than the dedicated History page.
 - Real history over days, weeks, or months should replace the sample history only when the app has longitudinal saved daily vectors or an API dashboard response to back it.
 
 ## Data Flow

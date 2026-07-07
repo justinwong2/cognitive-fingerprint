@@ -2,7 +2,7 @@ import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeat
 
 export const desktopRendererToolingStatus = "ready" as const;
 
-type ViewMode = "dashboard" | "stored" | "session" | "history" | "rules" | "developer";
+type ViewMode = "dashboard" | "history" | "rules" | "developer";
 type ThemeMode = "light" | "dark";
 
 interface DailyFeatureBridge {
@@ -205,8 +205,6 @@ const HISTORY_VECTORS: readonly DailyFeatureVector[] = [
 
 const NAV_ITEMS: readonly { view: ViewMode; label: string; group: string }[] = [
   { view: "dashboard", label: "Dashboard", group: "Observe" },
-  { view: "stored", label: "Stored Aggregate", group: "Observe" },
-  { view: "session", label: "Current session", group: "Measure" },
   { view: "history", label: "History", group: "Measure" },
   { view: "rules", label: "Detection rules", group: "Inspect" },
   { view: "developer", label: "Developer data", group: "Inspect" },
@@ -392,24 +390,6 @@ export function renderLiveStatsMarkup(stats: LiveStatsSnapshot): string {
   `;
 }
 
-function renderLiveStatsPreviewMarkup(stats: LiveStatsSnapshot): string {
-  return `
-    <div class="section-heading compact-heading">
-      <div>
-        <p class="eyebrow">Current session</p>
-        <h2>Live aggregate stats</h2>
-      </div>
-      <p class="status">${getLiveStatsStatusText(stats)}</p>
-    </div>
-    <div class="preview-metric-grid">
-      ${renderPreviewMetric("keystrokeCount", stats.keystrokeCount.toString())}
-      ${renderPreviewMetric("flightTimeMedianMs", formatNullableMetricValue(stats.flightTimeMedianMs, "ms"))}
-      ${renderPreviewMetric("mouseMovementCount", stats.mouseMovementCount.toString())}
-      ${renderPreviewMetric("clickRatePerMin", formatMetricValue(stats.clickRatePerMin, "/min"))}
-    </div>
-  `;
-}
-
 export function renderUserDashboardMarkup(
   vector: DailyFeatureVector | undefined,
   stats: LiveStatsSnapshot,
@@ -427,32 +407,13 @@ export function renderUserDashboardMarkup(
         </div>
       </section>
 
-      <section class="panel dashboard-preview-panel">
-        <div class="section-heading compact-heading">
-          <div>
-            <p class="eyebrow">Latest session stored aggregate</p>
-            <h2>Latest Session Stored Aggregate</h2>
-          </div>
-          <p class="panel-note">${vector ? `Last stored ${escapeHtml(vector.date)}` : "No stored vector loaded"}</p>
-        </div>
-        ${vector ? renderVectorPreview(vector) : renderCompactEmptyState("No stored vector loaded")}
+      <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
+        ${renderLiveStatsMarkup(stats)}
       </section>
 
-      <section class="panel dashboard-preview-panel" data-live-stats-panel>
-        ${renderLiveStatsPreviewMarkup(stats)}
-      </section>
-
-      <section class="panel dashboard-preview-panel">
-        <div class="section-heading compact-heading">
-          <div>
-            <p class="eyebrow">Detection rules</p>
-            <h2>Alert decision inputs</h2>
-          </div>
-          <p class="panel-note">${DETECTION_CONFIG_REFERENCE}</p>
-        </div>
-        ${renderDetectionRulesPreview()}
-      </section>
-
+      <div class="dashboard-content" data-dashboard-content>
+        ${vector ? renderDailyFeatureMarkup(vector) : renderEmptyState("No stored vector loaded")}
+      </div>
     </section>
   `;
 }
@@ -529,7 +490,7 @@ function renderShell(state: DashboardState): string {
 
         ${renderActiveView(state)}
 
-        ${state.currentView === "session" ? "" : renderToolbar(state)}
+        ${renderToolbar(state)}
       </section>
     </main>
   `;
@@ -569,20 +530,6 @@ function renderSidebarNav(activeView: ViewMode): string {
 }
 
 function renderActiveView(state: DashboardState): string {
-  if (state.currentView === "stored") {
-    return state.latestVector
-      ? renderDailyFeatureMarkup(state.latestVector)
-      : renderEmptyState("No stored vector loaded");
-  }
-
-  if (state.currentView === "session") {
-    return `
-      <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
-        ${renderLiveStatsMarkup(state.liveStats)}
-      </section>
-    `;
-  }
-
   if (state.currentView === "history") {
     return `
       <section class="panel history-panel" aria-labelledby="history-raw-title">
@@ -672,10 +619,7 @@ function updateDynamicPanels(root: HTMLElement, state: DashboardState): void {
 
   const liveStatsPanel = root.querySelector<HTMLElement>("[data-live-stats-panel]");
   if (liveStatsPanel) {
-    liveStatsPanel.innerHTML =
-      state.currentView === "dashboard"
-        ? renderLiveStatsPreviewMarkup(state.liveStats)
-        : renderLiveStatsMarkup(state.liveStats);
+    liveStatsPanel.innerHTML = renderLiveStatsMarkup(state.liveStats);
   }
 }
 
@@ -777,38 +721,6 @@ function renderKeyValueTable(title: string, rows: Array<[string, string]>): stri
           .join("")}
       </dl>
     </article>
-  `;
-}
-
-function renderVectorPreview(vector: DailyFeatureVector): string {
-  const groupNames = Object.keys(vector.feature_groups);
-  const fieldCount = groupNames.reduce(
-    (count, groupName) => count + Object.keys(vector.feature_groups[groupName] ?? {}).length,
-    0,
-  );
-
-  return `
-    <div class="preview-metric-grid">
-      ${renderPreviewMetric("date", vector.date)}
-      ${renderPreviewMetric("quality.usable_day", String(vector.quality.usable_day))}
-      ${renderPreviewMetric("quality.session_count", String(vector.quality.session_count))}
-      ${renderPreviewMetric("feature_group_count", String(groupNames.length))}
-      ${renderPreviewMetric("aggregate_field_count", String(fieldCount))}
-      ${renderPreviewMetric("source", vector.quality.source)}
-    </div>
-  `;
-}
-
-function renderDetectionRulesPreview(): string {
-  return `
-    <div class="preview-metric-grid detection-preview-grid">
-      ${renderPreviewMetric("baseline_usable_days", DETECTION_RULES.baseline.baselineUsableDays.toString())}
-      ${renderPreviewMetric("h_feature", formatRawNumber(DETECTION_RULES.cusum.featureThreshold))}
-      ${renderPreviewMetric("h_composite", formatRawNumber(DETECTION_RULES.cusum.compositeThreshold))}
-      ${renderPreviewMetric("tier2_min_groups", DETECTION_RULES.tiers.tier2MinGroups.toString())}
-      ${renderPreviewMetric("group_alarm_min_metrics", DETECTION_RULES.tiers.groupAlarmMinMetrics.toString())}
-      ${renderPreviewMetric("recovery_days", DETECTION_RULES.recovery.recoveryDays.toString())}
-    </div>
   `;
 }
 
@@ -948,15 +860,6 @@ function renderFlowStep(index: string, text: string): string {
     <article class="flow-step">
       <strong>${escapeHtml(index)}</strong>
       <p>${escapeHtml(text)}</p>
-    </article>
-  `;
-}
-
-function renderPreviewMetric(label: string, value: string): string {
-  return `
-    <article class="preview-metric">
-      <p>${escapeHtml(label)}</p>
-      <strong>${escapeHtml(value)}</strong>
     </article>
   `;
 }
@@ -1182,23 +1085,10 @@ function getLiveStatsBridge(): LiveStatsBridge | undefined {
 }
 
 function isViewMode(view: string | undefined): view is ViewMode {
-  return (
-    view === "dashboard" ||
-    view === "stored" ||
-    view === "session" ||
-    view === "history" ||
-    view === "rules" ||
-    view === "developer"
-  );
+  return view === "dashboard" || view === "history" || view === "rules" || view === "developer";
 }
 
 function getViewTitle(view: ViewMode): string {
-  if (view === "stored") {
-    return "Stored Aggregate";
-  }
-  if (view === "session") {
-    return "Current session";
-  }
   if (view === "history") {
     return "History";
   }
@@ -1260,10 +1150,6 @@ function formatOperationError(prefix: string, error: unknown): string {
 
 function renderEmptyState(message: string): string {
   return `<section class="empty-state"><p>${escapeHtml(message)}</p></section>`;
-}
-
-function renderCompactEmptyState(message: string): string {
-  return `<section class="empty-state empty-state-compact"><p>${escapeHtml(message)}</p></section>`;
 }
 
 function escapeHtml(value: string): string {
