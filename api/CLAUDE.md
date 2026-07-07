@@ -32,10 +32,23 @@ uv run uvicorn app.main:app --reload
 Run the synthetic evaluation harness:
 
 ```bash
-uv run python -m app.synthetic evaluate --profile tune
-uv run python -m app.synthetic evaluate --profile report
-uv run python -m app.synthetic evaluate --profile tune --detector drift --set detection.cusum.h_composite=250
-uv run python -m app.synthetic evaluate --profile report --detector stub
+uv run python -m app.synthetic evaluate --profile tune --detector drift-v2   # shipped detector
+uv run python -m app.synthetic evaluate --profile tune --detector drift      # v1, kept for comparison
+uv run python -m app.synthetic evaluate --profile tune --detector stub
+uv run python -m app.synthetic evaluate --profile tune --detector oracle   # detectability bound; tune-only
+uv run python -m app.synthetic evaluate --profile tune --detector drift-v2 --set detection.cusum.h_feature=16
+```
+
+The report profile is the held-out set. It was spent ONCE at M3-rework Phase D
+(2026-07-07, results in `tasks/m3-report-run-writeup.md`); do not run it again
+without a new pre-registration decision recorded in `tasks/`.
+
+Tune-profile analysis scripts (never run these against the report profile):
+
+```bash
+uv run python scripts/sweep.py            # detection-config grid search (edit GRID between stages)
+uv run python scripts/oracle_sweep.py     # oracle-bound threshold sweep + per-magnitude ceiling table
+uv run python scripts/summarize_reports.py
 ```
 
 Seed one demo history through the real ingestion route:
@@ -52,10 +65,11 @@ Add migration commands when database migrations land.
 
 ```text
 app/routes/          API endpoints
-app/detection/       Baselines, Mahalanobis scoring, CUSUM, tiers, episodes
+app/detection/       Baselines, whitened/pooled scoring, CUSUM, tiers, episodes
 app/db/              Persistence models and repositories
 app/notifications/   Alert publisher, caregiver directory + access tokens, dedup, digest/invite/email adapters
-app/synthetic/       Synthetic world generator, evaluation harness, demo seeding
+app/synthetic/       Synthetic world generator (multi-latent factor model), evaluation
+                     harness, oracle detectability bound (eval-only), demo seeding
 app/main.py          FastAPI app factory and `/health` endpoint
 emails/              Build-time-only Node workspace: MJML source -> compiled HTML
 tests/               API and detection tests
@@ -72,7 +86,13 @@ app/detection/baseline.py   Frozen personal baseline and shrunk covariance
 app/detection/scoring.py    Direction correction, Mahalanobis, composite z
 app/detection/cusum.py      CUSUM accumulator shared by features and composite
 app/detection/tiers.py      Group gates, sticky tiers, recovery-reset, episodes
-app/detection/detector.py   DriftDetector, name drift-detector-v1
+app/detection/detector.py   DriftDetector, name drift-detector-v1 (comparison only)
+app/detection/detector_v2.py
+                            DriftDetectorV2, name drift-detector-v2 - the SHIPPED
+                            detector (M3-rework Checkpoint 3): whitened innovations,
+                            group-pooled evidence, regularized reference SDs,
+                            common-mode rejection via the multisignal-excluded
+                            (usage) channel, domain-AND tier gate
 ```
 
 ## Data Flow
@@ -100,8 +120,9 @@ app/detection/detector.py   DriftDetector, name drift-detector-v1
 
 Configuration owner: `docs/CONFIGURATION.md`.
 
-Detection thresholds, the 18-row direction table, group eligibility, recovery
-settings, and tuned CUSUM knobs live in `api/config/detection.yaml`. They are
+Detection thresholds, the 24-row direction table (keystroke 7, mouse 7,
+usage 4, linguistic 6), group eligibility, recovery settings, and tuned CUSUM
+knobs live in `api/config/detection.yaml`. They are
 file-based config, not environment variables. Use the synthetic `evaluate`
 CLI's repeatable `--set world...` and `--set detection...` overrides for tune
 profile sweeps; reports record applied overrides and config hashes.

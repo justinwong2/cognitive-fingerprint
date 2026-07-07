@@ -122,7 +122,7 @@ export function createCannedDailyFeatureVector(now = new Date()): DailyFeatureVe
     quality: {
       usable_day: true,
       session_count: 4,
-      source: "synthetic_demo",
+      source: "demo_data",
     },
   };
 }
@@ -204,7 +204,7 @@ async function fetchApi(fetchImpl: FetchLike, url: string, init: RequestInit): P
   } catch (error) {
     const detail = error instanceof Error ? error.message : "network request failed";
     throw new DailyFeatureClientError(
-      `Could not reach API at ${url}. Check API_BASE_URL and whether Docker/nginx is running. (${detail})`,
+      `API request failed. Check that the API is running and reachable at ${url}. ${detail}`,
     );
   }
 }
@@ -225,8 +225,36 @@ export function hasProhibitedRawFields(value: unknown): boolean {
 
 async function parseJsonResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    throw new DailyFeatureClientError(`API request failed with status ${response.status}.`);
+    throw new DailyFeatureClientError(
+      `API request failed with status ${response.status}.${await readErrorDetail(response)}`,
+    );
   }
 
   return (await response.json()) as T;
+}
+
+async function readErrorDetail(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as unknown;
+    const message = extractErrorMessage(body);
+    return message ? ` ${message}` : "";
+  } catch {
+    return "";
+  }
+}
+
+function extractErrorMessage(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+  for (const key of ["message", "detail", "error"]) {
+    const field = record[key];
+    if (typeof field === "string" && field.trim().length > 0) {
+      return field.trim();
+    }
+  }
+
+  return undefined;
 }

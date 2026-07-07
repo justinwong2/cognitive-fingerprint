@@ -270,6 +270,10 @@ def _scenario_config(
         )
         common_updates["drift"] = config.drift.model_copy(
             update={
+                # Demo-only blatant magnitude: the headline eval cohort runs at
+                # the design-doc spec (~1.5 sigma), but the hackathon demo needs
+                # unmistakable Tier 2 drift on a short timeline.
+                "magnitude_sigma": 5.0,
                 "onset_start_day": onset_day,
                 "onset_end_day": onset_day,
                 "ramp_min_days": ramp_days,

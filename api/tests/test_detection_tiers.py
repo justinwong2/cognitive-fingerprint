@@ -239,6 +239,89 @@ def test_usage_group_does_not_count_toward_tier_two_multisignal(
     )
 
 
+def _with_linguistic_group(config: DetectionConfig) -> DetectionConfig:
+    """Extend a fixture config with the linguistic group (M3 rework B3)."""
+
+    payload = config.model_dump(mode="json")
+    payload["feature_groups"]["linguistic"] = {"counts_toward_multisignal": True}
+    payload["metrics"].append(
+        {
+            "group": "linguistic",
+            "metric": "idea_density_per_10_words",
+            "direction": "lower_worse",
+            "source_tag": "researched",
+        }
+    )
+    return DetectionConfig.model_validate(payload)
+
+
+def _linguistic_alarm_states(
+    *,
+    keystroke: bool = False,
+    mouse: bool = False,
+    usage: bool = False,
+    linguistic: bool = False,
+) -> dict[str, bool]:
+    return {
+        **_feature_alarm_states(keystroke=keystroke, mouse=mouse, usage=usage),
+        "linguistic.idea_density_per_10_words": linguistic,
+    }
+
+
+@pytest.mark.detection
+@pytest.mark.unit
+def test_linguistic_group_counts_toward_tier_two_multisignal(
+    detection_config: DetectionConfig,
+) -> None:
+    """Mirror of the usage-exclusion test: keystroke+linguistic is a valid
+    two-group Tier 2 confirmation, keystroke+usage is not."""
+
+    config = _with_linguistic_group(
+        _with_tier_knobs(
+            detection_config,
+            group_alarm_min_metrics=1,
+            tier1_sustain_days=1,
+            tier2_min_groups=2,
+            tier2_sustain_days=1,
+        )
+    )
+
+    keystroke_linguistic = TierStateMachine(config)
+    first = _observe(
+        keystroke_linguistic,
+        day_index=0,
+        composite_z=2.0,
+        composite_alarmed=True,
+        feature_alarm_states=_linguistic_alarm_states(keystroke=True, linguistic=True),
+    )
+    second = _observe(
+        keystroke_linguistic,
+        day_index=1,
+        composite_z=2.0,
+        composite_alarmed=True,
+        feature_alarm_states=_linguistic_alarm_states(keystroke=True, linguistic=True),
+    )
+    assert first.tier == Tier.TIER_1
+    assert second.tier == Tier.TIER_2
+    assert second.feature_group_drift_status == {
+        "keystroke": True,
+        "mouse": False,
+        "usage": False,
+        "linguistic": True,
+    }
+
+    keystroke_usage = TierStateMachine(config)
+    for day_index in range(2):
+        state = _observe(
+            keystroke_usage,
+            day_index=day_index,
+            composite_z=2.0,
+            composite_alarmed=True,
+            feature_alarm_states=_linguistic_alarm_states(keystroke=True, usage=True),
+        )
+    assert state.tier == Tier.TIER_1
+
+
 @pytest.mark.detection
 @pytest.mark.unit
 def test_episodes_open_close_and_record_max_tier(

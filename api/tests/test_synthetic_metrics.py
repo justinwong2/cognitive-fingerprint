@@ -4,11 +4,13 @@ import pytest
 
 from app.detection.types import Tier
 from app.synthetic.metrics import (
+    count_users_ever_at_tier,
     derive_minimum_detectable_drift,
     pct_user_weeks_at_or_above_tier,
     pct_users_ever_at_tier,
     summarize_time_to_detection,
     time_to_detection,
+    wilson_interval,
 )
 
 T0, T1, T2 = Tier.TIER_0, Tier.TIER_1, Tier.TIER_2
@@ -87,6 +89,69 @@ def test_summarize_time_to_detection_empty_cohort() -> None:
     assert summary["median_days"] is None
     assert summary["p90_days"] is None
     assert summary["detection_rate_pct"] == 0.0
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_wilson_interval_known_values() -> None:
+    # Classic Wilson score checks (percent units), 95% confidence.
+    lo, hi = wilson_interval(1, 100)
+    assert lo == pytest.approx(0.18, abs=0.02)
+    assert hi == pytest.approx(5.45, abs=0.02)
+
+    lo, hi = wilson_interval(2, 50)
+    assert lo == pytest.approx(1.10, abs=0.02)
+    assert hi == pytest.approx(13.46, abs=0.02)
+
+    lo, hi = wilson_interval(0, 50)
+    assert lo == 0.0
+    assert hi == pytest.approx(7.13, abs=0.02)
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_wilson_interval_edge_cases() -> None:
+    # Empty denominator: the rate is unknown, so the interval is vacuous.
+    assert wilson_interval(0, 0) == (0.0, 100.0)
+
+    # All successes stay within [0, 100] and the interval brackets 100%.
+    lo, hi = wilson_interval(50, 50)
+    assert 0.0 <= lo <= 100.0
+    assert hi == 100.0
+
+    with pytest.raises(ValueError):
+        wilson_interval(5, 3)
+    with pytest.raises(ValueError):
+        wilson_interval(-1, 3)
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_count_users_ever_at_tier_returns_numerator_and_denominator() -> None:
+    timelines = [
+        [T0, T0, T0],
+        [T0, T1, T0],
+        [T0, T1, T2],
+        [T2, T2, T2],
+    ]
+
+    assert count_users_ever_at_tier(timelines, Tier.TIER_2) == (2, 4)
+    assert count_users_ever_at_tier(timelines, Tier.TIER_1) == (3, 4)
+    assert count_users_ever_at_tier([], Tier.TIER_2) == (0, 0)
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_summarize_time_to_detection_includes_counts_and_ci_bounds() -> None:
+    summary = summarize_time_to_detection([10, 50, None, 20, 30, 40], within_days=42)
+
+    assert summary["detected_within_42d_count"] == 4
+    detection_ci = summary["detection_rate_ci95_pct"]
+    within_ci = summary["pct_detected_within_42d_ci95"]
+    assert detection_ci == pytest.approx(list(wilson_interval(5, 6)))
+    assert within_ci == pytest.approx(list(wilson_interval(4, 6)))
+    assert detection_ci[0] <= summary["detection_rate_pct"] <= detection_ci[1]
+    assert within_ci[0] <= summary["pct_detected_within_42d"] <= within_ci[1]
 
 
 @pytest.mark.synthetic

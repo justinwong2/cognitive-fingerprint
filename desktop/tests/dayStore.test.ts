@@ -125,6 +125,90 @@ describe("day-state store and rollup", () => {
     expect(hasProhibitedRawFields(vector)).toBe(false);
   });
 
+  it("pools linguistic sufficient statistics into the canonical linguistic group", () => {
+    const vector = buildDailyFeatureVectorFromSessions({
+      localDate: "2026-07-07",
+      deviceId: "dev_real_001",
+      sessions: [
+        makeSession({
+          sessionId: "session-1",
+          linguistic: {
+            wordCount: 10,
+            sentenceCount: 2,
+            propositionCount: 5,
+            pronounCount: 2,
+            nounCount: 4,
+            selfCorrectionCount: 1,
+            mattrWeightedSum: 8,
+            mattrWordCount: 10,
+          },
+        }),
+        makeSession({
+          sessionId: "session-2",
+          startedAt: 2_000,
+          linguistic: {
+            wordCount: 30,
+            sentenceCount: 3,
+            propositionCount: 12,
+            pronounCount: 3,
+            nounCount: 6,
+            selfCorrectionCount: 2,
+            mattrWeightedSum: 18,
+            mattrWordCount: 30,
+          },
+        }),
+        makeSession({ sessionId: "session-3", startedAt: 3_000 }),
+      ],
+    });
+
+    expect(vector.feature_groups.linguistic).toEqual({
+      idea_density_per_10_words: 4.25,
+      mattr: 0.65,
+      pronoun_noun_ratio: 0.5,
+      mean_sentence_length_words: 8,
+      self_correction_rate_per_100_words: 7.5,
+    });
+    expect(vector.feature_groups.linguistic).not.toHaveProperty("semantic_coherence_global");
+    expect(hasProhibitedRawFields(vector)).toBe(false);
+  });
+
+  it("round-trips linguistic session stats through day-state persistence", async () => {
+    const userDataPath = await makeTempDir();
+    const store = new JsonDayStateStore({ userDataPath });
+    const session = makeSession({
+      sessionId: "session-linguistic",
+      linguistic: {
+        wordCount: 20,
+        sentenceCount: 4,
+        propositionCount: 9,
+        pronounCount: 3,
+        nounCount: 6,
+        selfCorrectionCount: 2,
+        mattrWeightedSum: 15,
+        mattrWordCount: 20,
+      },
+    });
+    const localDate = localDateForTimestamp(session.endedAt);
+
+    await store.appendClosedSession(session);
+    const reloaded = await new JsonDayStateStore({ userDataPath }).loadDayState(localDate);
+
+    expect(reloaded.sessions).toEqual([session]);
+
+    const vector = buildDailyFeatureVectorFromSessions({
+      localDate,
+      deviceId: "dev_real_001",
+      sessions: reloaded.sessions,
+    });
+    expect(vector.feature_groups.linguistic).toEqual({
+      idea_density_per_10_words: 4.5,
+      mattr: 0.75,
+      pronoun_noun_ratio: 0.5,
+      mean_sentence_length_words: 5,
+      self_correction_rate_per_100_words: 10,
+    });
+  });
+
   it("creates a device id once in userData and reuses it across runs", async () => {
     const userDataPath = await makeTempDir();
 

@@ -17,6 +17,9 @@ export interface CognitiveFingerprintRuntimeApi {
     grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
     decline: () => Promise<ConsentDecision>;
   };
+  profile: {
+    displayName: string;
+  };
   dailyFeatures: {
     flushNow: () => Promise<IngestDailyFeatureResponse>;
     uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
@@ -35,6 +38,9 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
     grant: (setupProfile) =>
       ipcRenderer.invoke(CONSENT_CHANNELS.grant, setupProfile) as Promise<ConsentDecision>,
     decline: () => ipcRenderer.invoke(CONSENT_CHANNELS.decline) as Promise<ConsentDecision>,
+  },
+  profile: {
+    displayName: getSandboxSafeDisplayName(),
   },
   dailyFeatures: {
     flushNow: () =>
@@ -62,3 +68,16 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
 };
 
 contextBridge.exposeInMainWorld("cognitiveFingerprint", runtimeApi);
+
+function getSandboxSafeDisplayName(): string {
+  const maybeGlobal = globalThis as {
+    process?: {
+      env?: {
+        USERNAME?: string;
+        USER?: string;
+      };
+    };
+  };
+
+  return maybeGlobal.process?.env?.USERNAME ?? maybeGlobal.process?.env?.USER ?? "there";
+}

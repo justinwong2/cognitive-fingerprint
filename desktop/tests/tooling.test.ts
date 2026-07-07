@@ -15,7 +15,11 @@ import {
   getRendererDevServerUrl,
   mainWindowOptions,
 } from "../src/main/window";
-import { desktopRendererToolingStatus, getRuntimeStatusText } from "../src/renderer/app";
+import {
+  desktopRendererToolingStatus,
+  getNextTheme,
+  getRuntimeStatusText,
+} from "../src/renderer/app";
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const desktopRoot = path.resolve(path.dirname(currentFilePath), "..");
@@ -52,7 +56,12 @@ describe("desktop tooling scaffold", () => {
   });
 
   it("exposes renderer runtime status text", () => {
-    expect(getRuntimeStatusText()).toBe("Runtime ready");
+    expect(getRuntimeStatusText()).toBe("Tracking locally");
+  });
+
+  it("toggles between light and dark renderer themes", () => {
+    expect(getNextTheme("light")).toBe("dark");
+    expect(getNextTheme("dark")).toBe("light");
   });
 
   it("points Electron at the built main process entry", () => {

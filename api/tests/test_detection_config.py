@@ -19,6 +19,30 @@ def test_detection_config_hash_is_stable_and_content_addressed(
 
 @pytest.mark.detection
 @pytest.mark.unit
+def test_packaged_detection_config_covers_all_four_groups() -> None:
+    """The shipped detection.yaml must match the 24-metric synthetic world
+    (M3 rework B3): linguistic is eligible for Tier 2, usage is not."""
+
+    config = load_detection_config()
+
+    assert len(config.metrics) == 24
+    groups = {metric.group for metric in config.metrics}
+    assert groups == {"keystroke", "mouse", "usage", "linguistic"}
+    assert config.feature_groups["linguistic"].counts_toward_multisignal is True
+    assert config.feature_groups["usage"].counts_toward_multisignal is False
+    linguistic_rows = [m for m in config.metrics if m.group == "linguistic"]
+    assert {m.metric for m in linguistic_rows} == {
+        "idea_density_per_10_words",
+        "mattr",
+        "pronoun_noun_ratio",
+        "mean_sentence_length_words",
+        "self_correction_rate_per_100_words",
+        "semantic_coherence_global",
+    }
+
+
+@pytest.mark.detection
+@pytest.mark.unit
 def test_detection_config_rejects_duplicate_metric_rows() -> None:
     payload = {
         "schema_version": "2026-07-06",

@@ -6,27 +6,32 @@ This document is the source of truth for public API models, persistence shapes, 
 
 ### Alert Tier
 
-| Value | Meaning | User-facing action |
-|-------|---------|--------------------|
-| `tier_0` | Mild or early drift, internal accumulator | No family alert |
-| `tier_1` | Moderate sustained drift | Soft digest/self-view line |
-| `tier_2` | Strong sustained multi-signal drift | Opt-in caregiver alert |
+| Value    | Meaning                                   | User-facing action         |
+| -------- | ----------------------------------------- | -------------------------- |
+| `tier_0` | Mild or early drift, internal accumulator | No family alert            |
+| `tier_1` | Moderate sustained drift                  | Soft digest/self-view line |
+| `tier_2` | Strong sustained multi-signal drift       | Opt-in caregiver alert     |
 
 ### Feature Groups
 
-| Value | Plain-language label |
-|-------|----------------------|
-| `keystroke` | Typing rhythm |
-| `linguistic` | Writing clarity |
-| `mouse` | Mouse steadiness |
-| `usage` | Routine shape |
-| `composite` | Overall steadiness |
+| Value        | Plain-language label |
+| ------------ | -------------------- |
+| `keystroke`  | Typing rhythm        |
+| `linguistic` | Writing clarity      |
+| `mouse`      | Mouse steadiness     |
+| `usage`      | Routine shape        |
+| `composite`  | Overall steadiness   |
 
 ## DailyFeatureVector
 
 Uploaded by the desktop app to the API. Must contain aggregate numeric values only.
-M1 populates `keystroke`, `mouse`, and `usage`; `linguistic` remains out of scope
-until the future local text-buffer and embedding milestone.
+Desktop capture populates `keystroke`, `mouse`, and `usage` (M1) plus
+`linguistic` (M6 on-device text buffer): the first 5 metrics of the canonical
+6-metric block below, computed from classic NLP only. `semantic_coherence_global`
+needs an embedding model and remains deferred, so desktop payloads omit it. The
+`linguistic` group is omitted entirely on days with no captured words — absence
+means "no writing signal", not decline. Days with typed text emit exactly the
+metric names below.
 
 ```json
 {
@@ -45,14 +50,12 @@ until the future local text-buffer and embedding milestone.
       "pause_rate_per_100_keys": 3.0
     },
     "linguistic": {
-      "idea_density": 0.42,
-      "moving_average_ttr": 0.68,
-      "pronoun_ratio": 0.12,
-      "noun_ratio": 0.24,
-      "mean_sentence_length": 15.2,
-      "filler_indefinite_rate": 0.03,
-      "self_correction_rate": 0.02,
-      "semantic_coherence": 0.76
+      "idea_density_per_10_words": 5.1,
+      "mattr": 0.71,
+      "pronoun_noun_ratio": 0.36,
+      "mean_sentence_length_words": 14.8,
+      "self_correction_rate_per_100_words": 2.1,
+      "semantic_coherence_global": 0.81
     },
     "mouse": {
       "movement_speed_mean": 420.0,
@@ -153,7 +156,7 @@ in-app dashboard.
     "quality": {
       "usable_day": true,
       "session_count": 4,
-      "source": "synthetic_demo"
+      "source": "demo_data"
     }
   }
 }
@@ -289,12 +292,26 @@ not include raw statistics, raw feature names, or diagnostic/alarm language.
 Status: **planned, not yet implemented.** Backing endpoint
 `GET /v1/users/{user_id}/dashboard` is not registered yet (see `docs/API.md`).
 
+Returned by future dashboard endpoints for longitudinal user-facing views. The
+desktop M1 can show bundled demo history for demo context, but real
+over-time charts should be backed by aggregate daily vectors or dashboard trend
+points.
+
 ```json
 {
   "user_id": "usr_demo_001",
   "current_tier": "tier_1",
   "overall_label": "Overall steadiness",
-  "trend_points": [],
+  "trend_points": [
+    {
+      "date": "2026-07-04",
+      "typing_rhythm_score": 72,
+      "mouse_steadiness_score": 68,
+      "routine_shape_score": 81,
+      "usable_day": true,
+      "source": "captured_local"
+    }
+  ],
   "feature_group_summaries": [
     {
       "group": "keystroke",
@@ -306,6 +323,18 @@ Status: **planned, not yet implemented.** Backing endpoint
   "last_updated": "2026-07-04T00:00:00Z"
 }
 ```
+
+Dashboard display notes:
+
+- User-facing dashboards should keep the top-level domains to `Typing rhythm`,
+  `Mouse steadiness`, `Routine shape`, and optional `Overall steadiness`.
+- Supporting aggregate metrics such as daily flight median, click rate, active
+  minutes, session count, and session length may be displayed as explanatory
+  details.
+- Low-usage or unusable days must be rendered as missing/low-confidence data,
+  not decline.
+- Trend points must not include raw keystrokes, key sequences, raw coordinates,
+  typed text, or private window/document metadata.
 
 ## Migration Notes
 

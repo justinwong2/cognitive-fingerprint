@@ -163,6 +163,40 @@ describe("daily feature client", () => {
     expect(hasProhibitedRawFields(body)).toBe(false);
   });
 
+  it("includes API error details when a request is rejected", async () => {
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://localhost:8000",
+      ingestionSecret: "wrong-secret",
+      fetchImpl: () =>
+        Promise.resolve(
+          Response.json(
+            {
+              message: "Invalid ingestion secret.",
+            },
+            { status: 401 },
+          ),
+        ),
+    });
+
+    await expect(
+      client.sendDailyFeature(createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"))),
+    ).rejects.toThrow("API request failed with status 401. Invalid ingestion secret.");
+  });
+
+  it("explains connection failures with the target API URL", async () => {
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://127.0.0.1:8000",
+      ingestionSecret: "local-dev-secret",
+      fetchImpl: () => Promise.reject(new Error("fetch failed")),
+    });
+
+    await expect(
+      client.sendDailyFeature(createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"))),
+    ).rejects.toThrow(
+      "API request failed. Check that the API is running and reachable at http://127.0.0.1:8000/v1/ingest/daily-features. fetch failed",
+    );
+  });
+
   it("fetches the latest stored vector for the demo user", async () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const vector = createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"));

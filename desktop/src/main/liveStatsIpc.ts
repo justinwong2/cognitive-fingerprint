@@ -7,6 +7,11 @@ import {
   type LiveStatsBroadcaster,
   type LiveInputStats,
 } from "../features/capture";
+import {
+  createLinguisticSessionTracker,
+  type LinguisticSessionTracker,
+} from "../features/linguistic";
+import { createWinkLinguisticAnalyzer } from "../features/linguisticMetrics";
 import { LIVE_STATS_CHANNELS } from "../shared/ipcChannels";
 import {
   createSessionFeatureRecorder,
@@ -23,6 +28,7 @@ export interface LiveStatsIpcRegistration {
 
 export interface LiveStatsIpcOptions {
   closedSessionSink?: ClosedSessionSink;
+  linguisticTracker?: LinguisticSessionTracker;
 }
 
 export function registerLiveStatsIpc(
@@ -31,15 +37,25 @@ export function registerLiveStatsIpc(
 ): LiveStatsIpcRegistration {
   const broadcaster = createLiveStatsBroadcaster(capture, broadcastLiveStats);
   const sessionRecorder = options.closedSessionSink
-    ? createSessionFeatureRecorder(capture, options.closedSessionSink)
+    ? createSessionFeatureRecorder(capture, options.closedSessionSink, {
+        linguisticTracker:
+          options.linguisticTracker ??
+          createLinguisticSessionTracker(createWinkLinguisticAnalyzer()),
+      })
     : undefined;
 
   ipcMain.handle(LIVE_STATS_CHANNELS.fetchCurrent, () => broadcaster.getSnapshot());
 
-  void capture.start().catch(() => {
-    capture.stop();
-    console.error("Global input capture startup failed.");
-  });
+  void capture
+    .start()
+    .then(() => {
+      broadcaster.setCaptureStatus("active");
+    })
+    .catch((error: unknown) => {
+      capture.stop();
+      broadcaster.setCaptureStatus("failed");
+      console.error("Global input capture startup failed.", error);
+    });
 
   return {
     broadcaster,

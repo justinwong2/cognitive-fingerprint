@@ -8,9 +8,9 @@ sweep.
 from __future__ import annotations
 
 from datetime import date
-from math import ceil
-from statistics import median
-from typing import TypedDict
+from math import ceil, sqrt
+from statistics import NormalDist, median
+from typing import Any, TypedDict
 
 from app.detection.types import Tier
 
@@ -22,15 +22,52 @@ class SweepPoint(TypedDict):
 
     magnitude_sigma: float
     detection_rate_pct: float
+    detected_within_count: int
+    cohort_size: int
+    detection_rate_ci95_pct: list[float]
+
+
+def wilson_interval(
+    successes: int,
+    n: int,
+    confidence: float = 0.95,
+) -> tuple[float, float]:
+    """Wilson score interval for a binomial rate, in percent units.
+
+    An empty denominator carries no information, so the interval is the vacuous
+    ``(0.0, 100.0)``. Closed-form; no scipy dependency.
+    """
+
+    if n <= 0:
+        return (0.0, 100.0)
+    if successes < 0 or successes > n:
+        raise ValueError(f"successes must be within [0, {n}], got {successes}")
+
+    z = NormalDist().inv_cdf(0.5 + confidence / 2.0)
+    p_hat = successes / n
+    z_sq = z * z
+    denom = 1.0 + z_sq / n
+    center = (p_hat + z_sq / (2.0 * n)) / denom
+    half_width = (z / denom) * sqrt(p_hat * (1.0 - p_hat) / n + z_sq / (4.0 * n * n))
+    lower = max(0.0, center - half_width)
+    upper = min(1.0, center + half_width)
+    return (100.0 * lower, 100.0 * upper)
+
+
+def count_users_ever_at_tier(timelines: list[list[Tier]], tier: Tier) -> tuple[int, int]:
+    """Numerator/denominator behind :func:`pct_users_ever_at_tier`."""
+
+    hits = sum(1 for timeline in timelines if any(t >= tier for t in timeline))
+    return hits, len(timelines)
 
 
 def pct_users_ever_at_tier(timelines: list[list[Tier]], tier: Tier) -> float:
     """Percent of users whose timeline ever reaches ``tier`` or higher."""
 
-    if not timelines:
+    hits, total = count_users_ever_at_tier(timelines, tier)
+    if total == 0:
         return 0.0
-    hits = sum(1 for timeline in timelines if any(t >= tier for t in timeline))
-    return 100.0 * hits / len(timelines)
+    return 100.0 * hits / total
 
 
 def pct_user_weeks_at_or_above_tier(timelines: list[TierTimeline], tier: Tier) -> float:
@@ -77,20 +114,22 @@ def summarize_time_to_detection(
     detections: list[int | None],
     *,
     within_days: int = 42,
-) -> dict[str, float | int | None]:
-    """Summarize a drift cohort's detection delays."""
+) -> dict[str, Any]:
+    """Summarize a drift cohort's detection delays, with counts and 95% CIs."""
 
     detected = [d for d in detections if d is not None]
     total = len(detections)
+    within_count = sum(1 for d in detected if d <= within_days)
     return {
         "cohort_size": total,
         "detected_count": len(detected),
         "detection_rate_pct": (100.0 * len(detected) / total) if total else 0.0,
+        "detection_rate_ci95_pct": list(wilson_interval(len(detected), total)),
         "median_days": float(median(detected)) if detected else None,
         "p90_days": _nearest_rank_percentile(detected, 90.0),
-        f"pct_detected_within_{within_days}d": (
-            100.0 * sum(1 for d in detected if d <= within_days) / total if total else 0.0
-        ),
+        f"pct_detected_within_{within_days}d": (100.0 * within_count / total if total else 0.0),
+        f"detected_within_{within_days}d_count": within_count,
+        f"pct_detected_within_{within_days}d_ci95": list(wilson_interval(within_count, total)),
     }
 
 

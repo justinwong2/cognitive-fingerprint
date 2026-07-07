@@ -92,55 +92,83 @@ the API, database, and `INGESTION_AUTH_SECRET`.
 
 ## Generator Model
 
-The world is a latent-state factor model. Each generated user gets private
-baseline means, daily noise scales, latent-state loadings, and a usage rhythm.
-The fixed cohort anchor date is `2026-01-01`; users are deterministic for the
-tuple `(master_seed, user_index)`.
+The world is a multi-latent factor model (M3 detection rework, 2026-07-07).
+Each generated user gets private baseline means, daily noise scales,
+latent-state loadings, and a usage rhythm. The fixed cohort anchor date is
+`2026-01-01`; users are deterministic for the tuple `(master_seed, user_index)`.
+
+Three AR(1) hidden states advance per user per calendar day:
+
+- `global` - common-mode "energy/tiredness" (slow, sticky; decorrelation ~8
+  days). Illness and tired weeks load here.
+- `motor` - keystroke+mouse domain wobble (shorter-lived, ~3 days).
+- `linguistic` - writing-clarity domain wobble (mirrors motor).
+
+Each feature group mixes them as
+`day_state(group) = w_global*global + w_domain*domain(group)`; weights are
+calibrated so weighted groups keep day-state variance ~1.0 (usage rides global
+only and is therefore drift-blind by construction).
 
 For each calendar day:
 
-1. The hidden sluggishness state advances as an AR(1) process.
+1. The three hidden states advance as AR(1) processes.
 2. Presence is sampled from the user's rhythm. Absent days emit no vector.
 3. Thin present days emit a vector with `quality.usable_day=false`.
-4. Drift, illness, and rare outlier components are added to the hidden state
-   when applicable.
+4. Drift is added to the domain states (motor + linguistic, per-user jittered
+   loadings), illness to the global state, and rare outliers as whole-day
+   shocks common to all metrics.
 5. Each metric is emitted as:
 
 ```text
 personal_baseline * weekday_or_weekend_multiplier
-  + per_user_loading * per_user_noise_sd * day_hidden_state
+  + per_user_loading * per_user_noise_sd * day_state(group)
   + metric_noise
 ```
 
-Count metrics are rounded and clamped at zero. Unit-interval metrics are clamped
-to `[0, 1]`. Low-usage metrics are depressed on thin days and illness days.
+Count metrics are rounded and clamped at zero. Unit-interval metrics
+(`path_efficiency`, `routine_variability`, `mattr`,
+`semantic_coherence_global`) are clamped to `[0, 1]`. Low-usage metrics are
+depressed on thin days and illness days.
+
+Per-day ground truth (`GroundTruthDay`) exposes both the clean components
+(`drift_component`, `illness_component`, `excursion_component`) and the
+superposed `global_observed` / `domain_observed` states that eval-only tooling
+(the oracle bound) is allowed to read.
 
 ### Drift
 
-Drift users receive a noisy irregular ramp on the hidden sluggishness state.
-The generated user records the ground-truth onset day/date, magnitude in
-hidden-state sigma units, and ramp duration. Drift is never implemented as a
-scripted per-feature mean shift.
+Drift users receive a noisy irregular ramp injected into the domain latents
+(motor at mean loading 1.0, linguistic at 0.75, per-user jitter SD 0.10) -
+never the global one: decline is domain-structured while confounds are
+common-mode. The generated user records the ground-truth onset day/date,
+magnitude in hidden-state sigma units, ramp duration, and its jittered domain
+loadings. Drift is never implemented as a scripted per-feature mean shift.
 
 ### Confounds
 
-Confound users alternate between holiday and illness:
+Confound users rotate through three kinds (index modulo 3):
 
 - Holiday creates a temporary block of absent or thin days, then normal return.
-- Illness creates a short present-but-degraded period with lower usage, then
-  full recovery. It does not create a permanent hidden-state shift.
+- Illness creates a short present-but-degraded period (global-state bump +
+  lower usage), then full recovery. It does not create a permanent shift.
+- Motor excursion ("sprained wrist / new mouse") creates a sustained 2-3 week
+  motor-domain-only step that fully recovers; presence and the linguistic/usage
+  groups are untouched. This is the confound that fools magnitude-only
+  detectors but not domain-aware ones.
 
 Confound rules take no detector inputs.
 
 ## Cohorts
 
-Default cohort sizes come from `default.yaml`.
+Default cohort sizes come from `default.yaml`. Sizes grew 100/50/50 ->
+300/100/100 at the M3 rework Checkpoint 1 so the Wilson-upper-bound targets are
+satisfiable (all rate metrics now carry 95% CIs).
 
 | Cohort | Default size | Contents | Target behavior |
 |---|---:|---|---|
-| Stable | 100 users x 180 days | Personal baselines, routine structure, absence/thin days, autocorrelation, outliers; no drift | Zero Tier 2; Tier 1 touched in less than about 5% of user-weeks |
-| Drift | 50 users x 180 days | Same world plus known-onset sustained multi-signal hidden-state ramp | Tier 2 within 4-6 weeks of onset; contributes to MDD sweep |
-| Confound | 50 users x 180 days | Alternating holiday and illness users with recovery | Zero Tier 2; visible stub failures are reported, not hidden |
+| Stable | 300 users x 180 days | Personal baselines, routine structure, absence/thin days, autocorrelation, outliers; no drift | Zero Tier 2 observed; Wilson 95% upper bound < 3%; Tier 1 touched in less than about 5% of user-weeks |
+| Drift | 100 users x 180 days | Same world plus known-onset sustained domain-structured ramp at spec magnitude 1.5 sigma | Tier 2 within 4-6 weeks of onset; contributes to MDD sweep |
+| Confound | 100 users x 180 days | Rotating holiday / illness / motor-excursion users with recovery | Zero Tier 2 observed; Wilson 95% upper bound < 6%; visible stub failures are reported, not hidden |
 
 The current M2 detector is the deliberately untuned `stub-zscore-v0`, so these
 targets are harness expectations, not product-quality claims.
@@ -153,14 +181,16 @@ The source tags below match comments in `default.yaml`.
 
 | Area | Source | Default values | Rationale |
 |---|---|---|---|
-| Cohorts | design-doc target | stable 100, drift 50, confound 50, duration 180 days | Enough users and days to make FP, TTD, and MDD numbers meaningful while remaining laptop-fast. |
-| Drift | design-doc target | magnitude 5.0 sigma, onset day 75-95, ramp 42-56 days, daily jitter SD 0.35 | Sustained irregular hidden-state ramp; deliberately not a clean per-feature slope. |
+| Cohorts | design-doc target (Checkpoint 1, 2026-07-07) | stable 300, drift 100, confound 100, duration 180 days | Sizes make the Wilson-upper-bound targets satisfiable while remaining laptop-fast. |
+| Drift | design-doc target (14a spec magnitude) | magnitude 1.5 sigma, onset day 75-95, ramp 42-56 days, daily jitter SD 0.35, domain loadings motor 1.0 / linguistic 0.75, loading jitter SD 0.10 | Sustained irregular domain-structured ramp at the spec magnitude; the old 5.0 is a documented demo-only override. |
 | Holiday confound | design-doc target | start day 75-105, duration 7-14 days, thin probability 0.55 | Absence/thin usage block followed by normal return. |
-| Illness confound | design-doc target | start day 75-105, duration 6-9 days, magnitude 3.5 sigma, usage multiplier 0.50 | Temporary degraded present days with reduced usage, then recovery. |
+| Illness confound | design-doc target / assumed (parity rescale) | start day 75-105, duration 6-9 days, magnitude 5.0 sigma on the global state, usage multiplier 0.50 | Common-mode degraded present days; w_global x 5.0 = 3.5 keeps per-metric severity identical to the pre-factor-model world. |
+| Motor-excursion confound | assumed | start day 75-105, duration 14-21 days, magnitude 2.5 sigma on the motor domain | Sustained single-domain step ("sprained wrist") that recovers; fools magnitude-only detectors, not domain-aware ones. |
 | Stub detector | design-doc target | baseline 21 usable days, rolling window 7 usable days, Tier 1 > 1.5 for 3 days, Tier 2 > 2.5 for 5 days | Placeholder z-score detector used to prove the harness mechanics before M3. |
-| Latent state | assumed | AR coefficient 0.88, innovation SD 0.48, initial SD 0.90 | Creates autocorrelated "tired weeks" without washing out personal baselines. |
+| Latent states | assumed | global AR 0.88 / innovation 0.48 / initial 0.90; motor and linguistic AR 0.70 / innovation 0.51 / initial 0.71 | Sticky common-mode "tired weeks" plus shorter-lived domain wobble; ~50/50 variance split keeps day-state variance ~1.0 for weighted groups. |
+| Group state weights | assumed | keystroke/mouse/linguistic w_global 0.70 + w_domain 1.00; usage w_global 1.00 only | Preserves all per-metric constants and the sigma conversion from the M2 world; usage is drift-blind by construction. |
 | Presence | assumed | weekday-rhythm probability 0.45; daily presence 0.94; weekday 0.96; weekend 0.42; random absence 0.018; thin day 0.055; thin usage multiplier 0.40 | Models daily users, weekday users, random gaps, and thin days so absence stays missing data. |
-| Outliers | assumed | probability 0.025, magnitude 2.20 sigma | Adds rare messy days without making outliers the main signal. |
+| Outliers | assumed | probability 0.025, magnitude 2.20 sigma (whole-day shock common to all metrics) | Adds rare messy days without making outliers the main signal. |
 
 ### Feature Constants
 
@@ -184,6 +214,12 @@ The source tags below match comments in `default.yaml`.
 | usage | `session_count` | assumed | Closed sessions per present day. | 5.0 | 2.0 | 1.2 | -0.35 | 0.08 | 1.00 / 0.74 |
 | usage | `session_length_mean_minutes` | assumed | Active minutes divided by session count. | 22.0 | 9.0 | 6.0 | -0.30 | 0.08 | 1.00 / 0.95 |
 | usage | `routine_variability` | assumed | Unit-interval routine irregularity proxy, clamped to `[0, 1]`. | 0.20 | 0.07 | 0.04 | 0.55 | 0.08 | 1.00 / 1.08 |
+| linguistic | `idea_density_per_10_words` | researched | Propositions per 10 words (Nun Study range); decline lowers it. | 5.2 | 0.55 | 0.35 | -0.45 | 0.10 | 1.00 / 1.00 |
+| linguistic | `mattr` | researched | Moving-average type-token ratio, clamped to `[0, 1]`; lexical richness shrinks. | 0.72 | 0.05 | 0.03 | -0.40 | 0.10 | 1.00 / 1.00 |
+| linguistic | `pronoun_noun_ratio` | assumed (direction researched) | Word-finding difficulty raises pronoun substitution. | 0.35 | 0.10 | 0.06 | 0.50 | 0.10 | 1.00 / 1.00 |
+| linguistic | `mean_sentence_length_words` | assumed (direction researched) | Syntactic simplification shortens sentences. | 14.0 | 3.5 | 2.0 | -0.35 | 0.10 | 1.00 / 1.00 |
+| linguistic | `self_correction_rate_per_100_words` | design-doc target | Mid-sentence rewrites per 100 words rise with difficulty. | 2.0 | 0.8 | 0.6 | 0.55 | 0.12 | 1.00 / 1.00 |
+| linguistic | `semantic_coherence_global` | assumed (direction researched) | 0-1 coherence score, clamped; a sampled number, no embedder in the generator. | 0.82 | 0.05 | 0.03 | -0.50 | 0.10 | 1.00 / 1.00 |
 
 ## Detector Contract And Stub
 

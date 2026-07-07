@@ -58,7 +58,7 @@ describe("input capture", () => {
     });
 
     await capture.start();
-    hook.emit("keydown", { keycode: 30, x: 111, y: 222, text: "a" });
+    hook.emit("keydown", { keycode: 30, x: 111, y: 222, text: "a", shiftKey: true });
     hook.emit("keyup", { keycode: 30 });
     hook.emit("mousemove", { x: 12, y: 34, keycode: 30 });
     hook.emit("mousedown", { button: 1, x: 12, y: 34 });
@@ -69,7 +69,15 @@ describe("input capture", () => {
     expect(hook.started).toBe(true);
     expect(hook.stopped).toBe(true);
     expect(events).toEqual([
-      { type: "key-down", keycode: 30, timestamp: 1000 },
+      {
+        type: "key-down",
+        keycode: 30,
+        timestamp: 1000,
+        shiftKey: true,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+      },
       { type: "key-up", keycode: 30, timestamp: 1015 },
       { type: "mouse-move", x: 12, y: 34, timestamp: 1030 },
       { type: "mouse-down", button: 1, x: 12, y: 34, timestamp: 1045 },
@@ -199,7 +207,17 @@ describe("input capture", () => {
     await capture.start();
     hook.emit("keydown", { keycode: 30, time: wallClockTimestamp });
 
-    expect(events).toEqual([{ type: "key-down", keycode: 30, timestamp: wallClockTimestamp }]);
+    expect(events).toEqual([
+      {
+        type: "key-down",
+        keycode: 30,
+        timestamp: wallClockTimestamp,
+        shiftKey: false,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+      },
+    ]);
   });
 
   it("maps native monotonic timestamps onto wall-clock time", async () => {
@@ -220,7 +238,15 @@ describe("input capture", () => {
     hook.emit("keyup", { keycode: 30, time: 20_200_125 });
 
     expect(events).toEqual([
-      { type: "key-down", keycode: 30, timestamp: wallClockTimestamp },
+      {
+        type: "key-down",
+        keycode: 30,
+        timestamp: wallClockTimestamp,
+        shiftKey: false,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+      },
       { type: "key-up", keycode: 30, timestamp: wallClockTimestamp + 125 },
     ]);
   });
