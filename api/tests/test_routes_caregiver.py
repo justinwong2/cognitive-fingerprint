@@ -76,24 +76,30 @@ def _invite(client: TestClient) -> str:
     return url.rsplit("/", 1)[-1]
 
 
-def _seed_drift(client: TestClient) -> None:
+def _seed(client: TestClient, *, scenario: str = "drift", history_days: int = 120) -> list[dict]:
     vectors = build_seed_demo_history(
         load_synthetic_config(),
-        scenario="drift",
+        scenario=scenario,
         user_id=USER_ID,
         device_id=DEFAULT_SEED_DEVICE_ID,
         end_date=date(2026, 7, 6),
-        history_days=120,
+        history_days=history_days,
     )
-    for vector in vectors:
+    payloads = [vector.model_dump(mode="json") for vector in vectors]
+    for payload in payloads:
         assert (
             client.post(
                 "/v1/ingest/daily-features",
-                json=vector.model_dump(mode="json"),
+                json=payload,
                 headers={"Authorization": f"Bearer {SECRET}"},
             ).status_code
             == 202
         )
+    return payloads
+
+
+def _seed_drift(client: TestClient) -> list[dict]:
+    return _seed(client)
 
 
 @pytest.mark.api
@@ -129,6 +135,51 @@ def test_caregiver_dashboard_exposes_no_raw_stats_or_banned_words(client: TestCl
         assert raw not in body
     for banned in ("dementia", "cognitive decline", "impairment"):
         assert banned not in body
+
+
+@pytest.mark.api
+@pytest.mark.detection
+def test_caregiver_dashboard_shows_learning_state_for_short_history(client: TestClient) -> None:
+    """A calibrating history (< 42 usable days) must not surface a tier or drift
+    language to the caregiver — same rule as the user dashboard."""
+    _seed(client, scenario="stable", history_days=10)
+    token = _invite(client)
+
+    response = client.get(f"/caregiver/{token}")
+
+    assert response.status_code == 200
+    body = response.text
+    assert "No patterns to show yet" in body
+    assert "sustained change" not in body.lower()
+    assert "Things look steady" not in body
+
+
+@pytest.mark.api
+@pytest.mark.detection
+def test_caregiver_dashboard_tolerates_captured_day_missing_configured_metrics(
+    client: TestClient,
+) -> None:
+    """A real captured day missing a configured metric (e.g. semantic coherence)
+    must replay as a thin day, never crash the caregiver view."""
+    payloads = _seed_drift(client)
+    incomplete = payloads[-1]
+    incomplete["date"] = "2026-07-07"
+    incomplete["quality"]["source"] = "captured_local"
+    del incomplete["feature_groups"]["linguistic"]["semantic_coherence_global"]
+    assert (
+        client.post(
+            "/v1/ingest/daily-features",
+            json=incomplete,
+            headers={"Authorization": f"Bearer {SECRET}"},
+        ).status_code
+        == 202
+    )
+    token = _invite(client)
+
+    response = client.get(f"/caregiver/{token}")
+
+    assert response.status_code == 200
+    assert "sustained change" in response.text.lower()
 
 
 @pytest.mark.api

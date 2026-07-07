@@ -12,7 +12,7 @@ from app.dashboard.model import DashboardModel, build_dashboard_model, requests_
 from app.db.repositories import list_daily_feature_vectors
 from app.dependencies import get_db_session, get_settings
 from app.detection.config import load_detection_config
-from app.routes.self_status import _resolve_disclosure
+from app.notifications.disclosure import resolve_disclosure
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +44,10 @@ def read_dashboard(
     computation = build_dashboard_model(requests_from_rows(rows), load_detection_config())
     model = computation.model
     if not model.calibrating:
-        model.caregiver_disclosure = _resolve_disclosure(
+        model.caregiver_disclosure = resolve_disclosure(
             result=computation.latest_result,
             user_id=user_id,
-            observed_on=rows[-1],
+            observed_on=rows[-1].date,
             settings=settings,
         )
 

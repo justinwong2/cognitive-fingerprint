@@ -8,7 +8,11 @@ import {
 import type { LiveInputStats } from "../features/capture";
 import type { CaregiverInviteDecision, ConsentDecision } from "../main/consentIpc";
 import type { ConsentSetupProfile } from "../sync/consentStore";
-import type { DailyFeatureReadback, IngestDailyFeatureResponse } from "../sync/dailyFeatureClient";
+import type {
+  DailyFeatureReadback,
+  DashboardModel,
+  IngestDailyFeatureResponse,
+} from "../sync/dailyFeatureClient";
 
 export interface CognitiveFingerprintRuntimeApi {
   status: "ready";
@@ -25,6 +29,7 @@ export interface CognitiveFingerprintRuntimeApi {
     flushNow: () => Promise<IngestDailyFeatureResponse>;
     uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
     fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
+    fetchDashboard: () => Promise<DashboardModel>;
   };
   liveStats: {
     fetchCurrentLiveStats: () => Promise<LiveInputStats>;
@@ -52,6 +57,8 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.flushNow) as Promise<IngestDailyFeatureResponse>,
     fetchLatestDailyFeature: () =>
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.fetchLatest) as Promise<DailyFeatureReadback>,
+    fetchDashboard: () =>
+      ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.fetchDashboard) as Promise<DashboardModel>,
   },
   liveStats: {
     fetchCurrentLiveStats: () =>

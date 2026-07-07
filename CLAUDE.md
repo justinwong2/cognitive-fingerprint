@@ -143,7 +143,7 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | Accept daily anonymous feature vectors, implemented |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | Return latest stored daily vector for in-app readback, implemented |
 | `GET` | `/v1/users/{user_id}/self-status` | None in M1 | Return the user's own drift tier and caregiver-sharing disclosure for the desktop self-view / Tier 2 notification, implemented |
-| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, planned (route not yet registered; no detection-results persistence exists to back it) |
+| `GET` | `/v1/users/{user_id}/dashboard` | None in M1 | Return the shared dashboard model (tier, plain-language status, group chips, overall-steadiness series) computed on demand by the shared v2 replay, implemented |
 | `POST` | `/v1/caregivers/invite` | User bearer token | Mint and email a caregiver magic link for the authenticated user, implemented |
 | `POST` | `/v1/caregivers/revoke` | User bearer token | Soft-revoke caregiver magic links for the authenticated user, implemented |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Register a user's caregiver mapping and consent for the demo, implemented |

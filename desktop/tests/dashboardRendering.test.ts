@@ -4,10 +4,218 @@ import {
   renderAppShellForTest,
   renderDailyFeatureMarkup,
   renderDetectionRulesView,
+  renderHistoryView,
   renderLiveStatsMarkup,
   renderUserDashboardMarkup,
+  windowSteadinessPoints,
 } from "../src/renderer/app";
 import { buildDailyFeatureVectorFromSessions } from "../src/sync/dayStore";
+import type { DashboardModel, SteadinessPoint } from "../src/sync/dailyFeatureClient";
+
+const BANNED_STATUS_WORDS = ["decline", "dementia", "cognitive", "impairment"];
+
+function buildSteadinessPoints(count: number, unscoredPrefix: number): SteadinessPoint[] {
+  const points: SteadinessPoint[] = [];
+  const end = new Date("2026-07-06T00:00:00Z").getTime();
+  for (let index = 0; index < count; index += 1) {
+    const date = new Date(end - (count - 1 - index) * 86_400_000).toISOString().slice(0, 10);
+    points.push({
+      date,
+      composite_z: index < unscoredPrefix ? null : Number((index / count).toFixed(3)),
+      tier: index === count - 1 ? 2 : 0,
+    });
+  }
+  return points;
+}
+
+function buildDashboardModelFixture(overrides: Partial<DashboardModel> = {}): DashboardModel {
+  return {
+    user_id: "usr_demo_001",
+    calibrating: false,
+    usable_day_count: 116,
+    baseline_usable_days: 42,
+    tier: "tier_2",
+    status: {
+      headline: "A sustained change across a few signals.",
+      detail:
+        "Several patterns have stayed different from your usual baseline for a while. " +
+        "This isn't a diagnosis, but it may be worth a caring conversation.",
+    },
+    groups: [
+      { key: "keystroke", label: "Typing rhythm", drifting: true },
+      { key: "mouse", label: "Mouse steadiness", drifting: true },
+      { key: "linguistic", label: "Writing clarity", drifting: false },
+      { key: "usage", label: "Routine shape", drifting: false },
+    ],
+    overall_steadiness: buildSteadinessPoints(60, 10),
+    caregiver_disclosure: { shared: false, display_name: null },
+    ...overrides,
+  };
+}
+
+describe("shared dashboard history view", () => {
+  it("renders the real overall-steadiness trend with range filters", () => {
+    const markup = renderHistoryView(buildDashboardModelFixture(), "all");
+
+    expect(markup).toContain("Overall steadiness");
+    expect(markup).toContain("steadiness-trend");
+    expect(markup).toContain('data-range="month"');
+    expect(markup).toContain('data-range="year"');
+    expect(markup).toContain('data-range="all"');
+    expect(markup).toContain("tier-2");
+    expect(markup).not.toContain("usr_local_history_001");
+    expect(markup).not.toContain("Local sample daily vectors");
+    expect(markup).not.toContain("NaN");
+  });
+
+  it("renders unscored days as gaps, not fake values", () => {
+    const model = buildDashboardModelFixture({
+      overall_steadiness: buildSteadinessPoints(20, 5),
+    });
+
+    const markup = renderHistoryView(model, "all");
+
+    const dotCount = markup.split('class="steadiness-dot').length - 1;
+    expect(dotCount).toBe(15);
+    expect(markup).not.toContain("NaN");
+  });
+
+  it("shows a waiting state instead of sample vectors when no dashboard is loaded", () => {
+    const markup = renderAppShellForTest({ currentView: "history" });
+
+    expect(markup).not.toContain("usr_local_history_001");
+    expect(markup).not.toContain("Local sample daily vectors");
+    expect(markup).not.toContain("History raw data");
+    expect(markup).toContain("No history yet");
+  });
+
+  it("windows the series client-side by range", () => {
+    const points = buildSteadinessPoints(120, 0);
+
+    expect(windowSteadinessPoints(points, "all")).toHaveLength(120);
+    expect(windowSteadinessPoints(points, "year")).toHaveLength(120);
+    const month = windowSteadinessPoints(points, "month");
+    expect(month.length).toBeLessThanOrEqual(32);
+    expect(month.at(-1)?.date).toBe("2026-07-06");
+    expect(month[0]?.date >= "2026-06-05").toBe(true);
+  });
+});
+
+describe("shared dashboard status and group chips", () => {
+  it("surfaces the plain-language status and group chips on the user dashboard", () => {
+    const markup = renderUserDashboardMarkup(
+      undefined,
+      {
+        keystrokeCount: 0,
+        flightTimeMedianMs: null,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
+        updatedAt: null,
+      },
+      "Hsuen",
+      buildDashboardModelFixture(),
+    );
+
+    expect(markup).toContain("A sustained change across a few signals.");
+    expect(markup).toContain("Typing rhythm");
+    expect(markup).toContain("Mouse steadiness");
+    expect(markup).toContain("Writing clarity");
+    expect(markup).toContain("Routine shape");
+    expect(markup).toContain("group-chip-drifting");
+    expect(markup).toContain("group-chip-muted");
+    for (const banned of BANNED_STATUS_WORDS) {
+      expect(markup.toLowerCase()).not.toContain(banned);
+    }
+  });
+
+  it("discloses caregiver sharing only when something was shared", () => {
+    const shared = renderUserDashboardMarkup(
+      undefined,
+      {
+        keystrokeCount: 0,
+        flightTimeMedianMs: null,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
+        updatedAt: null,
+      },
+      "Hsuen",
+      buildDashboardModelFixture({
+        caregiver_disclosure: { shared: true, display_name: "Mum" },
+      }),
+    );
+
+    expect(shared).toContain("Mum");
+    expect(shared).toContain("Shared with");
+
+    const notShared = renderUserDashboardMarkup(
+      undefined,
+      {
+        keystrokeCount: 0,
+        flightTimeMedianMs: null,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
+        updatedAt: null,
+      },
+      "Hsuen",
+      buildDashboardModelFixture(),
+    );
+
+    expect(notShared).not.toContain("Shared with");
+  });
+});
+
+describe("calibrating banner", () => {
+  const calibrating = buildDashboardModelFixture({
+    calibrating: true,
+    usable_day_count: 12,
+    tier: null,
+    status: null,
+    groups: [
+      { key: "keystroke", label: "Typing rhythm", drifting: false },
+      { key: "mouse", label: "Mouse steadiness", drifting: false },
+      { key: "linguistic", label: "Writing clarity", drifting: false },
+      { key: "usage", label: "Routine shape", drifting: false },
+    ],
+    overall_steadiness: buildSteadinessPoints(12, 12),
+  });
+
+  it("shows learning progress instead of the trend in the history view", () => {
+    const markup = renderHistoryView(calibrating, "all");
+
+    expect(markup).toContain("Learning your rhythm");
+    expect(markup).toContain("day 12 of 42");
+    expect(markup).not.toContain("steadiness-trend");
+    expect(markup).not.toContain("group-chip-drifting");
+  });
+
+  it("hides tier and drift language on the user dashboard while calibrating", () => {
+    const markup = renderUserDashboardMarkup(
+      undefined,
+      {
+        keystrokeCount: 0,
+        flightTimeMedianMs: null,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
+        updatedAt: null,
+      },
+      "Hsuen",
+      calibrating,
+    );
+
+    expect(markup).toContain("Learning your rhythm");
+    expect(markup).toContain("day 12 of 42");
+    expect(markup).not.toContain("sustained change");
+    expect(markup).not.toContain("group-chip");
+  });
+});
 
 describe("daily feature dashboard rendering", () => {
   it("does not render the save summary action on the dashboard page", () => {
@@ -149,13 +357,18 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("api/config/detection.yaml");
     expect(markup).toContain("api/app/notifications/alerting.py");
     expect(markup).toContain("baseline_usable_days");
-    expect(markup).toContain("21");
+    expect(markup).toContain("42");
     expect(markup).toContain("h_feature");
-    expect(markup).toContain("85");
     expect(markup).toContain("h_composite");
-    expect(markup).toContain("250");
+    expect(markup).toContain("12");
+    expect(markup).not.toContain("85");
+    expect(markup).not.toContain("250");
     expect(markup).toContain("tier2_min_groups");
     expect(markup).toContain("usage");
+    expect(markup).toContain("linguistic");
+    expect(markup).toContain("idea_density_per_10_words");
+    expect(markup).toContain("semantic_coherence_global");
+    expect(markup).toContain("24 metrics");
     expect(markup).toContain("Visible in score, not Tier 2 confirmation alone");
     expect(markup).toContain("flight_time_median_ms");
     expect(markup).toContain("higher_worse");

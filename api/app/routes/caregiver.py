@@ -8,16 +8,15 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.dashboard.model import DashboardModel, build_dashboard_model, requests_from_rows
 from app.db.models import DailyFeatureVector as DailyFeatureVectorRow
 from app.db.repositories import list_daily_feature_vectors
 from app.dependencies import get_db_session, get_settings
 from app.detection.config import load_detection_config
-from app.detection.detector import DriftDetector
 from app.detection.types import DetectionResult, Tier
 from app.notifications.caregiver_access import get_caregiver_access_store, verify_token
 from app.notifications.caregivers import get_caregiver_directory
 from app.notifications.renderer import FEATURE_GROUP_LABELS, _env
-from app.routes.daily_features import DailyFeatureVectorRequest, serialize_daily_feature
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +28,8 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 TREND_DAYS = 21
 KEY_SIGNAL_GROUPS = ("keystroke", "mouse", "linguistic")
 
+# Third-person variants of the dashboard status copy ({name} is the monitored
+# person); the user dashboard carries the second-person copy for the same tier.
 _STATUS_COPY: dict[Tier, tuple[str, str]] = {
     Tier.TIER_0: (
         "Things look steady.",
@@ -36,27 +37,15 @@ _STATUS_COPY: dict[Tier, tuple[str, str]] = {
     ),
     Tier.TIER_1: (
         "A small shift worth noting.",
-        "A few patterns have wobbled a little recently. Often this is nothing - "
+        "A few patterns have wobbled a little recently. Often this is nothing — "
         "worth a gentle check-in.",
     ),
     Tier.TIER_2: (
-        "A sustained pattern is worth a conversation.",
-        "This view shows changes in patterns over time. Use it as a starting point "
-        "for open, supportive conversations.",
+        "A sustained change worth a conversation.",
+        "Several patterns have stayed different from {name}'s usual baseline for a while. "
+        "This isn't a diagnosis, but it may be worth a caring conversation.",
     ),
 }
-
-
-def _to_request(row: DailyFeatureVectorRow) -> DailyFeatureVectorRequest:
-    return DailyFeatureVectorRequest.model_validate(serialize_daily_feature(row))
-
-
-def _run_detection(rows: list[DailyFeatureVectorRow]) -> tuple[DetectionResult, list[int]]:
-    """Replay the personal detection stream; return the latest result and a recent trend."""
-    detector = DriftDetector(load_detection_config())
-    results = [detector.observe_day(_to_request(row)) for row in rows]
-    trend = [int(result.tier) for result in results[-TREND_DAYS:]]
-    return results[-1], trend
 
 
 def _build_signal_cards(result: DetectionResult | None) -> list[dict[str, str]]:
@@ -93,15 +82,23 @@ def _display_name(user_id: str, settings: Settings) -> str:
     return mapping.display_name if mapping is not None else "your person"
 
 
-def _render_dashboard(user_id: str, settings: Settings, rows: list[DailyFeatureVectorRow]) -> str:
-    name = _display_name(user_id, settings)
-    result, trend = _run_detection(rows)
+def _render_no_data(name: str) -> str:
+    """The calm empty state: no stored history yet, or a still-calibrating baseline."""
+    return _env.get_template("caregiver_dashboard.html").render(
+        display_name=name,
+        status_headline="No patterns to show yet.",
+        status_detail=f"Once {name} has used their device for a little while, "
+        "their steadiness trend will appear here.",
+        drifting_labels=[],
+        signal_cards=_build_signal_cards(None),
+        trend=[],
+    )
+
+
+def _render_dashboard(name: str, model: DashboardModel, result: DetectionResult) -> str:
     headline, detail = _STATUS_COPY[result.tier]
-    labels = [
-        FEATURE_GROUP_LABELS[group]
-        for group in result.drifting_feature_groups
-        if group in FEATURE_GROUP_LABELS
-    ]
+    labels = [group.label for group in model.groups if group.drifting]
+    trend = [point.tier for point in model.overall_steadiness[-TREND_DAYS:]]
     template = _env.get_template("caregiver_dashboard.html")
     return template.render(
         display_name=name,
@@ -123,6 +120,11 @@ def read_caregiver_dashboard(
 
     Unknown, expired, or revoked tokens all return the same calm "link isn't active" page
     with a 404 — the response never reveals whether a token ever existed.
+
+    The view is computed by the same shared drift-detector-v2 replay that backs the
+    user's own dashboard, so both audiences provably see the same result. A history
+    still inside the calibration window renders the no-data state: no tier or drift
+    language is shown before the personal baseline is learned.
     """
     grant = verify_token(get_caregiver_access_store(settings), raw_token=token)
     if grant is None:
@@ -130,21 +132,15 @@ def read_caregiver_dashboard(
         inactive = _env.get_template("caregiver_link_inactive.html").render()
         return HTMLResponse(content=inactive, status_code=404)
 
-    rows = list_daily_feature_vectors(session, grant.user_id)
+    name = _display_name(grant.user_id, settings)
+    rows: list[DailyFeatureVectorRow] = list_daily_feature_vectors(session, grant.user_id)
     if not rows:
-        # Access is valid but there's no history yet; show the steady/no-data view.
-        name = _display_name(grant.user_id, settings)
-        headline, detail = _STATUS_COPY[Tier.TIER_0]
-        empty = _env.get_template("caregiver_dashboard.html").render(
-            display_name=name,
-            status_headline="No patterns to show yet.",
-            status_detail=f"Once {name} has used their device for a little while, "
-            "their steadiness trend will appear here.",
-            drifting_labels=[],
-            signal_cards=_build_signal_cards(None),
-            trend=[],
-        )
-        return HTMLResponse(content=empty, status_code=200)
+        return HTMLResponse(content=_render_no_data(name), status_code=200)
+
+    computation = build_dashboard_model(requests_from_rows(rows), load_detection_config())
+    if computation.model.calibrating:
+        return HTMLResponse(content=_render_no_data(name), status_code=200)
 
     logger.info("caregiver_dashboard_served", extra={"user_id": grant.user_id})
-    return HTMLResponse(content=_render_dashboard(grant.user_id, settings, rows), status_code=200)
+    rendered = _render_dashboard(name, computation.model, computation.latest_result)
+    return HTMLResponse(content=rendered, status_code=200)

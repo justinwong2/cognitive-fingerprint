@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   type DailyFeatureVector,
+  type DashboardModel,
   createCannedDailyFeatureVector,
   createDailyFeatureClient,
   hasProhibitedRawFields,
@@ -227,6 +228,56 @@ describe("daily feature client", () => {
     }
 
     expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/daily-features/latest");
+    expect(call.init?.method).toBe("GET");
+  });
+
+  it("fetches the shared dashboard model for the demo user", async () => {
+    const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
+    const dashboard: DashboardModel = {
+      user_id: "usr_demo_001",
+      calibrating: false,
+      usable_day_count: 116,
+      baseline_usable_days: 42,
+      tier: "tier_2",
+      status: {
+        headline: "A sustained change across a few signals.",
+        detail: "Several patterns have stayed different from your usual baseline for a while.",
+      },
+      groups: [
+        { key: "keystroke", label: "Typing rhythm", drifting: true },
+        { key: "mouse", label: "Mouse steadiness", drifting: true },
+        { key: "linguistic", label: "Writing clarity", drifting: false },
+        { key: "usage", label: "Routine shape", drifting: false },
+      ],
+      overall_steadiness: [
+        { date: "2026-03-09", composite_z: null, tier: 0 },
+        { date: "2026-03-10", composite_z: 0.4, tier: 0 },
+        { date: "2026-03-11", composite_z: 3.1, tier: 2 },
+      ],
+      caregiver_disclosure: { shared: false, display_name: null },
+    };
+    const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      calls.push({ input, init });
+      return Promise.resolve(Response.json(dashboard));
+    };
+
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://localhost:8000",
+      ingestionSecret: "local-dev-secret",
+      fetchImpl,
+    });
+
+    const model = await client.fetchDashboard();
+
+    expect(model).toEqual(dashboard);
+    expect(calls).toHaveLength(1);
+
+    const call = calls[0];
+    if (!call) {
+      throw new Error("Expected one GET request.");
+    }
+
+    expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/dashboard");
     expect(call.init?.method).toBe("GET");
   });
 

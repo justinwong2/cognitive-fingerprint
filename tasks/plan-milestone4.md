@@ -90,17 +90,17 @@ The caregiver page derives everything it renders today (display_name, headline, 
   with no history, calibrating model for short history. Serializer + response schema (pydantic).
 - Contract tests mirroring `daily_features`/`self_status` route tests.
 
-### 5.3 API — refactor caregiver + self-status onto the helper
+### 5.3 API — refactor caregiver + self-status onto the helper — DONE 2026-07-07 (`app/notifications/disclosure.py`; both routes on `build_dashboard_model`/v2)
 - `caregiver.py` `_run_detection` → call `build_dashboard_model`; render template from it
   (keeps `caregiver_dashboard.html`; may pass a tier sparkline from `overall_steadiness`).
 - `self_status.py` `_detect_latest` → derive tier + disclosure from the same helper.
 - Both now on `DriftDetectorV2`. Update/expand their tests.
 
-### 5.4 Desktop — dashboard client
+### 5.4 Desktop — dashboard client — DONE 2026-07-07 (`fetchDashboard()` + IPC/preload bridge)
 - Add `fetchDashboard()` to `desktop/src/sync/dailyFeatureClient.ts` hitting
   `/v1/users/{DEMO_USER_ID}/dashboard`; add `DashboardModel` types. Client tests for shape.
 
-### 5.5 Desktop — overall-steadiness trend + range filters (`app.ts`)
+### 5.5 Desktop — overall-steadiness trend + range filters (`app.ts`) — DONE 2026-07-07 (HISTORY_VECTORS deleted; real trend + Last month/Last year/All time)
 - Delete `HISTORY_VECTORS` and the raw-per-metric History graphs from the user-facing view
   (raw graphs live in the Developer view only).
 - Render the `overall_steadiness` series as an SVG line (reuse/adapt existing
@@ -109,16 +109,16 @@ The caregiver page derives everything it renders today (display_name, headline, 
   adaptive x-axis ticks. **Orientation (recommended default):** plot as "distance from your
   usual" (up = more change) with tier-driven headline copy; do NOT synthesize a 0-100 score.
 
-### 5.6 Desktop — group chips + tier surfacing
+### 5.6 Desktop — group chips + tier surfacing — DONE 2026-07-07 (status panel + chips, usage muted, disclosure note)
 - Render `groups[]` as plain-language status chips (drifting / steady), `usage` muted.
 - Surface `status.headline`/`status.detail` and the tier in non-alarming copy on the dashboard
   (currently the user view shows no tier at all). Reuse `caregiver_disclosure` copy if shared.
 
-### 5.7 Desktop — calibrating banner
+### 5.7 Desktop — calibrating banner — DONE 2026-07-07 ("Learning your rhythm — day N of {baseline_usable_days}" + progress)
 - When `calibrating`, show "Learning your rhythm — day N of {baseline_usable_days}" with a
   progress indicator instead of the trend; hide tier/drift language entirely.
 
-### 5.8 Docs
+### 5.8 Docs — DONE 2026-07-07 (API.md + SCHEMAS.md DashboardModel, CLAUDE.md tables, desktop rules-view resynced to detection.yaml, design-doc §6 42-day note)
 - Register `/v1/users/{id}/dashboard` in `docs/API.md` (currently "planned/not registered"),
   add the model to `docs/SCHEMAS.md`, update `CLAUDE.md` endpoint table.
 - Resolve the 21-vs-42 baseline note in design doc §6 (owner decision).

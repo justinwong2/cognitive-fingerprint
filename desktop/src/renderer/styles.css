@@ -1227,3 +1227,143 @@ dd {
     grid-template-columns: 1fr;
   }
 }
+
+/* Shared dashboard: overall-steadiness trend (M4) */
+.steadiness-trend {
+  width: 100%;
+  min-height: 240px;
+  margin-top: 14px;
+}
+
+.steadiness-band {
+  fill: var(--chart-guide);
+  opacity: 0.55;
+}
+
+.steadiness-usual {
+  stroke: var(--border-strong);
+  stroke-dasharray: 4 4;
+  stroke-width: 1;
+}
+
+.steadiness-axis-label,
+.steadiness-tick {
+  fill: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.steadiness-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.steadiness-dot {
+  fill: var(--accent);
+  stroke: var(--surface-muted);
+  stroke-width: 1;
+}
+
+.steadiness-dot.tier-1 {
+  fill: #d9a13c;
+}
+
+.steadiness-dot.tier-2 {
+  fill: #c25b4e;
+}
+
+.range-filter {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.range-option {
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 14px;
+}
+
+.range-option-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+/* Shared dashboard: status panel + group chips */
+.status-detail {
+  color: var(--text);
+  margin-top: 10px;
+  max-width: 62ch;
+}
+
+.group-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.group-chip {
+  align-items: baseline;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  display: inline-flex;
+  gap: 8px;
+  padding: 7px 14px;
+}
+
+.group-chip-label {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.group-chip-state {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.group-chip-drifting {
+  border-color: #c25b4e;
+}
+
+.group-chip-drifting .group-chip-state {
+  color: #c25b4e;
+}
+
+.group-chip-muted {
+  opacity: 0.62;
+}
+
+.disclosure-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-top: 14px;
+}
+
+/* Shared dashboard: calibrating banner */
+.calibrating-banner .calibrating-progress {
+  background: var(--chart-guide);
+  border-radius: 999px;
+  height: 10px;
+  margin-top: 16px;
+  overflow: hidden;
+}
+
+.calibrating-progress-fill {
+  background: var(--accent);
+  border-radius: 999px;
+  height: 100%;
+}

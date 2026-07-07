@@ -16,6 +16,7 @@ export interface DailyFeatureRuntime {
   uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: DailyFeatureClient["fetchLatestDailyFeature"];
   fetchSelfStatus: DailyFeatureClient["fetchSelfStatus"];
+  fetchDashboard: DailyFeatureClient["fetchDashboard"];
   inviteCaregiver: DailyFeatureClient["inviteCaregiver"];
 }
 
@@ -83,6 +84,7 @@ export function createDailyFeatureRuntime(
     uploadTodayDailyFeature: flushNow,
     fetchLatestDailyFeature: () => client.fetchLatestDailyFeature(),
     fetchSelfStatus: () => client.fetchSelfStatus(),
+    fetchDashboard: () => client.fetchDashboard(),
     inviteCaregiver: (payload) => client.inviteCaregiver(payload),
   };
 }
@@ -119,6 +121,7 @@ export function registerDailyFeatureIpc(
   ipcMain.handle(DAILY_FEATURE_CHANNELS.flushNow, async () => runtime.flushNow());
   ipcMain.handle(DAILY_FEATURE_CHANNELS.uploadToday, async () => runtime.flushNow());
   ipcMain.handle(DAILY_FEATURE_CHANNELS.fetchLatest, async () => runtime.fetchLatestDailyFeature());
+  ipcMain.handle(DAILY_FEATURE_CHANNELS.fetchDashboard, async () => runtime.fetchDashboard());
 
   return runtime;
 }

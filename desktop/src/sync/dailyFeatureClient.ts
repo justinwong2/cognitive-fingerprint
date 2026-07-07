@@ -51,6 +51,37 @@ export interface SelfStatusReadback {
   caregiver_disclosure: CaregiverDisclosure;
 }
 
+export interface DashboardStatus {
+  headline: string;
+  detail: string;
+}
+
+export interface DashboardGroup {
+  key: string;
+  label: string;
+  drifting: boolean;
+}
+
+export interface SteadinessPoint {
+  date: string;
+  /** Null for unscored days (calibration window, thin days); render as a gap. */
+  composite_z: number | null;
+  tier: number;
+}
+
+/** The shared dashboard contract from GET /v1/users/{user_id}/dashboard. */
+export interface DashboardModel {
+  user_id: string;
+  calibrating: boolean;
+  usable_day_count: number;
+  baseline_usable_days: number;
+  tier: SelfStatusTier | null;
+  status: DashboardStatus | null;
+  groups: DashboardGroup[];
+  overall_steadiness: SteadinessPoint[];
+  caregiver_disclosure: CaregiverDisclosure;
+}
+
 export interface InviteCaregiverRequest {
   user_id?: string;
   caregiver_email: string;
@@ -78,6 +109,7 @@ export interface DailyFeatureClient {
   sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
   fetchSelfStatus: () => Promise<SelfStatusReadback>;
+  fetchDashboard: () => Promise<DashboardModel>;
   inviteCaregiver: (payload: InviteCaregiverRequest) => Promise<InviteCaregiverResponse>;
 }
 
@@ -181,6 +213,14 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
       );
 
       return parseJsonResponse<SelfStatusReadback>(response);
+    },
+
+    async fetchDashboard(): Promise<DashboardModel> {
+      const response = await fetchApi(fetchImpl, `${baseUrl}/v1/users/${DEMO_USER_ID}/dashboard`, {
+        method: "GET",
+      });
+
+      return parseJsonResponse<DashboardModel>(response);
     },
 
     async inviteCaregiver(payload: InviteCaregiverRequest): Promise<InviteCaregiverResponse> {

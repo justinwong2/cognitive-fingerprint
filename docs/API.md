@@ -55,7 +55,7 @@ Do not return stack traces or sensitive validation details to clients.
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
 | `GET` | `/v1/users/{user_id}/self-status` | None in M1 | TBD | Return the user's own drift tier and any caregiver-sharing disclosure, implemented |
-| `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, planned (not yet implemented) |
+| `GET` | `/v1/users/{user_id}/dashboard` | None in M1 | TBD | Return the shared dashboard model: tier, plain-language status, group chips, overall-steadiness series, implemented |
 | `POST` | `/v1/caregivers/invite` | User bearer token | TBD | Mint and email a caregiver magic link for the authenticated user, implemented |
 | `POST` | `/v1/caregivers/revoke` | User bearer token | TBD | Soft-revoke caregiver magic links for the authenticated user, implemented |
 | `GET` | `/caregiver/{token}` | Magic-link token | TBD | Server-rendered read-only caregiver dashboard, implemented |
@@ -192,8 +192,8 @@ Success response (`202`):
 ## `GET /v1/users/{user_id}/daily-features/latest`
 
 Returns the latest stored daily feature vector for the in-app Electron dashboard
-readback. This is a lightweight M1 JSON readback endpoint, not the future
-`DashboardSummary` contract.
+readback. This is a lightweight M1 JSON readback endpoint, not the
+`DashboardModel` contract served by `/v1/users/{user_id}/dashboard`.
 
 Response:
 
@@ -235,8 +235,11 @@ readback: no raw features, no cross-person score, plain `tier_0` / `tier_1` /
 This reads the latest verdict persisted at ingest time from
 `daily_detection_results` (written by `POST /v1/ingest/daily-features` via the
 shipped `drift-detector-v2`). For any history ingested before detection
-persistence existed, it falls back to recomputing the stream on demand with the
-same v2 detector.
+persistence existed, it falls back to recomputing the stream on demand through
+the shared `build_dashboard_model` replay helper (`api/app/dashboard/model.py`,
+same v2 detector) — the same computation that backs `/dashboard` and the
+caregiver page, so every read view reports the same tier. A history still inside
+the calibration window reads as `tier_0`.
 
 `caregiver_disclosure.shared` is `true` only once a Tier 2 alert email for the
 current episode has actually been sent (consent granted **and** a recorded send);
@@ -260,22 +263,56 @@ Response:
 
 ## `GET /v1/users/{user_id}/dashboard`
 
-Returns the self/caregiver dashboard summary.
+Returns the shared dashboard model that backs the desktop user dashboard and the
+caregiver page (M4). One `DriftDetectorV2` replay over the user's stored daily
+vectors — recomputed on demand, no detection-results persistence — produces the
+current tier, second-person plain-language status copy, per-group drifting/steady
+chips, and a per-day overall-steadiness series.
 
-Response schema owner: `docs/SCHEMAS.md#dashboardsummary`.
+Response schema owner: `docs/SCHEMAS.md#dashboardmodel`.
 
-Status: **planned, not yet implemented.** The route is not registered in
-`api/app/main.py`. Detection results are now persisted per day in
-`daily_detection_results` (via ingest), so the backing store exists; implementing
-this endpoint now requires only a `DashboardSummary` schema and route with tests
-over that table.
+Semantics:
 
-Planned behavior:
+- `calibrating` is `true` while `usable_day_count < baseline_usable_days`
+  (42 in the shipped config); `tier` and `status` are `null` while calibrating so
+  a short history never surfaces a bogus tier.
+- `overall_steadiness[].composite_z` is `null` for unscored days (the baseline
+  calibration window, the whitener-seed day, thin days, and stored days missing
+  configured metrics); clients must render gaps, never fake zeros.
+- `groups` lists multisignal-eligible groups first, excluded groups (`usage`)
+  last; labels are the plain-language `FEATURE_GROUP_LABELS`.
+- `caregiver_disclosure` reuses the self-status logic: `shared` only after a
+  Tier 2 email for the current episode was actually sent.
 
-- Return overall steadiness trend.
-- Return plain-language feature group trends.
-- Return current alert tier and non-alarming copy.
-- Hide technical statistics unless a developer/debug mode explicitly allows them.
+Returns `404` when the user has no stored daily history.
+
+Response (abridged):
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "calibrating": false,
+  "usable_day_count": 116,
+  "baseline_usable_days": 42,
+  "tier": "tier_2",
+  "status": {
+    "headline": "A sustained change across a few signals.",
+    "detail": "Several patterns have stayed different from your usual baseline for a while. This isn't a diagnosis, but it may be worth a caring conversation."
+  },
+  "groups": [
+    { "key": "keystroke", "label": "Typing rhythm", "drifting": true },
+    { "key": "mouse", "label": "Mouse steadiness", "drifting": true },
+    { "key": "linguistic", "label": "Writing clarity", "drifting": false },
+    { "key": "usage", "label": "Routine shape", "drifting": false }
+  ],
+  "overall_steadiness": [
+    { "date": "2026-03-09", "composite_z": null, "tier": 0 },
+    { "date": "2026-04-21", "composite_z": 0.42, "tier": 0 },
+    { "date": "2026-07-06", "composite_z": 3.1, "tier": 2 }
+  ],
+  "caregiver_disclosure": { "shared": false, "display_name": null }
+}
+```
 
 ## `POST /v1/caregivers/invite`
 
@@ -524,12 +561,15 @@ Response: `{ "user_id": "usr_demo_001", "revoked": 1 }`.
 Server-rendered, read-only caregiver dashboard behind a magic-link token — the token is the
 caregiver's only credential. Renders a plain-language, third-person view: an overall
 steadiness headline, the current tier's framing, any drifting signal groups by their
-plain labels, and a recent-weeks trend. It recomputes from stored daily vectors (same path
-as `self-status`); it exposes **no** raw statistics and no cross-person score.
+plain labels, and a recent-weeks trend. It renders from the same shared dashboard model as
+`/v1/users/{user_id}/dashboard` (one drift-detector-v2 replay over stored daily vectors), so
+the user and caregiver provably see the same computation; it exposes **no** raw statistics
+and no cross-person score.
 
 Unknown, expired, and revoked tokens all return the same calm "this link isn't active" HTML
 with status `404` — the response never reveals whether a token ever existed. A valid token
-for a user with no history yet renders a gentle "no patterns to show yet" state.
+for a user with no history yet — or a history still inside the calibration window — renders
+a gentle "no patterns to show yet" state with no tier or drift language.
 
 ## Demo Endpoints
 

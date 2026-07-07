@@ -21,9 +21,9 @@ from app.detection.config import DetectionConfig
 from app.detection.detector import _configured_metric_keys
 from app.detection.detector_v2 import DriftDetectorV2
 from app.detection.types import DetectionResult, Tier
+from app.notifications.disclosure import CaregiverDisclosure
 from app.notifications.renderer import FEATURE_GROUP_LABELS
 from app.routes.daily_features import DailyFeatureVectorRequest, serialize_daily_feature
-from app.routes.self_status import CaregiverDisclosure
 
 
 class DashboardStatus(BaseModel):

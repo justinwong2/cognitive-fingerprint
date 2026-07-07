@@ -68,8 +68,16 @@ User-facing dashboard guidance:
   `api/app/notifications/alerting.py` whenever benchmark, tier, or alert-gate
   behavior changes.
 - Technical field names are acceptable in the raw aggregate viewer because it is currently serving product exploration.
-- The current history view uses local sample daily vectors for context and must render raw aggregate field graphs/tables, not derived trend scores.
-- Real history over days, weeks, or months should replace the sample history only when the app has longitudinal saved daily vectors or an API dashboard response to back it.
+- The History view renders the real `GET /v1/users/{user_id}/dashboard` model (M4): the
+  overall-steadiness line from `composite_z` with Last month / Last year / All time range
+  filters, gaps for unscored days, and a calibrating banner ("Learning your rhythm — day N
+  of {baseline_usable_days}") for short histories. The local sample `HISTORY_VECTORS` were
+  deleted; do not reintroduce hardcoded history.
+- The Dashboard view surfaces the model's `status` headline/detail, plain-language group
+  chips (drifting/steady, `usage` muted), and the caregiver-sharing disclosure when shared.
+  While calibrating it shows the banner and hides all tier/drift language.
+- Plot the steadiness line as "distance from your usual" (up = more change); do not
+  synthesize a 0-100 score.
 
 ## Data Flow
 

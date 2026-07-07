@@ -346,53 +346,57 @@ The email content must remind the monitored person that monitoring is active and
 caregiver dashboard sharing is active. It may include a single Tier 1 soft line, but must
 not include raw statistics, raw feature names, or diagnostic/alarm language.
 
-## DashboardSummary
+## DashboardModel
 
-Status: **planned, not yet implemented.** Backing endpoint
-`GET /v1/users/{user_id}/dashboard` is not registered yet (see `docs/API.md`).
+Status: **implemented** (M4). Returned by `GET /v1/users/{user_id}/dashboard`
+(see `docs/API.md`); source of truth is `api/app/dashboard/model.py`. Supersedes
+the previously planned `DashboardSummary` sketch — the shipped model carries no
+invented 0-100 display scores, only the detector's own composite and per-group
+booleans.
 
-Returned by future dashboard endpoints for longitudinal user-facing views. The
-desktop M1 can show bundled demo history for demo context, but real
-over-time charts should be backed by aggregate daily vectors or dashboard trend
-points.
+One shared drift-detector-v2 replay over the user's stored daily vectors backs
+the desktop user dashboard and the server-rendered caregiver page, so both
+audiences provably see the same computation.
 
 ```json
 {
   "user_id": "usr_demo_001",
-  "current_tier": "tier_1",
-  "overall_label": "Overall steadiness",
-  "trend_points": [
-    {
-      "date": "2026-07-04",
-      "typing_rhythm_score": 72,
-      "mouse_steadiness_score": 68,
-      "routine_shape_score": 81,
-      "usable_day": true,
-      "source": "captured_local"
-    }
+  "calibrating": false,
+  "usable_day_count": 116,
+  "baseline_usable_days": 42,
+  "tier": "tier_2",
+  "status": {
+    "headline": "A sustained change across a few signals.",
+    "detail": "Several patterns have stayed different from your usual baseline for a while. This isn't a diagnosis, but it may be worth a caring conversation."
+  },
+  "groups": [
+    { "key": "keystroke", "label": "Typing rhythm", "drifting": true },
+    { "key": "mouse", "label": "Mouse steadiness", "drifting": true },
+    { "key": "linguistic", "label": "Writing clarity", "drifting": false },
+    { "key": "usage", "label": "Routine shape", "drifting": false }
   ],
-  "feature_group_summaries": [
-    {
-      "group": "keystroke",
-      "label": "Typing rhythm",
-      "direction": "shifted",
-      "confidence": "medium"
-    }
-  ],
-  "last_updated": "2026-07-04T00:00:00Z"
+  "overall_steadiness": [{ "date": "2026-07-06", "composite_z": 3.1, "tier": 2 }],
+  "caregiver_disclosure": { "shared": false, "display_name": null }
 }
 ```
 
-Dashboard display notes:
+Field notes:
 
-- User-facing dashboards should keep the top-level domains to `Typing rhythm`,
-  `Mouse steadiness`, `Routine shape`, and optional `Overall steadiness`.
-- Supporting aggregate metrics such as daily flight median, click rate, active
-  minutes, session count, and session length may be displayed as explanatory
-  details.
-- Low-usage or unusable days must be rendered as missing/low-confidence data,
-  not decline.
-- Trend points must not include raw keystrokes, key sequences, raw coordinates,
+- `calibrating` is `true` while `usable_day_count < baseline_usable_days`; then
+  `tier` and `status` are `null` and no drift is surfaced.
+- `overall_steadiness` has one point per stored day, in date order.
+  `composite_z` is `null` for unscored days (calibration window, whitener-seed
+  day, thin days, and stored days missing configured metrics); render nulls as
+  gaps or low-confidence data, never as decline and never as fake zeros.
+- `groups` lists multisignal-eligible groups first and excluded groups
+  (`usage`, the common-mode-rejection channel) last; UIs render excluded groups
+  muted. Labels are the plain-language set: `Typing rhythm`, `Mouse steadiness`,
+  `Writing clarity`, `Routine shape`.
+- `status` copy is second-person and non-diagnostic; the caregiver page renders
+  the third-person variant of the same tier copy.
+- `caregiver_disclosure` follows the self-status rules (`shared` only after a
+  Tier 2 email for the current episode was actually sent).
+- The model must not include raw keystrokes, key sequences, raw coordinates,
   typed text, or private window/document metadata.
 
 ## Migration Notes

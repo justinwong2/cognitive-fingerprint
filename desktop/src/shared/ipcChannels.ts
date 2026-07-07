@@ -2,6 +2,7 @@ export const DAILY_FEATURE_CHANNELS = {
   flushNow: "daily-features:flush-now",
   uploadToday: "daily-features:upload-today",
   fetchLatest: "daily-features:fetch-latest",
+  fetchDashboard: "daily-features:fetch-dashboard",
 } as const;
 
 export const LIVE_STATS_CHANNELS = {
