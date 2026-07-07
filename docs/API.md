@@ -44,6 +44,7 @@ Do not return stack traces or sensitive validation details to clients.
 | `GET` | `/health` | None | TBD | Health check, implemented |
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
+| `GET` | `/v1/users/{user_id}/daily-features` | None in M1 | TBD | Return stored daily aggregate vectors in chronological order for desktop history |
 | `GET` | `/v1/users/{user_id}/self-status` | None in M1 | TBD | Return the user's own drift tier and any caregiver-sharing disclosure, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, planned (not yet implemented) |
 | `GET` | `/caregiver/{token}` | Magic-link token | TBD | Server-rendered read-only caregiver dashboard, implemented |
@@ -131,6 +132,41 @@ Response:
       "source": "captured_local"
     }
   }
+}
+```
+
+## `GET /v1/users/{user_id}/daily-features`
+
+Returns the user's stored daily feature vectors in chronological order for the
+desktop History view. This endpoint exposes the same aggregate-only
+`DailyFeatureVector` shape as the latest readback endpoint; it does not return
+raw events, text, key sequences, or mouse coordinates.
+
+Returns `404` when the user has no stored daily history.
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "daily_features": [
+    {
+      "user_id": "usr_demo_001",
+      "device_id": "dev_11111111-2222-4333-8444-555555555555",
+      "date": "2026-07-04",
+      "schema_version": "2026-07-04",
+      "feature_groups": {
+        "keystroke": {
+          "typing_speed_keys_per_min": 180.0
+        }
+      },
+      "quality": {
+        "usable_day": true,
+        "session_count": 4,
+        "source": "captured_local"
+      }
+    }
+  ]
 }
 ```
 

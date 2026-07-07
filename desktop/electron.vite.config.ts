@@ -1,5 +1,7 @@
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 
+const bundledMainDeps = ["wink-nlp", "wink-eng-lite-web-model"];
+
 export default defineConfig({
   main: {
     build: {
@@ -10,7 +12,7 @@ export default defineConfig({
         },
       },
     },
-    plugins: [externalizeDepsPlugin()],
+    plugins: [externalizeDepsPlugin({ exclude: bundledMainDeps })],
   },
   preload: {
     build: {

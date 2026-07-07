@@ -230,6 +230,40 @@ describe("daily feature client", () => {
     expect(call.init?.method).toBe("GET");
   });
 
+  it("fetches stored daily history for the demo user", async () => {
+    const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
+    const first = createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"));
+    const second = createCannedDailyFeatureVector(new Date("2026-07-05T12:00:00.000Z"));
+    const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      calls.push({ input, init });
+      return Promise.resolve(
+        Response.json({
+          user_id: "usr_demo_001",
+          daily_features: [first, second],
+        }),
+      );
+    };
+
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://localhost:8000",
+      ingestionSecret: "local-dev-secret",
+      fetchImpl,
+    });
+
+    const readback = await client.fetchDailyFeatureHistory();
+
+    expect(readback.daily_features.map((vector) => vector.date)).toEqual([
+      "2026-07-04",
+      "2026-07-05",
+    ]);
+    const call = calls[0];
+    if (!call) {
+      throw new Error("Expected one GET request.");
+    }
+    expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/daily-features");
+    expect(call.init?.method).toBe("GET");
+  });
+
   it("posts caregiver invite requests to the demo invite endpoint", async () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {

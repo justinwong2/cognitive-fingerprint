@@ -142,3 +142,38 @@ def test_ingest_upserts_daily_feature_vector_by_user_and_date(
     daily_feature = readback_response.json()["daily_feature"]
     assert daily_feature["device_id"] == "dev_demo_002"
     assert daily_feature["feature_groups"]["keystroke"]["typing_speed_keys_per_min"] == 205.0
+
+
+@pytest.mark.api
+def test_read_daily_feature_history_returns_chronological_vectors(
+    api_client: TestClient,
+    auth_headers: dict[str, str],
+    valid_daily_feature_payload: dict[str, object],
+) -> None:
+    later_payload = deepcopy(valid_daily_feature_payload)
+    later_payload["date"] = "2026-07-05"
+    earlier_payload = deepcopy(valid_daily_feature_payload)
+    earlier_payload["date"] = "2026-07-03"
+
+    for payload in [later_payload, earlier_payload]:
+        response = api_client.post(
+            "/v1/ingest/daily-features",
+            headers=auth_headers,
+            json=payload,
+        )
+        assert response.status_code == 202
+
+    readback_response = api_client.get("/v1/users/usr_demo_001/daily-features")
+
+    assert readback_response.status_code == 200
+    body = readback_response.json()
+    assert body["user_id"] == "usr_demo_001"
+    assert [row["date"] for row in body["daily_features"]] == ["2026-07-03", "2026-07-05"]
+
+
+@pytest.mark.api
+def test_read_daily_feature_history_returns_404_for_unknown_user(api_client: TestClient) -> None:
+    response = api_client.get("/v1/users/missing-user/daily-features")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"

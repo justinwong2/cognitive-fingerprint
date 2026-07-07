@@ -136,6 +136,25 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("key_sequence");
   });
 
+  it("renders history from supplied stored vectors", () => {
+    const vector = buildDailyFeatureVectorFromSessions({
+      localDate: "2026-07-06",
+      deviceId: "dev_real_001",
+      sessions: [],
+    });
+
+    const markup = renderAppShellForTest({
+      currentView: "history",
+      historyVectors: [vector],
+    });
+
+    expect(markup).toContain("Saved history");
+    expect(markup).toContain("1 stored daily vectors");
+    expect(markup).toContain("2026-07-06");
+    expect(markup).not.toContain("2026-06-24");
+    expect(markup).not.toContain("Local sample daily vectors, not database values");
+  });
+
   it("renders all stored aggregate fields for the latest captured daily vector", () => {
     const vector = buildDailyFeatureVectorFromSessions({
       localDate: "2026-07-04",

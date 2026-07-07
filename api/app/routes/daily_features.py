@@ -13,6 +13,7 @@ from app.db.models import DailyFeatureVector, FeatureGroups
 from app.db.repositories import (
     DailyFeatureVectorInput,
     get_latest_daily_feature_vector,
+    list_daily_feature_vectors,
     upsert_daily_feature_vector,
 )
 from app.dependencies import get_db_session, require_ingestion_auth
@@ -149,3 +150,18 @@ def read_latest_daily_features(user_id: str, session: SessionDep) -> dict[str, o
             "No daily feature vector was found for this user.",
         )
     return {"user_id": user_id, "daily_feature": serialize_daily_feature(stored)}
+
+
+@router.get("/users/{user_id}/daily-features")
+def read_daily_feature_history(user_id: str, session: SessionDep) -> dict[str, object]:
+    rows = list_daily_feature_vectors(session, user_id)
+    if not rows:
+        raise api_error(
+            status.HTTP_404_NOT_FOUND,
+            "not_found",
+            "No daily feature history was found for this user.",
+        )
+    return {
+        "user_id": user_id,
+        "daily_features": [serialize_daily_feature(row) for row in rows],
+    }

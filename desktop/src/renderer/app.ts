@@ -10,6 +10,10 @@ interface DailyFeatureBridge {
   flushNow: () => Promise<unknown>;
   uploadTodayDailyFeature?: () => Promise<unknown>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
+  fetchDailyFeatureHistory?: () => Promise<{
+    user_id: string;
+    daily_features: DailyFeatureVector[];
+  }>;
 }
 
 interface LiveStatsSnapshot {
@@ -33,6 +37,7 @@ interface DashboardState {
   currentView: ViewMode;
   theme: ThemeMode;
   latestVector?: DailyFeatureVector;
+  historyVectors?: DailyFeatureVector[];
   liveStats: LiveStatsSnapshot;
   operationStatus: string;
 }
@@ -477,6 +482,7 @@ export function renderDashboard(root: HTMLElement): void {
     theme: getStoredTheme(),
     liveStats: EMPTY_LIVE_STATS,
     operationStatus: "Waiting for API data",
+    historyVectors: getDailyFeatureBridge() ? undefined : [...HISTORY_VECTORS],
   };
 
   const render = (): void => {
@@ -491,6 +497,7 @@ export function renderDashboard(root: HTMLElement): void {
     updateDynamicPanels(root, state);
   });
   void loadLatestVector(state, render);
+  void loadHistoryVectors(state, render);
 }
 
 function renderHeroStatus(
@@ -576,12 +583,16 @@ function renderActiveView(state: DashboardState): string {
       <section class="panel history-panel" aria-labelledby="history-raw-title">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Local history</p>
+            <p class="eyebrow">Saved history</p>
             <h2 id="history-raw-title">History raw data</h2>
           </div>
-          <p class="panel-note">Local sample daily vectors, not database values</p>
+          <p class="panel-note">${state.historyVectors ? `${state.historyVectors.length} stored daily vectors` : "Loading database values"}</p>
         </div>
-        ${renderHistoryRawData(HISTORY_VECTORS)}
+        ${
+          state.historyVectors && state.historyVectors.length > 0
+            ? renderHistoryRawData(state.historyVectors)
+            : renderEmptyState("No saved history loaded")
+        }
       </section>
     `;
   }
@@ -618,6 +629,9 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
         state.currentView = view;
         state.operationStatus = `Showing ${getViewTitle(view).toLowerCase()}`;
         render();
+        if (view === "history") {
+          void loadHistoryVectors(state, render);
+        }
       }
     });
   }
@@ -640,6 +654,7 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
       try {
         await bridge?.flushNow();
         await loadLatestVector(state, render);
+        await loadHistoryVectors(state, render);
       } catch (error) {
         state.operationStatus = formatOperationError("Save unavailable", error);
         render();
@@ -648,7 +663,12 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   });
 
   refreshButton?.addEventListener("click", () => {
-    void loadLatestVector(state, render);
+    void (async () => {
+      await loadLatestVector(state, render);
+      if (state.currentView === "history") {
+        await loadHistoryVectors(state, render);
+      }
+    })();
   });
 }
 
@@ -683,6 +703,28 @@ async function loadLatestVector(state: DashboardState, render: () => void): Prom
   }
 
   render();
+}
+
+async function loadHistoryVectors(state: DashboardState, render: () => void): Promise<void> {
+  const bridge = getDailyFeatureBridge();
+  if (!bridge?.fetchDailyFeatureHistory) {
+    return;
+  }
+
+  try {
+    const readback = await bridge.fetchDailyFeatureHistory();
+    state.historyVectors = readback.daily_features;
+    if (state.currentView === "history") {
+      state.operationStatus = "Saved history loaded";
+      render();
+    }
+  } catch {
+    state.historyVectors = [];
+    if (state.currentView === "history") {
+      state.operationStatus = "No saved history yet";
+      render();
+    }
+  }
 }
 
 function renderVectorMetadata(vector: DailyFeatureVector): string {

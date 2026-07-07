@@ -38,6 +38,11 @@ export interface DailyFeatureReadback {
   daily_feature: DailyFeatureVector;
 }
 
+export interface DailyFeatureHistoryReadback {
+  user_id: string;
+  daily_features: DailyFeatureVector[];
+}
+
 export type SelfStatusTier = "tier_0" | "tier_1" | "tier_2";
 
 export interface CaregiverDisclosure {
@@ -76,6 +81,7 @@ export interface DailyFeatureClient {
   sendDailyFeature: (payload: DailyFeatureVector) => Promise<IngestDailyFeatureResponse>;
   sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
+  fetchDailyFeatureHistory: () => Promise<DailyFeatureHistoryReadback>;
   fetchSelfStatus: () => Promise<SelfStatusReadback>;
   inviteCaregiver: (payload: InviteCaregiverRequest) => Promise<InviteCaregiverResponse>;
 }
@@ -166,6 +172,16 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
       );
 
       return parseJsonResponse<DailyFeatureReadback>(response);
+    },
+
+    async fetchDailyFeatureHistory(): Promise<DailyFeatureHistoryReadback> {
+      const response = await fetchApi(
+        fetchImpl,
+        `${baseUrl}/v1/users/${DEMO_USER_ID}/daily-features`,
+        { method: "GET" },
+      );
+
+      return parseJsonResponse<DailyFeatureHistoryReadback>(response);
     },
 
     async fetchSelfStatus(): Promise<SelfStatusReadback> {
