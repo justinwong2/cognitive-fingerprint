@@ -92,7 +92,7 @@ describe("createConsentController", () => {
     const consent = controller(start, inviteCaregiver);
 
     const decision = await consent.grant({
-      display_name: "ppeixinn",
+      display_name: "Alice",
       age_range: "60_69",
       caregiver: {
         display_name: "Mum",
@@ -102,7 +102,7 @@ describe("createConsentController", () => {
     });
 
     expect(inviteCaregiver).toHaveBeenCalledWith({
-      display_name: "ppeixinn",
+      display_name: "Alice",
       age_range: "60_69",
       caregiver: {
         display_name: "Mum",
@@ -114,6 +114,61 @@ describe("createConsentController", () => {
       attempted: true,
       accepted: true,
       magic_link_url: "http://localhost:8000/caregiver/token",
+    });
+  });
+
+  it("resends a caregiver invite from persisted sharing consent", async () => {
+    const start = vi.fn();
+    const inviteCaregiver = vi.fn().mockResolvedValue({
+      user_id: "usr_demo_001",
+      magic_link_url: "http://localhost:8000/caregiver/token",
+      accepted: true,
+    });
+    await new JsonConsentStore({ userDataPath }).write("granted", {
+      display_name: "Alice",
+      age_range: "60_69",
+      caregiver: {
+        display_name: "Mum",
+        email: "caregiver@example.test",
+        sharing_consent: true,
+      },
+    });
+    const consent = controller(start, inviteCaregiver);
+
+    const decision = await consent.sendCaregiverInvite();
+
+    expect(inviteCaregiver).toHaveBeenCalledWith({
+      display_name: "Alice",
+      age_range: "60_69",
+      caregiver: {
+        display_name: "Mum",
+        email: "caregiver@example.test",
+        sharing_consent: true,
+      },
+    });
+    expect(decision).toEqual({
+      attempted: true,
+      accepted: true,
+      magic_link_url: "http://localhost:8000/caregiver/token",
+    });
+  });
+
+  it("does not send a caregiver invite without stored sharing consent", async () => {
+    const start = vi.fn();
+    const inviteCaregiver = vi.fn();
+    await new JsonConsentStore({ userDataPath }).write("granted", {
+      display_name: "Alice",
+      age_range: "60_69",
+    });
+    const consent = controller(start, inviteCaregiver);
+
+    const decision = await consent.sendCaregiverInvite();
+
+    expect(inviteCaregiver).not.toHaveBeenCalled();
+    expect(decision).toEqual({
+      attempted: false,
+      accepted: false,
+      error: "No caregiver with sharing consent is saved for this device.",
     });
   });
 });

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 from datetime import date
 from typing import Annotated, Any
@@ -13,9 +14,12 @@ from app.db.models import DailyFeatureVector, FeatureGroups
 from app.db.repositories import (
     DailyFeatureVectorInput,
     get_latest_daily_feature_vector,
+    list_daily_feature_vectors,
     upsert_daily_feature_vector,
 )
 from app.dependencies import get_db_session, require_ingestion_auth
+
+logger = logging.getLogger(__name__)
 
 PROHIBITED_RAW_FIELDS = frozenset(
     {
@@ -122,6 +126,41 @@ def serialize_daily_feature(row: DailyFeatureVector) -> dict[str, object]:
     }
 
 
+def _persist_detection(session: Session, user_id: str, observed_on: date) -> int | None:
+    """Replay the user's stored history through the shipped detector and persist.
+
+    Best-effort relative to ingestion: the daily vector is already committed, so a
+    detection or persistence fault is logged coarsely and the ingest still returns
+    202 rather than rejecting a valid, privacy-clean payload. Returns the ingested
+    day's tier when detection succeeds.
+
+    Imported lazily to avoid a routes<->detection import cycle.
+    """
+    from app.db.detection_results import upsert_detection_results
+    from app.detection.detector_v2 import DETECTOR_NAME
+    from app.detection.service import get_detection_config, run_detection_stream
+
+    try:
+        rows = list_daily_feature_vectors(session, user_id)
+        config = get_detection_config()
+        results = run_detection_stream(rows, config)
+        upsert_detection_results(
+            session,
+            user_id=user_id,
+            detector_name=DETECTOR_NAME,
+            config_hash=config.config_hash(),
+            results=results,
+        )
+    except Exception:
+        logger.warning("detection_persist_failed", extra={"user_id": user_id})
+        return None
+
+    for result_date, result in results:
+        if result_date == observed_on:
+            return int(result.tier)
+    return None
+
+
 @router.post(
     "/ingest/daily-features",
     status_code=status.HTTP_202_ACCEPTED,
@@ -130,13 +169,17 @@ def ingest_daily_features(
     payload: DailyFeatureVectorRequest,
     _auth: IngestionAuthDep,
     session: SessionDep,
-) -> dict[str, str]:
+) -> dict[str, object]:
     stored = upsert_daily_feature_vector(session, payload.to_repository_input())
-    return {
+    tier = _persist_detection(session, stored.user_id, stored.date)
+    response: dict[str, object] = {
         "status": "accepted",
         "user_id": stored.user_id,
         "date": stored.date.isoformat(),
     }
+    if tier is not None:
+        response["tier"] = f"tier_{tier}"
+    return response
 
 
 @router.get("/users/{user_id}/daily-features/latest")

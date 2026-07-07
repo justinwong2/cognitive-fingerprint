@@ -21,7 +21,7 @@ from app.synthetic.world import COHORT_START_DATE, GeneratedUser, generate_cohor
 SeedDemoScenario = Literal["stable", "holiday-dip", "drift"]
 
 DEFAULT_HISTORY_DAYS = 120
-DEFAULT_API_BASE_URL = "http://localhost:8000"
+DEFAULT_API_BASE_URL = "https://cognitive-fingerprint.work.gd"
 DEFAULT_SEED_USER_ID = "usr_demo_001"
 DEFAULT_SEED_DEVICE_ID = "dev_demo_001"
 SEED_DEMO_SOURCE = "synthetic_demo"

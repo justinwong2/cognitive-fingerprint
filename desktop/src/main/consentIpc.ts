@@ -36,6 +36,7 @@ export interface ConsentController {
   getStatus: () => Promise<ConsentDecision>;
   grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
   decline: () => Promise<ConsentDecision>;
+  sendCaregiverInvite: () => Promise<CaregiverInviteDecision>;
 }
 
 /**
@@ -89,6 +90,26 @@ export function createConsentController(options: ConsentControllerOptions): Cons
       const state = await options.store.write("declined");
       return { status: state.status };
     },
+
+    async sendCaregiverInvite(): Promise<CaregiverInviteDecision> {
+      const state = await options.store.read();
+      if (state?.status !== "granted") {
+        return {
+          attempted: false,
+          accepted: false,
+          error: "Monitoring must be turned on before sending a caregiver invite.",
+        };
+      }
+
+      const caregiverInvite = await maybeInviteCaregiver(options, state.setup_profile);
+      return (
+        caregiverInvite ?? {
+          attempted: false,
+          accepted: false,
+          error: "No caregiver with sharing consent is saved for this device.",
+        }
+      );
+    },
   };
 }
 
@@ -128,5 +149,8 @@ export function registerConsentIpc(controller: ConsentController): ConsentIpcReg
     controller.grant(setupProfile),
   );
   ipcMain.handle(CONSENT_CHANNELS.decline, async () => controller.decline());
+  ipcMain.handle(CONSENT_CHANNELS.sendCaregiverInvite, async () =>
+    controller.sendCaregiverInvite(),
+  );
   return { controller };
 }

@@ -206,10 +206,15 @@ const HISTORY_VECTORS: readonly DailyFeatureVector[] = [
 ] as const;
 
 const NAV_ITEMS: readonly { view: ViewMode; label: string; group: string }[] = [
-  { view: "dashboard", label: "Dashboard", group: "Observe" },
+  { view: "dashboard", label: "User view", group: "Observe" },
   { view: "history", label: "History", group: "Measure" },
   { view: "rules", label: "Detection rules", group: "Inspect" },
   { view: "developer", label: "Developer data", group: "Inspect" },
+] as const;
+
+const USER_STEADINESS_POINTS = [
+  48, 54, 58, 47, 53, 50, 57, 45, 52, 49, 51, 46, 44, 48, 50, 52, 47, 49, 45, 46, 42, 44, 40, 43,
+  47, 42, 44, 48, 51, 53, 49,
 ] as const;
 
 const DETECTION_CONFIG_REFERENCE = "api/config/detection.yaml";
@@ -398,24 +403,62 @@ export function renderUserDashboardMarkup(
   displayName = "there",
 ): string {
   return `
-    <section class="dashboard-stack dashboard-stack-compact" aria-labelledby="dashboard-title">
-      <section class="hero-panel hero-panel-compact">
-        <div>
-          <p class="eyebrow">Private local dashboard</p>
-          <h1 id="dashboard-title">Hi ${escapeHtml(displayName)}, here is the stored aggregate data.</h1>
-        </div>
-        <div class="hero-status" data-hero-status>
-          ${renderHeroStatus(vector, stats)}
-        </div>
+    <section class="user-view" aria-labelledby="dashboard-title">
+      <p class="sr-only">User view for ${escapeHtml(displayName)}</p>
+      <section class="panel live-stats user-live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
+        ${renderLiveStatsMarkup(stats)}
       </section>
 
-      <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
-        ${renderLiveStatsMarkup(stats)}
+      <section class="steady-panel" aria-labelledby="dashboard-title">
+        <div class="steady-heading">
+          <div>
+            <p class="eyebrow">Overall steadiness</p>
+            <h1 id="dashboard-title">Within usual range</h1>
+            <p>Your patterns look steady compared to your own baseline.</p>
+          </div>
+          <div class="updated-block">
+            <span>Last updated</span>
+            <strong>${vector ? escapeHtml(formatReadableDate(vector.date)) : "Waiting for saved data"}</strong>
+          </div>
+        </div>
+        ${renderSteadinessChart(USER_STEADINESS_POINTS, "Composite steadiness over the last 60 days", ["High", "Usual range", "Low"])}
+      </section>
+
+      <section class="signal-card-grid" aria-label="Key pattern signals">
+        ${renderSignalCard("typing", "Typing rhythm", "Steady", "Your typing cadence is within your usual range.", "good")}
+        ${renderSignalCard("mouse", "Mouse steadiness", "Steady", "Your mouse patterns look consistent with your baseline.", "good")}
+        ${renderSignalCard("calendar", "Routine shape", "Watch", "Your daily routine shows some variation lately.", "watch")}
+      </section>
+
+      <section class="sharing-panel">
+        <div class="circle-icon">people</div>
+        <div>
+          <h2>Caregiver sharing</h2>
+          <p>Magic-link access</p>
+          <span>Caregivers open the hosted read-only website from their emailed link.</span>
+        </div>
+        <div class="sharing-actions">
+          <button class="primary-action" type="button" data-send-caregiver-invite>Send email</button>
+          <button class="secondary-action" type="button" data-refresh-latest>Refresh</button>
+        </div>
       </section>
 
       <div class="dashboard-content" data-dashboard-content>
         ${vector ? renderDailyFeatureMarkup(vector) : renderEmptyState("No stored vector loaded")}
       </div>
+
+      <section class="calibration-panel">
+        <div class="success-mark">✓</div>
+        <div>
+          <p>Calibration progress</p>
+          <h2>21 usable baseline days complete</h2>
+          <span>Keep going. A stronger baseline improves steadiness detection.</span>
+        </div>
+        <div class="progress-track" aria-label="21 of 28 baseline days complete">
+          <span style="width: 75%"></span>
+        </div>
+        <strong>21 / 28 days</strong>
+      </section>
     </section>
   `;
 }
@@ -553,19 +596,26 @@ function renderToolbar(state: DashboardState): string {
 
 function renderSidebarNav(activeView: ViewMode): string {
   let lastGroup = "";
+  const visibleItems =
+    activeView === "dashboard" ? NAV_ITEMS.filter((item) => item.group !== "Inspect") : NAV_ITEMS;
+
   return `
     <nav class="sidebar-nav">
-      ${NAV_ITEMS.map((item) => {
-        const groupLabel =
-          item.group === lastGroup ? "" : `<p class="sidebar-group">${escapeHtml(item.group)}</p>`;
-        lastGroup = item.group;
-        return `
+      ${visibleItems
+        .map((item) => {
+          const groupLabel =
+            item.group === lastGroup
+              ? ""
+              : `<p class="sidebar-group">${escapeHtml(item.group)}</p>`;
+          lastGroup = item.group;
+          return `
           ${groupLabel}
           <button class="sidebar-item ${activeView === item.view ? "sidebar-item-active" : ""}" type="button" data-view="${item.view}">
             ${escapeHtml(item.label)}
           </button>
         `;
-      }).join("")}
+        })
+        .join("")}
     </nav>
   `;
 }
@@ -623,8 +673,12 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   }
 
   const bridge = getDailyFeatureBridge();
+  const consentBridge = getConsentBridge();
   const flushButton = root.querySelector<HTMLButtonElement>("[data-flush-now]");
-  const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh-latest]");
+  const refreshButtons = root.querySelectorAll<HTMLButtonElement>("[data-refresh-latest]");
+  const caregiverInviteButton = root.querySelector<HTMLButtonElement>(
+    "[data-send-caregiver-invite]",
+  );
   const themeButton = root.querySelector<HTMLButtonElement>("[data-theme-toggle]");
 
   themeButton?.addEventListener("click", () => {
@@ -647,8 +701,26 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
     })();
   });
 
-  refreshButton?.addEventListener("click", () => {
-    void loadLatestVector(state, render);
+  for (const refreshButton of refreshButtons) {
+    refreshButton.addEventListener("click", () => {
+      void loadLatestVector(state, render);
+    });
+  }
+
+  caregiverInviteButton?.addEventListener("click", () => {
+    void (async () => {
+      state.operationStatus = "Sending caregiver email";
+      render();
+      try {
+        const invite = await consentBridge?.sendCaregiverInvite();
+        state.operationStatus = invite?.accepted
+          ? "Caregiver magic-link email sent"
+          : (invite?.error ?? "Caregiver email unavailable");
+      } catch (error) {
+        state.operationStatus = formatOperationError("Caregiver email failed", error);
+      }
+      render();
+    })();
   });
 }
 
@@ -1063,6 +1135,80 @@ function renderLiveMetric(label: string, value: string): string {
   `;
 }
 
+function renderSignalCard(
+  icon: string,
+  title: string,
+  status: string,
+  description: string,
+  tone: "good" | "watch",
+): string {
+  return `
+    <article class="signal-card signal-card-${tone}">
+      <div class="signal-icon">${escapeHtml(icon)}</div>
+      <div>
+        <h2>${escapeHtml(title)}</h2>
+        <strong>${escapeHtml(status)}</strong>
+        ${description ? `<p>${escapeHtml(description)}</p>` : ""}
+      </div>
+      ${renderSparkline(tone)}
+    </article>
+  `;
+}
+
+function renderSparkline(tone: "good" | "watch"): string {
+  const values =
+    tone === "good" ? [44, 45, 43, 44, 42, 45, 43, 44] : [42, 43, 41, 42, 39, 40, 44, 46];
+  const points = values.map((value, index) => `${index * 14},${58 - value}`).join(" ");
+
+  return `
+    <svg class="sparkline" viewBox="0 0 98 24" aria-hidden="true">
+      <polyline points="${points}"></polyline>
+    </svg>
+  `;
+}
+
+function renderSteadinessChart(
+  values: readonly number[],
+  label: string,
+  axisLabels: readonly [string, string, string],
+): string {
+  const width = 720;
+  const height = 190;
+  const paddingLeft = 62;
+  const paddingRight = 20;
+  const paddingTop = 28;
+  const paddingBottom = 34;
+  const chartWidth = width - paddingLeft - paddingRight;
+  const chartHeight = height - paddingTop - paddingBottom;
+  const minValue = 20;
+  const maxValue = 80;
+  const xForIndex = (index: number): number =>
+    paddingLeft + (chartWidth * index) / Math.max(1, values.length - 1);
+  const yForValue = (value: number): number =>
+    paddingTop + chartHeight * (1 - (value - minValue) / (maxValue - minValue));
+  const linePoints = values
+    .map((value, index) => `${xForIndex(index)},${yForValue(value)}`)
+    .join(" ");
+
+  return `
+    <figure class="steadiness-chart">
+      <figcaption>${escapeHtml(label)}</figcaption>
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">
+        <line class="chart-band" x1="${paddingLeft}" x2="${width - paddingRight}" y1="${yForValue(60)}" y2="${yForValue(60)}"></line>
+        <line class="chart-band" x1="${paddingLeft}" x2="${width - paddingRight}" y1="${yForValue(40)}" y2="${yForValue(40)}"></line>
+        <text x="8" y="${yForValue(72)}">${escapeHtml(axisLabels[0])}</text>
+        <text x="8" y="${yForValue(50)}">${escapeHtml(axisLabels[1])}</text>
+        <text x="8" y="${yForValue(28)}">${escapeHtml(axisLabels[2])}</text>
+        <polyline class="steadiness-line" points="${linePoints}"></polyline>
+        <text class="date-label" x="${paddingLeft}" y="${height - 8}">Mar 20</text>
+        <text class="date-label" x="${paddingLeft + chartWidth * 0.28}" y="${height - 8}">Apr 9</text>
+        <text class="date-label" x="${paddingLeft + chartWidth * 0.58}" y="${height - 8}">Apr 29</text>
+        <text class="date-label" x="${width - paddingRight}" y="${height - 8}" text-anchor="end">May 18</text>
+      </svg>
+    </figure>
+  `;
+}
+
 function getProfileDisplayName(): string {
   if (typeof window === "undefined") {
     return "there";
@@ -1073,7 +1219,7 @@ function getProfileDisplayName(): string {
 
 function getStoredTheme(): ThemeMode {
   if (typeof window === "undefined") {
-    return "dark";
+    return "light";
   }
 
   return window.localStorage.getItem("cognitive-fingerprint-theme") === "light" ? "light" : "dark";
@@ -1165,6 +1311,19 @@ function formatRawNumber(value: number): string {
 
 function formatTimestamp(timestamp: number | null): string {
   return timestamp === null ? "n/a" : new Date(timestamp).toISOString();
+}
+
+function formatReadableDate(date: string): string {
+  const parsed = new Date(`${date}T09:15:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return date;
+  }
+
+  return `${parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })} at 9:15 AM`;
 }
 
 function formatShortDate(date: string): string {

@@ -14,6 +14,7 @@ describe("daily feature dashboard rendering", () => {
     const markup = renderAppShellForTest({ currentView: "dashboard" });
 
     expect(markup).toContain("Dashboard");
+    expect(markup).toContain("User view");
     expect(markup).toContain("Refresh saved data");
     expect(markup).not.toContain("Save today&#39;s summary");
     expect(markup).not.toContain("Save today's summary");
@@ -36,27 +37,39 @@ describe("daily feature dashboard rendering", () => {
     expect(developerMarkup).toContain("data-flush-now");
   });
 
-  it("removes standalone current session and stored aggregate tabs", () => {
+  it("removes standalone current session, stored aggregate, caregiver, and inspect tabs from the user view", () => {
     const markup = renderAppShellForTest({ currentView: "dashboard" });
 
     expect(markup).toContain('data-view="dashboard"');
     expect(markup).toContain('data-view="history"');
-    expect(markup).toContain('data-view="rules"');
-    expect(markup).toContain('data-view="developer"');
+    expect(markup).not.toContain('data-view="caregiver"');
+    expect(markup).not.toContain('data-view="rules"');
+    expect(markup).not.toContain('data-view="developer"');
+    expect(markup).not.toContain("Inspect");
+    expect(markup).not.toContain("Caregiver view");
     expect(markup).not.toContain('data-view="session"');
     expect(markup).not.toContain('data-view="stored"');
     expect(markup).not.toContain("Stored Aggregate");
   });
 
-  it("renders a raw aggregate dashboard without derived UI values", () => {
+  it("renders the user dashboard without raw-content details", () => {
     const latestVector = {
       user_id: "usr_local_001",
       device_id: "dev_local_001",
       date: "2026-07-04",
       schema_version: "2026-07-04",
       feature_groups: {
+        keystroke: {
+          flight_time_median_ms: 115,
+        },
         mouse: {
           click_rate_per_min: 2,
+        },
+        usage: {
+          active_minutes: 183,
+        },
+        linguistic: {
+          lexical_diversity: 0.62,
         },
       },
       quality: {
@@ -80,13 +93,27 @@ describe("daily feature dashboard rendering", () => {
       "Hsuen",
     );
 
-    expect(markup).toContain("Hi Hsuen");
-    expect(markup).toContain("dashboard-stack-compact");
+    expect(markup).toContain("Within usual range");
+    expect(markup).toContain("Your patterns look steady compared to your own baseline.");
+    expect(markup).toContain("Typing rhythm");
+    expect(markup).toContain("Mouse steadiness");
+    expect(markup).toContain("Routine shape");
+    expect(markup).toContain("Caregiver sharing");
     expect(markup).toContain("Current session");
     expect(markup).toContain("Live aggregate stats");
+    expect(markup).toContain("Calibration progress");
+    expect(markup).toContain("21 usable baseline days complete");
+    expect(markup).toContain("Magic-link access");
+    expect(markup).toContain("Caregivers open the hosted read-only website");
+    expect(markup).toContain("Send email");
+    expect(markup).toContain("data-send-caregiver-invite");
+    expect(markup).toContain("Refresh");
     expect(markup).toContain("Stored daily vector");
     expect(markup).toContain("Vector metadata");
-    expect(markup).toContain("Quality");
+    expect(markup).toContain("keystroke");
+    expect(markup).toContain("mouse");
+    expect(markup).toContain("usage");
+    expect(markup).toContain("linguistic");
     expect(markup).toContain("click_rate_per_min");
     expect(markup).toContain("raw-card-wide");
     expect(markup).not.toContain("Alert decision inputs");
@@ -108,6 +135,8 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("keycode");
     expect(markup).not.toContain("mouse_coordinates");
     expect(markup).not.toContain("raw_text");
+    expect(markup).not.toContain("Manage sharing");
+    expect(markup).not.toContain('data-view="caregiver"');
   });
 
   it("renders configured detection and alert rules", () => {

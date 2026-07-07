@@ -14,18 +14,19 @@ This document is the source of truth for runtime configuration. The project is c
 
 | Variable | Default | Required | Scope | Purpose |
 |----------|---------|----------|-------|---------|
-| `APP_ENV` | `local` | Yes | Desktop, API | Selects runtime mode |
-| `API_BASE_URL` | `http://localhost:8000` | Yes | Desktop | API origin for upload and dashboard calls through the local reverse proxy |
+| `APP_ENV` | `demo` | Yes | Desktop, API | Selects runtime mode |
+| `API_BASE_URL` | `https://cognitive-fingerprint.work.gd` | Yes | Desktop | API origin for upload and dashboard calls through the EC2 reverse proxy |
 | `DATABASE_URL` | None | Yes | API | Postgres connection string |
 | `INGESTION_AUTH_SECRET` | None | Yes | Desktop, API | Shared secret or temporary device-auth credential for hackathon ingestion |
-| `EMAIL_PROVIDER` | `mailpit` | No | API | Email backend. Supported values include `mailpit` for local capture and `ses` for real delivery |
-| `EMAIL_FROM` | None | In non-local modes | API | Sender address for caregiver alerts |
-| `EMAIL_AWS_REGION` | `us-east-1` | For `EMAIL_PROVIDER=ses` | API | AWS region where Amazon SES sender identity is verified |
+| `EMAIL_PROVIDER` | `ses` | No | API | Email backend. Supported values include `ses` for real delivery and `mailpit` for isolated test runs |
+| `EMAIL_FROM` | `alerts@cognitive-fingerprint.work.gd` | In non-local modes | API | Sender address for caregiver alerts |
+| `EMAIL_AWS_REGION` | `ap-southeast-1` | For `EMAIL_PROVIDER=ses` | API | AWS region where Amazon SES sender identity is verified |
 | `EMAIL_SMTP_HOST` | `localhost` | No | API | SMTP host for the Mailpit/local email sink provider |
 | `EMAIL_SMTP_PORT` | `1025` | No | API | SMTP port for the Mailpit/local email sink provider |
 | `EMAIL_MIRROR_TO_MAILPIT` | `false` | No | API | Dev-only: when true, also copy every real (e.g. `ses`) send into Mailpit for developer inspection. Keep `false` in production |
-| `CAREGIVER_BASE_URL` | `http://localhost:8000` | In non-local modes | API | Public origin used to build caregiver magic links (`{base}/caregiver/{token}`). Must be HTTPS in production |
+| `CAREGIVER_BASE_URL` | `https://cognitive-fingerprint.work.gd` | In non-local modes | API | Public origin used to build caregiver magic links (`{base}/caregiver/{token}`). Must be HTTPS in production |
 | `CAREGIVER_TOKEN_TTL_DAYS` | `30` | No | API | Lifetime of a caregiver magic-link token in days; `0` disables expiry (revocation still applies) |
+| `AUTH_SESSION_TTL_HOURS` | `720` | No | API | Lifetime of user signup/signin bearer sessions in hours |
 | `AWS_ACCESS_KEY_ID` | None | For `EMAIL_PROVIDER=ses` | API | AWS access key used by the AWS SDK credential chain |
 | `AWS_SECRET_ACCESS_KEY` | None | For `EMAIL_PROVIDER=ses` | API | AWS secret access key used by the AWS SDK credential chain |
 | `AWS_SESSION_TOKEN` | None | For temporary AWS credentials | API | Optional AWS session token used by the AWS SDK credential chain |
@@ -66,18 +67,20 @@ file. They do not require adding env vars.
 - Document whether a change requires rebuild, restart, redeploy, or no restart.
 - Keep demo-only flags disabled by default.
 
-## Local Development
+## Hosted Development
 
-For the M1 local demo path:
+The current demo path is hosted-first:
 
-- Root `.env` is consumed by Docker Compose. When the API runs in Docker, use
-  `postgres` as the database hostname because the API and Postgres share the
-  Compose network.
+- Root `.env` is consumed by Docker Compose on the EC2 host.
+- `DATABASE_URL` points at Amazon RDS PostgreSQL and must include
+  `sslmode=require`.
+- `EMAIL_PROVIDER=ses` sends caregiver invites, Tier 2 alerts, and weekly digests
+  through Amazon SES.
 - `desktop/.env` is consumed by the desktop dev wrapper before it starts
-  Electron/Vite. The Electron app runs on the Windows host, so it should call the
-  API through the published port, usually `http://127.0.0.1:8000`.
-- If the API is run directly with `uv run uvicorn` on the host instead of inside
-  Compose, use `localhost` in `DATABASE_URL`.
+  Electron/Vite. The Electron app runs on Windows and should call the public EC2
+  API origin, usually `https://cognitive-fingerprint.work.gd`.
+- `INGESTION_AUTH_SECRET` must match between the EC2 API `.env` and
+  `desktop/.env`.
 
 API commands:
 
@@ -101,34 +104,27 @@ npm run build
 npm run check
 ```
 
-Combined local gate:
+Combined quality gate:
 
 ```bash
 bash ./scripts/check.sh
 bash ./scripts/check.sh --skip-install
 ```
 
-The local compose stack exposes Nginx at `http://localhost:8000`; the API container
-listens on `8000` inside the compose network.
-
-Local database URLs:
-
-- From the API container in `docker-compose.yml`: `postgresql+psycopg://cf_user:cf_password@postgres:5432/cognitive_fingerprint`
-- From tools running on the host machine: `postgresql+psycopg://cf_user:cf_password@localhost:5432/cognitive_fingerprint`
-
 ## AWS Demo Deployment
 
-The AWS demo deployment uses `deploy/docker-compose.aws.yml` on a public Linux
+The AWS demo deployment uses the root `docker-compose.yml` on a public Linux
 host. That compose file runs only Nginx and the FastAPI container; Postgres is
 Amazon RDS via `DATABASE_URL`, and real email delivery is Amazon SES via
-`EMAIL_PROVIDER=ses`.
+`EMAIL_PROVIDER=ses`. `deploy/docker-compose.aws.yml` remains as a compatibility
+copy for older runbooks.
 
 Deployment templates:
 
-- `deploy/env.api.aws.example` — copy to `.env` on the AWS host and fill with
-  real RDS, SES, caregiver URL, and ingestion-secret values.
-- `desktop/env.aws.example` — copy to `desktop/.env` before running or building
-  the Windows demo app against the public AWS API.
+- `.env.example` — copy to `.env` on the AWS host and fill with real RDS, SES,
+  caregiver URL, and ingestion-secret values.
+- `desktop/.env.example` — copy to `desktop/.env` before running or building the
+  Windows demo app against the public AWS API.
 
 For hosted Postgres, include SSL mode in `DATABASE_URL`, for example:
 
@@ -146,9 +142,9 @@ identity's SES region, and provide AWS credentials through the standard AWS SDK
 environment variables, such as `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and
 optionally `AWS_SESSION_TOKEN`.
 
-For the M1 desktop upload pipeline, set the same `INGESTION_AUTH_SECRET` for the
+For the desktop upload pipeline, set the same `INGESTION_AUTH_SECRET` for the
 API and the Electron main process. The desktop upload/readback client consumes
-`API_BASE_URL` and defaults to `http://localhost:8000`.
+`API_BASE_URL` and defaults to `https://cognitive-fingerprint.work.gd`.
 
 ## Secrets And Credentials
 
@@ -157,6 +153,7 @@ Expected sensitive values:
 - Database connection strings
 - AWS access keys or temporary session tokens
 - Device or ingestion auth credentials
+- User bearer session tokens
 
 Secrets must be loaded from local environment files, secret stores, or deployment configuration. They must not be committed.
 

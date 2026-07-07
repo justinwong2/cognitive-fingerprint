@@ -82,7 +82,7 @@ On the host, install Docker and the Compose plugin, then clone/copy this repo.
 Create the API env file on the host:
 
 ```bash
-cp deploy/env.api.aws.example .env
+cp .env.example .env
 nano .env
 ```
 
@@ -98,8 +98,8 @@ Fill:
 Start the API:
 
 ```bash
-docker compose -f deploy/docker-compose.aws.yml --env-file .env up -d --build
-docker compose -f deploy/docker-compose.aws.yml --env-file .env ps
+docker compose --env-file .env up -d --build
+docker compose --env-file .env ps
 curl http://localhost/health
 ```
 
@@ -134,7 +134,7 @@ uv run python -m app.synthetic seed-demo
 On the Windows machine:
 
 ```powershell
-Copy-Item desktop\env.aws.example desktop\.env
+Copy-Item desktop\.env.example desktop\.env
 notepad desktop\.env
 ```
 
@@ -142,7 +142,7 @@ Set:
 
 ```text
 APP_ENV=demo
-API_BASE_URL=http://<public-host>
+API_BASE_URL=https://cognitive-fingerprint.work.gd
 INGESTION_AUTH_SECRET=<same-secret>
 DEMO_MODE=true
 ```
@@ -165,7 +165,7 @@ Electron build but no installer packager dependency.
 4. Confirm the page loads at:
 
 ```text
-http://<public-host>/caregiver/<token>
+https://cognitive-fingerprint.work.gd/caregiver/<token>
 ```
 
 5. Revoke access in the demo flow.

@@ -303,27 +303,28 @@ uv run python -m app.synthetic evaluate --profile tune --config path\to\default.
 
 Reports are written under `api/reports/`, which is gitignored.
 
-Seed one demo history through real ingestion. From the repo root, start the API
-and database stack:
+Seed one demo history through real ingestion. The default target is the hosted
+EC2 API, which writes to RDS:
 
 ```powershell
-docker compose up --build
+Invoke-WebRequest -UseBasicParsing https://cognitive-fingerprint.work.gd/health
 ```
 
-In a second shell, run the seeding command from `api/`:
+Run the seeding command from `api/`:
 
 ```powershell
 cd api
-$env:INGESTION_AUTH_SECRET = "local-dev-secret"
+$env:API_BASE_URL = "https://cognitive-fingerprint.work.gd"
+$env:INGESTION_AUTH_SECRET = "<same-secret-as-ec2-and-desktop>"
 uv run python -m app.synthetic seed-demo --scenario stable --user-id usr_demo_001 --device-id dev_demo_001
 uv run python -m app.synthetic seed-demo --scenario holiday-dip --user-id usr_demo_001 --device-id dev_demo_001
 uv run python -m app.synthetic seed-demo --scenario drift --user-id usr_demo_001 --device-id dev_demo_001
 ```
 
-By default, the command posts to `API_BASE_URL` or `http://localhost:8000`.
-Use `--api-base-url` to target a different local API origin. Each scenario
-generates a 120-day history ending yesterday. Today's row is intentionally
-reserved for live desktop capture.
+By default, the command posts to `API_BASE_URL` or
+`https://cognitive-fingerprint.work.gd`. Use `--api-base-url` to target another
+hosted API origin. Each scenario generates a 120-day history ending yesterday.
+Today's row is intentionally reserved for live desktop capture.
 
 Expected failure modes are immediate and explicit:
 

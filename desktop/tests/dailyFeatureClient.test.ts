@@ -251,7 +251,7 @@ describe("daily feature client", () => {
 
     const response = await client.inviteCaregiver({
       caregiver_email: "caregiver@example.test",
-      display_name: "ppeixinn",
+      display_name: "Alice",
     });
 
     expect(response.accepted).toBe(true);
@@ -265,7 +265,7 @@ describe("daily feature client", () => {
     expect(JSON.parse(call.init.body)).toEqual({
       user_id: "usr_demo_001",
       caregiver_email: "caregiver@example.test",
-      display_name: "ppeixinn",
+      display_name: "Alice",
     });
   });
 });

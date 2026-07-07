@@ -12,10 +12,15 @@ This document is the source of truth for API contracts.
 
 ## Authentication
 
-Implemented hackathon approach:
+Implemented approach:
 
 - `POST /v1/ingest/daily-features` requires `Authorization: Bearer <INGESTION_AUTH_SECRET>`.
-- User/caregiver auth for dashboard views before real deployment.
+- `POST /v1/auth/signup` creates a monitored-person account and returns an opaque bearer
+  session token.
+- `POST /v1/auth/signin` and `POST /v1/auth/login` return a new bearer session token.
+- `GET /v1/auth/me` and `POST /v1/auth/signout` require `Authorization: Bearer <session>`.
+- Production caregiver invite/revoke routes under `/v1/caregivers/*` require the same
+  authenticated user bearer token and derive `user_id` from the session.
 - Demo endpoints available only when `DEMO_MODE=true` and `FEATURE_DEMO_DRIFT=true`.
 
 Missing or invalid ingestion credentials return the standard error shape with
@@ -42,18 +47,25 @@ Do not return stack traces or sensitive validation details to clients.
 | Method | Path | Auth | Rate Limit | Purpose |
 |--------|------|------|------------|---------|
 | `GET` | `/health` | None | TBD | Health check, implemented |
+| `POST` | `/v1/auth/signup` | None | TBD | Create a monitored-person account and bearer session, implemented |
+| `POST` | `/v1/auth/signin` | None | TBD | Sign in with email/password and return a bearer session, implemented |
+| `POST` | `/v1/auth/login` | None | TBD | Alias of signin for clients that use login wording, implemented |
+| `POST` | `/v1/auth/signout` | User bearer token | TBD | Revoke the presented bearer session, implemented |
+| `GET` | `/v1/auth/me` | User bearer token | TBD | Return the current account profile, implemented |
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
 | `GET` | `/v1/users/{user_id}/self-status` | None in M1 | TBD | Return the user's own drift tier and any caregiver-sharing disclosure, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, planned (not yet implemented) |
+| `POST` | `/v1/caregivers/invite` | User bearer token | TBD | Mint and email a caregiver magic link for the authenticated user, implemented |
+| `POST` | `/v1/caregivers/revoke` | User bearer token | TBD | Soft-revoke caregiver magic links for the authenticated user, implemented |
 | `GET` | `/caregiver/{token}` | Magic-link token | TBD | Server-rendered read-only caregiver dashboard, implemented |
-| `POST` | `/v1/demo/register-caregiver` | Demo-only | Local/demo only | Register a user's caregiver mapping and consent, implemented |
-| `POST` | `/v1/demo/invite-caregiver` | Demo-only | Local/demo only | Mint a caregiver magic link, grant consent, and email the link, implemented |
-| `POST` | `/v1/demo/revoke-caregiver-access` | Demo-only | Local/demo only | Soft-revoke a user's caregiver access tokens, implemented |
-| `POST` | `/v1/demo/inject-drift` | Demo-only | Local/demo only | Fast-forward synthetic sustained drift, implemented |
-| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Local/demo only | Fast-forward temporary recovered dip, implemented |
-| `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Local/demo only | Send a Tier 2 caregiver alert email for demo/testing |
-| `POST` | `/v1/demo/send-weekly-digest` | Demo-only | Local/demo only | Send the weekly user digest/consent reminder for demo/testing |
+| `POST` | `/v1/demo/register-caregiver` | Demo-only | Demo only | Register a user's caregiver mapping and consent, implemented |
+| `POST` | `/v1/demo/invite-caregiver` | Demo-only | Demo only | Mint a caregiver magic link, grant consent, and email the link, implemented |
+| `POST` | `/v1/demo/revoke-caregiver-access` | Demo-only | Demo only | Soft-revoke a user's caregiver access tokens, implemented |
+| `POST` | `/v1/demo/inject-drift` | Demo-only | Demo only | Fast-forward synthetic sustained drift, implemented |
+| `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Demo only | Fast-forward temporary recovered dip, implemented |
+| `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Demo only | Send a Tier 2 caregiver alert email for demo/testing |
+| `POST` | `/v1/demo/send-weekly-digest` | Demo-only | Demo only | Send the weekly user digest/consent reminder for demo/testing |
 
 ## `GET /health`
 
@@ -67,6 +79,79 @@ Response:
   "service": "cognitive-fingerprint-api",
   "version": "0.1.0"
 }
+```
+
+## `POST /v1/auth/signup`
+
+Creates a monitored-person account and returns an opaque bearer session. Passwords are
+stored only as salted PBKDF2-SHA256 hashes. The returned `user_id` is the pseudonymous
+identifier clients should use for that user's aggregate feature vectors.
+
+Request:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "correct horse battery staple",
+  "display_name": "Mum"
+}
+```
+
+Response (`201`):
+
+```json
+{
+  "access_token": "<opaque session token>",
+  "token_type": "bearer",
+  "expires_at": "2026-08-06T00:00:00Z",
+  "user": {
+    "user_id": "usr_abc123",
+    "email": "user@example.com",
+    "display_name": "Mum"
+  }
+}
+```
+
+Duplicate emails return `409`.
+
+## `POST /v1/auth/signin` / `POST /v1/auth/login`
+
+Signs in with email and password. `/login` is an alias for clients that use that wording.
+
+Request:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "correct horse battery staple"
+}
+```
+
+Response shape matches signup. Invalid credentials return `401` without revealing whether
+the email exists.
+
+## `GET /v1/auth/me`
+
+Requires `Authorization: Bearer <session token>`.
+
+Response:
+
+```json
+{
+  "user_id": "usr_abc123",
+  "email": "user@example.com",
+  "display_name": "Mum"
+}
+```
+
+## `POST /v1/auth/signout`
+
+Requires `Authorization: Bearer <session token>`. Revokes the presented session token.
+
+Response:
+
+```json
+{ "signed_out": true }
 ```
 
 ## `POST /v1/ingest/daily-features`
@@ -86,7 +171,12 @@ Implemented behavior:
 - Validate schema and reject raw-content fields.
 - Store the daily aggregate in Postgres using typed columns plus JSONB `feature_groups`.
 - Upsert on `(user_id, date)` so repeated demo flushes update the same daily row.
-- Return accepted status. Production persisted detection/tier summaries are out of M1 scope.
+- Replay the user's stored history through the shipped `drift-detector-v2` and upsert one
+  detection verdict per `(user_id, date)` into `daily_detection_results`
+  (`docs/SCHEMAS.md#daily_detection_results-persistence-shape`). Detection is best-effort
+  relative to ingestion: the daily vector is already committed, so a detection fault is
+  logged and the request still returns `202` without the `tier` field.
+- Return accepted status, echoing the ingested day's `tier` when detection succeeded.
 
 Success response (`202`):
 
@@ -94,7 +184,8 @@ Success response (`202`):
 {
   "status": "accepted",
   "user_id": "usr_demo_001",
-  "date": "2026-07-04"
+  "date": "2026-07-04",
+  "tier": "tier_0"
 }
 ```
 
@@ -141,10 +232,11 @@ the desktop self-view and the Tier 2 desktop notification. It is a user-facing
 readback: no raw features, no cross-person score, plain `tier_0` / `tier_1` /
 `tier_2` values only.
 
-Because no detection-results persistence exists yet (see the dashboard endpoint
-below), this recomputes the personal detection stream on demand from the user's
-stored daily vectors via the same `DriftDetector` used elsewhere. It therefore
-needs no M4 persistence to work end-to-end.
+This reads the latest verdict persisted at ingest time from
+`daily_detection_results` (written by `POST /v1/ingest/daily-features` via the
+shipped `drift-detector-v2`). For any history ingested before detection
+persistence existed, it falls back to recomputing the stream on demand with the
+same v2 detector.
 
 `caregiver_disclosure.shared` is `true` only once a Tier 2 alert email for the
 current episode has actually been sent (consent granted **and** a recorded send);
@@ -173,10 +265,10 @@ Returns the self/caregiver dashboard summary.
 Response schema owner: `docs/SCHEMAS.md#dashboardsummary`.
 
 Status: **planned, not yet implemented.** The route is not registered in
-`api/app/main.py`, and there is no detection-results persistence to back it —
-`api/app/detection/` is pure computation and ingestion does not store detection
-outputs. Implementing this endpoint requires persisting detection results plus a
-`DashboardSummary` schema and route with tests.
+`api/app/main.py`. Detection results are now persisted per day in
+`daily_detection_results` (via ingest), so the backing store exists; implementing
+this endpoint now requires only a `DashboardSummary` schema and route with tests
+over that table.
 
 Planned behavior:
 
@@ -184,6 +276,49 @@ Planned behavior:
 - Return plain-language feature group trends.
 - Return current alert tier and non-alarming copy.
 - Hide technical statistics unless a developer/debug mode explicitly allows them.
+
+## `POST /v1/caregivers/invite`
+
+Production caregiver onboarding route. Requires `Authorization: Bearer <session token>`.
+The authenticated user's `user_id` is used; the client cannot write consent for an
+arbitrary user. The route mints a hashed-at-rest magic-link token, grants caregiver sharing
+consent for that user, and emails the link through the configured provider.
+
+Request:
+
+```json
+{
+  "caregiver_email": "caregiver@example.com",
+  "display_name": "Mum"
+}
+```
+
+Response:
+
+```json
+{
+  "accepted": true,
+  "user_id": "usr_abc123",
+  "expires_at": "2026-08-06T00:00:00Z"
+}
+```
+
+Unlike the demo route, the raw magic link is not returned in the response; it is delivered
+only by email.
+
+## `POST /v1/caregivers/revoke`
+
+Production caregiver access revoke route. Requires `Authorization: Bearer <session token>`.
+Soft-revokes all active caregiver access tokens for the authenticated user.
+
+Response:
+
+```json
+{
+  "user_id": "usr_abc123",
+  "revoked": 1
+}
+```
 
 ## `POST /v1/demo/register-caregiver`
 
@@ -201,7 +336,7 @@ Request body (only `caregiver_email` is required):
   "caregiver_email": "caregiver@example.com",
   "display_name": "Mum",
   "consent": true,
-  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo"
+  "dashboard_url": "https://cognitive-fingerprint.work.gd/caregiver/demo"
 }
 ```
 
@@ -285,7 +420,7 @@ Request body:
   "display_name": "Mum",
   "duration_weeks": 6,
   "signal_labels": ["Typing rhythm", "Mouse steadiness", "Writing clarity"],
-  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo"
+  "dashboard_url": "https://cognitive-fingerprint.work.gd/caregiver/demo"
 }
 ```
 
@@ -297,7 +432,7 @@ Response:
 ```json
 {
   "accepted": true,
-  "provider": "mailpit",
+  "provider": "ses",
   "dedup_key": "usr_demo_001:tier_2:demo"
 }
 ```
@@ -305,7 +440,7 @@ Response:
 The response confirms that FastAPI accepted the background task; it does not guarantee provider
 delivery. The alert publisher enforces deduplication before sending and records sent/failed state in
 the configured alert repository. When `DATABASE_URL` is configured, alert state is stored in
-Postgres; otherwise local tests fall back to an in-process repository.
+Postgres; isolated tests can still inject an in-process repository.
 
 Email content follows the alert copy rules in `cognitive-fingerprint-design-doc.md` §7a: plain-language
 signal names, states the duration, includes the non-diagnosis/confound disclaimer in the body, a single
@@ -326,7 +461,7 @@ Request body:
   "user_email": "user@example.com",
   "user_id": "usr_demo_001",
   "display_name": "Mum",
-  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo",
+  "dashboard_url": "https://cognitive-fingerprint.work.gd/caregiver/demo",
   "tier": "tier_0",
   "duration_weeks": 1,
   "signal_labels": ["Overall steadiness"],
@@ -339,7 +474,7 @@ or `tier_1`. Tier 1 adds a single soft line to the digest and still avoids diagn
 alarm language. The response confirms FastAPI accepted the background task:
 
 ```json
-{ "accepted": true, "provider": "mailpit" }
+{ "accepted": true, "provider": "ses" }
 ```
 
 ## `POST /v1/demo/invite-caregiver`
@@ -363,12 +498,12 @@ Request body (only `caregiver_email` is required):
 }
 ```
 
-Response (the link is returned for local demos; in production it is delivered only by email):
+Response (the link is returned for demo verification; in production it is delivered only by email):
 
 ```json
 {
   "user_id": "usr_demo_001",
-  "magic_link_url": "http://localhost:8000/caregiver/<token>",
+  "magic_link_url": "https://cognitive-fingerprint.work.gd/caregiver/<token>",
   "accepted": true
 }
 ```

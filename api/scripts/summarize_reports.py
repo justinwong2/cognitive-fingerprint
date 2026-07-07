@@ -304,7 +304,7 @@ def build_html(summaries: list[Summary]) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eval reports summary</title>
 <style>
- :root {{ color-scheme: dark light; }}
+ :root {{ color-scheme: light dark; }}
  body {{ font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 24px;
         background:#14171c; color:#e6e6e6; }}
  h1 {{ margin:0 0 4px; }} h2 {{ margin:28px 0 8px; }}
