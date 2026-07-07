@@ -64,7 +64,7 @@ services:
         - "CMD"
         - "wget"
         - "-qO-"
-        - "http://localhost/health"
+        - "http://127.0.0.1/health"
       interval: 10s
       timeout: 5s
       retries: 5
