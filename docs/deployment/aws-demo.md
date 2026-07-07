@@ -82,8 +82,8 @@ On the host, install Docker and the Compose plugin, then clone/copy this repo.
 Create the API env file on the host:
 
 ```bash
-cp .env.example .env
-nano .env
+cp deploy/env.api.aws.example deploy/.env.aws
+nano deploy/.env.aws
 ```
 
 Fill:
@@ -98,8 +98,8 @@ Fill:
 Start the API:
 
 ```bash
-docker compose --env-file .env up -d --build
-docker compose --env-file .env ps
+docker compose -f deploy/docker-compose.aws.yml --env-file deploy/.env.aws up -d --build
+docker compose -f deploy/docker-compose.aws.yml --env-file deploy/.env.aws ps
 curl http://localhost/health
 ```
 
@@ -134,7 +134,7 @@ uv run python -m app.synthetic seed-demo
 On the Windows machine:
 
 ```powershell
-Copy-Item desktop\.env.example desktop\.env
+Copy-Item desktop\env.aws.example desktop\.env
 notepad desktop\.env
 ```
 

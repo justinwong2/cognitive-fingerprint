@@ -192,3 +192,12 @@ def read_latest_daily_features(user_id: str, session: SessionDep) -> dict[str, o
             "No daily feature vector was found for this user.",
         )
     return {"user_id": user_id, "daily_feature": serialize_daily_feature(stored)}
+
+
+@router.get("/users/{user_id}/daily-features")
+def read_daily_feature_history(user_id: str, session: SessionDep) -> dict[str, object]:
+    rows = list_daily_feature_vectors(session, user_id)
+    return {
+        "user_id": user_id,
+        "daily_features": [serialize_daily_feature(row) for row in rows],
+    }

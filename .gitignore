@@ -35,6 +35,10 @@ api/reports/
 desktop/release/
 desktop/dist/
 
+# Generated dashboard preview snapshots
+artifact/
+live-vite-dashboard.html
+
 # OS/editor noise
 .DS_Store
 Thumbs.db

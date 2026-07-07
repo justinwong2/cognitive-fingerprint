@@ -54,6 +54,7 @@ Do not return stack traces or sensitive validation details to clients.
 | `GET` | `/v1/auth/me` | User bearer token | TBD | Return the current account profile, implemented |
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
+| `GET` | `/v1/users/{user_id}/daily-features` | None in M1 | TBD | Return stored daily aggregate vectors in chronological order for raw history graphs |
 | `GET` | `/v1/users/{user_id}/self-status` | None in M1 | TBD | Return the user's own drift tier and any caregiver-sharing disclosure, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | None in M1 | TBD | Return the shared dashboard model: tier, plain-language status, group chips, overall-steadiness series, implemented |
 | `POST` | `/v1/caregivers/invite` | User bearer token | TBD | Mint and email a caregiver magic link for the authenticated user, implemented |
@@ -222,6 +223,46 @@ Response:
       "source": "captured_local"
     }
   }
+}
+```
+
+## `GET /v1/users/{user_id}/daily-features`
+
+Returns stored daily aggregate vectors for the user in chronological order. This
+endpoint is for desktop raw-history mini graphs: the server returns the same
+privacy-approved numeric `DailyFeatureVector` shape as the latest readback
+endpoint, and the renderer plots feature-by-feature trends client-side. It does
+not run detection, compute tiers, or return raw events/text.
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "daily_features": [
+    {
+      "user_id": "usr_demo_001",
+      "device_id": "dev_11111111-2222-4333-8444-555555555555",
+      "date": "2026-07-04",
+      "schema_version": "2026-07-04",
+      "feature_groups": {
+        "keystroke": {
+          "typing_speed_keys_per_min": 180.0
+        },
+        "mouse": {
+          "movement_speed_mean": 420.0
+        },
+        "usage": {
+          "active_minutes": 96.0
+        }
+      },
+      "quality": {
+        "usable_day": true,
+        "session_count": 4,
+        "source": "captured_local"
+      }
+    }
+  ]
 }
 ```
 

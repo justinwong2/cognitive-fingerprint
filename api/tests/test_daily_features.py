@@ -142,3 +142,33 @@ def test_ingest_upserts_daily_feature_vector_by_user_and_date(
     daily_feature = readback_response.json()["daily_feature"]
     assert daily_feature["device_id"] == "dev_demo_002"
     assert daily_feature["feature_groups"]["keystroke"]["typing_speed_keys_per_min"] == 205.0
+
+
+@pytest.mark.api
+def test_read_daily_feature_history_returns_chronological_numeric_vectors(
+    api_client: TestClient,
+    auth_headers: dict[str, str],
+    valid_daily_feature_payload: dict[str, object],
+) -> None:
+    newer_payload = deepcopy(valid_daily_feature_payload)
+    newer_payload["date"] = "2026-07-05"
+    feature_groups = newer_payload["feature_groups"]
+    assert isinstance(feature_groups, dict)
+    usage = feature_groups["usage"]
+    assert isinstance(usage, dict)
+    usage["active_minutes"] = 120
+
+    for payload in [newer_payload, valid_daily_feature_payload]:
+        response = api_client.post(
+            "/v1/ingest/daily-features",
+            headers=auth_headers,
+            json=payload,
+        )
+        assert response.status_code == 202
+
+    history_response = api_client.get("/v1/users/usr_demo_001/daily-features")
+
+    assert history_response.status_code == 200
+    body = history_response.json()
+    assert body["user_id"] == "usr_demo_001"
+    assert body["daily_features"] == [valid_daily_feature_payload, newer_payload]

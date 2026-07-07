@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type DailyFeatureHistoryReadback,
   type DailyFeatureVector,
   type DashboardModel,
   createCannedDailyFeatureVector,
@@ -228,6 +229,38 @@ describe("daily feature client", () => {
     }
 
     expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/daily-features/latest");
+    expect(call.init?.method).toBe("GET");
+  });
+
+  it("fetches stored vector history for the demo user", async () => {
+    const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
+    const vector = createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"));
+    const history: DailyFeatureHistoryReadback = {
+      user_id: "usr_demo_001",
+      daily_features: [vector],
+    };
+    const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      calls.push({ input, init });
+      return Promise.resolve(Response.json(history));
+    };
+
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://localhost:8000",
+      ingestionSecret: "local-dev-secret",
+      fetchImpl,
+    });
+
+    const readback = await client.fetchDailyFeatureHistory();
+
+    expect(readback).toEqual(history);
+    expect(calls).toHaveLength(1);
+
+    const call = calls[0];
+    if (!call) {
+      throw new Error("Expected one GET request.");
+    }
+
+    expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/daily-features");
     expect(call.init?.method).toBe("GET");
   });
 

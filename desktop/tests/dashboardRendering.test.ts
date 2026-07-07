@@ -53,6 +53,69 @@ function buildDashboardModelFixture(overrides: Partial<DashboardModel> = {}): Da
   };
 }
 
+function buildHistoryVectorFixture(
+  date: string,
+  shift = 0,
+): ReturnType<typeof createDailyFeatureVector> {
+  return createDailyFeatureVector(date, shift);
+}
+
+function createDailyFeatureVector(date: string, shift: number) {
+  return {
+    user_id: "usr_demo_001",
+    device_id: "dev_demo_001",
+    date,
+    schema_version: "2026-07-04",
+    feature_groups: {
+      keystroke: {
+        flight_time_median_ms: 115 + shift,
+        flight_time_iqr_ms: 40 + shift,
+        hold_time_median_ms: 80 + shift,
+        hold_time_iqr_ms: 20,
+        typing_speed_keys_per_min: 120 - shift,
+        backspace_rate_per_100_keys: 4,
+        pause_rate_per_100_keys: 3,
+      },
+      mouse: {
+        movement_speed_mean: 420 - shift,
+        movement_speed_variability: 110 + shift,
+        path_efficiency: 0.74,
+        pause_count: 20 + shift,
+        pause_duration_mean_ms: 840 + shift,
+        click_rate_per_min: 3.1,
+        movement_count: 468,
+      },
+      usage: {
+        active_minutes: 92 - shift,
+        session_count: 4,
+        session_length_mean_minutes: 23,
+        routine_variability: shift / 100,
+      },
+      linguistic: {
+        idea_density_per_10_words: 5.8 - shift / 10,
+        mattr: 0.72,
+        pronoun_noun_ratio: 0.31 + shift / 100,
+        mean_sentence_length_words: 14.2,
+        self_correction_rate_per_100_words: 2.1 + shift / 10,
+      },
+    },
+    quality: {
+      usable_day: true,
+      session_count: 4,
+      source: "captured_local",
+    },
+  };
+}
+
+function buildHistoryVectorFixtures() {
+  return [
+    buildHistoryVectorFixture("2026-07-01", 0),
+    buildHistoryVectorFixture("2026-07-02", 1),
+    buildHistoryVectorFixture("2026-07-03", 2),
+    buildHistoryVectorFixture("2026-07-04", 3),
+  ];
+}
+
 describe("shared dashboard history view", () => {
   it("renders the real overall-steadiness trend with range filters", () => {
     const markup = renderHistoryView(buildDashboardModelFixture(), "all");
@@ -123,8 +186,11 @@ describe("shared dashboard status and group chips", () => {
     expect(markup).toContain("Mouse steadiness");
     expect(markup).toContain("Writing clarity");
     expect(markup).toContain("Routine shape");
-    expect(markup).toContain("group-chip-drifting");
-    expect(markup).toContain("group-chip-muted");
+    expect(markup).toContain("steadiness-domain-card");
+    expect(markup).toContain('class="status-title status-title-watch"');
+    expect(markup).toContain("Worth checking");
+    expect(markup).toContain("No concern");
+    expect(markup).not.toContain("group-chip");
     for (const banned of BANNED_STATUS_WORDS) {
       expect(markup.toLowerCase()).not.toContain(banned);
     }
@@ -229,6 +295,16 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("data-flush-now");
   });
 
+  it("renders the multilingual selector in the app chrome", () => {
+    const markup = renderAppShellForTest({ currentView: "dashboard", language: "ms" });
+
+    expect(markup).toContain("data-language-select");
+    expect(markup).toContain("English");
+    expect(markup).toContain("Bahasa Melayu");
+    expect(markup).toContain("Papan pemuka");
+    expect(markup).toContain("Segar semula data tersimpan");
+  });
+
   it("only renders the flush action on the developer data page", () => {
     for (const currentView of ["dashboard", "history", "rules"] as const) {
       const markup = renderAppShellForTest({ currentView });
@@ -303,9 +379,14 @@ describe("daily feature dashboard rendering", () => {
 
     expect(markup).toContain("Within usual range");
     expect(markup).toContain("Your patterns look steady compared to your own baseline.");
+    expect(markup).toContain("Worth checking");
+    expect(markup).toContain("Usual range");
+    expect(markup).toContain("No concern");
     expect(markup).toContain("Typing rhythm");
     expect(markup).toContain("Mouse steadiness");
+    expect(markup).toContain("Writing clarity");
     expect(markup).toContain("Routine shape");
+    expect(markup).toContain("steadiness-domain-card");
     expect(markup).toContain("Caregiver sharing");
     expect(markup).toContain("Current session");
     expect(markup).toContain("Live aggregate stats");
@@ -345,6 +426,25 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("raw_text");
     expect(markup).not.toContain("Manage sharing");
     expect(markup).not.toContain('data-view="caregiver"');
+    expect(markup).not.toContain("signal-card-grid");
+    expect(markup).not.toContain("group-chip");
+  });
+
+  it("renders raw feature history graphs below the main history trend", () => {
+    const markup = renderHistoryView(
+      buildDashboardModelFixture(),
+      "all",
+      buildHistoryVectorFixtures(),
+    );
+
+    expect(markup).toContain("Overall steadiness");
+    expect(markup).toContain("Feature history");
+    expect(markup).toContain("Raw history graphs");
+    expect(markup).toContain("keystroke.flight_time_median_ms");
+    expect(markup).toContain("mouse.movement_speed_mean");
+    expect(markup.indexOf("Overall steadiness")).toBeLessThan(markup.indexOf("Feature history"));
+    expect(markup).not.toContain("Detection engine");
+    expect(markup).not.toContain("Benchmark and alert rules");
   });
 
   it("renders configured detection and alert rules", () => {

@@ -1,41 +1,50 @@
-# Hosted deployment stack for Cognitive Fingerprint.
+# Local development stack for Cognitive Fingerprint.
 #
-# This is the default stack for the current demo: Nginx + FastAPI on EC2,
-# Amazon RDS PostgreSQL via DATABASE_URL, and Amazon SES for email.
-# The Windows Electron app is not containerized; it points at API_BASE_URL.
+# Mirrors the hackathon single-host deployment model: Nginx reverse proxy, one
+# FastAPI process, Postgres, and a local email sink (Mailpit). The Electron
+# desktop app is not containerized; it runs on Windows and talks to the proxy at
+# http://localhost:8000.
 #
-# Usage on the EC2 host:
-#   cp .env.example .env
-#   # edit .env with real values; never commit it
-#   docker compose --env-file .env up -d --build
+# Usage:
+#   docker compose up --build
+#   docker compose up -d
+#   docker compose logs -f api
+#   docker compose down
+#   docker compose down -v
+#
+# Overrides: create a root-level `.env` to set any of the ${VAR} values below.
+# Empty values fall back to the defaults thanks to the `:-` operator.
 
-name: cognitive-fingerprint-hosted
+name: cognitive-fingerprint
 
 services:
   api:
     build:
       context: ./api
-    image: cognitive-fingerprint-api:hosted
+    image: cognitive-fingerprint-api:local
     environment:
-      APP_ENV: ${APP_ENV:-demo}
-      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      INGESTION_AUTH_SECRET: ${INGESTION_AUTH_SECRET:?INGESTION_AUTH_SECRET is required}
-      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-ses}
-      EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM is required}
-      EMAIL_AWS_REGION: ${EMAIL_AWS_REGION:-ap-southeast-1}
-      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-localhost}
+      APP_ENV: ${APP_ENV:-local}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://cf_user:cf_password@postgres:5432/cognitive_fingerprint}
+      INGESTION_AUTH_SECRET: ${INGESTION_AUTH_SECRET:-local-dev-secret}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mailpit}
+      EMAIL_FROM: ${EMAIL_FROM:-alerts@cognitive-fingerprint.local}
+      EMAIL_AWS_REGION: ${EMAIL_AWS_REGION:-us-east-1}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-mailpit}
       EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-1025}
       EMAIL_MIRROR_TO_MAILPIT: ${EMAIL_MIRROR_TO_MAILPIT:-false}
-      CAREGIVER_BASE_URL: ${CAREGIVER_BASE_URL:?CAREGIVER_BASE_URL is required}
+      CAREGIVER_BASE_URL: ${CAREGIVER_BASE_URL:-http://localhost:8000}
       CAREGIVER_TOKEN_TTL_DAYS: ${CAREGIVER_TOKEN_TTL_DAYS:-30}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
-      DEMO_MODE: ${DEMO_MODE:-true}
-      FEATURE_DEMO_DRIFT: ${FEATURE_DEMO_DRIFT:-true}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      FEATURE_DEMO_DRIFT: ${FEATURE_DEMO_DRIFT:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     expose:
       - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test:
         - "CMD"
@@ -51,12 +60,9 @@ services:
   nginx:
     image: nginx:1.27-alpine
     ports:
-      - "80:80"
-      - "443:443"
+      - "8000:80"
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./certbot/conf:/etc/letsencrypt:ro
-      - ./certbot/www:/var/www/certbot:ro
+      - ./nginx.local.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       api:
         condition: service_healthy
@@ -65,9 +71,39 @@ services:
         - "CMD"
         - "wget"
         - "-qO-"
-        - "http://127.0.0.1/health"
+        - "http://localhost/health"
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 5s
     restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cf_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cf_password}
+      POSTGRES_DB: ${POSTGRES_DB:-cognitive_fingerprint}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "pg_isready -U ${POSTGRES_USER:-cf_user} -d ${POSTGRES_DB:-cognitive_fingerprint}"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

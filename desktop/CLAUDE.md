@@ -71,12 +71,15 @@ User-facing dashboard guidance:
 - The History view renders the real `GET /v1/users/{user_id}/dashboard` model (M4): the
   overall-steadiness line from `composite_z` with Last month / Last year / All time range
   filters, gaps for unscored days, and a calibrating banner ("Learning your rhythm — day N
-  of {baseline_usable_days}") for short histories. The local sample `HISTORY_VECTORS` were
-  deleted; do not reintroduce hardcoded history.
+  of {baseline_usable_days}") for short histories. Below the large trend it may render raw
+  per-feature mini graphs from `GET /v1/users/{user_id}/daily-features`; those graphs are
+  client-side plots of approved numeric vectors only. The local sample `HISTORY_VECTORS`
+  were deleted; do not reintroduce hardcoded history.
 - The Dashboard view surfaces the model's `status` headline/detail, plain-language group
-  chips (drifting/steady, `usage` muted), and the caregiver-sharing disclosure when shared.
-  While calibrating it shows the banner and hides all tier/drift language.
-- Plot the steadiness line as "distance from your usual" (up = more change); do not
+  cards (worth checking/no concern, including `usage`) and the caregiver-sharing disclosure
+  when shared. While calibrating it shows the banner and hides all tier/drift language.
+- Plot the steadiness line as "distance from your usual" with axis labels "Worth checking",
+  "Usual range", and "No concern"; do not
   synthesize a 0-100 score.
 
 ## Data Flow

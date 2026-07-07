@@ -16,6 +16,7 @@
   --surface-subtle: #f3f6f4;
   --text: #1f2933;
   --text-strong: #17202a;
+  --warning-strong: #a15c11;
   font-family:
     Inter,
     ui-sans-serif,
@@ -45,6 +46,7 @@
   --surface-subtle: #21322c;
   --text: #d8e4de;
   --text-strong: #edf6f2;
+  --warning-strong: #e0a541;
 }
 
 * {
@@ -159,6 +161,33 @@ button {
   gap: 14px;
 }
 
+.language-select-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.language-select-label select {
+  min-height: 40px;
+  max-width: 180px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-weight: 700;
+  padding: 0 10px;
+}
+
+.language-select-label select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  outline: none;
+}
+
 .theme-toggle {
   display: grid;
   width: 40px;
@@ -265,6 +294,10 @@ h3 {
   color: #2f7c43;
 }
 
+.steady-heading h1.status-title-watch {
+  color: var(--warning-strong);
+}
+
 .steady-heading p,
 .signal-card p,
 .calibration-panel span,
@@ -323,6 +356,67 @@ h3 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 14px;
+}
+
+.steadiness-domain-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.steadiness-domain-card {
+  display: grid;
+  min-width: 0;
+  min-height: 176px;
+  align-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+
+.steadiness-domain-card p {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+.domain-status {
+  color: var(--accent-strong);
+  font-size: 1.04rem;
+  font-weight: 800;
+}
+
+.domain-status-watch {
+  color: #a15c11;
+}
+
+.steadiness-domain-card span {
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.steadiness-sparkline {
+  display: block;
+  width: 100%;
+  height: 54px;
+}
+
+.steadiness-sparkline polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.steadiness-domain-card-watch .steadiness-sparkline polyline {
+  stroke: #d18a16;
 }
 
 .signal-card {
@@ -1001,6 +1095,7 @@ dd {
   }
 
   .hero-panel,
+  .steadiness-domain-grid,
   .steady-heading,
   .sharing-panel,
   .calibration-panel,
@@ -1039,6 +1134,15 @@ dd {
 
   .operation-status {
     margin-left: 0;
+  }
+
+  .language-select-label {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .language-select-label select {
+    width: min(100%, 220px);
   }
 }
 
@@ -1231,7 +1335,7 @@ dd {
 /* Shared dashboard: overall-steadiness trend (M4) */
 .steadiness-trend {
   width: 100%;
-  min-height: 240px;
+  min-height: 260px;
   margin-top: 14px;
 }
 
@@ -1246,10 +1350,15 @@ dd {
   stroke-width: 1;
 }
 
-.steadiness-axis-label,
+.steadiness-axis-label {
+  fill: var(--muted);
+  font-size: 0.48rem;
+  font-weight: 760;
+}
+
 .steadiness-tick {
   fill: var(--muted);
-  font-size: 0.7rem;
+  font-size: 0.52rem;
   font-weight: 700;
 }
 
