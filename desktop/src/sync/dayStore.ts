@@ -2,6 +2,7 @@ import { randomUUID as createRandomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import type { SessionLinguisticStats } from "../features/linguistic";
 import type { SessionFeatureRecord } from "../features/session";
 import {
   DAILY_FEATURE_SCHEMA_VERSION,
@@ -116,6 +117,7 @@ export function buildDailyFeatureVectorFromSessions(
     (session) => session.mousePathEfficiencySamples,
   );
   const mouseClickCount = sum(sessions.map((session) => session.mouseClickCount));
+  const linguisticGroup = buildLinguisticFeatureGroup(sessions);
 
   return {
     user_id: DEMO_USER_ID,
@@ -146,12 +148,45 @@ export function buildDailyFeatureVectorFromSessions(
         session_count: sessionCount,
         session_length_mean_minutes: sessionCount > 0 ? activeMinutes / sessionCount : 0,
       },
+      ...(linguisticGroup ? { linguistic: linguisticGroup } : {}),
     },
     quality: {
       usable_day: sessionCount > 0,
       session_count: sessionCount,
       source: CAPTURED_LOCAL_SOURCE,
     },
+  };
+}
+
+// Pools per-session linguistic sufficient statistics into the canonical
+// linguistic feature group (docs/SCHEMAS.md). Returns undefined on days with
+// no captured words: an absent group means "no writing signal today", whereas
+// zero-filled metrics would read as maximal decline to the detector.
+// semantic_coherence_global is deliberately not emitted (deferred, plan §3.2).
+function buildLinguisticFeatureGroup(
+  sessions: SessionFeatureRecord[],
+): Record<string, number> | undefined {
+  const stats = sessions.flatMap((session) => (session.linguistic ? [session.linguistic] : []));
+  const wordCount = sum(stats.map((entry) => entry.wordCount));
+  if (wordCount === 0) {
+    return undefined;
+  }
+
+  const sentenceCount = sum(stats.map((entry) => entry.sentenceCount));
+  const nounCount = sum(stats.map((entry) => entry.nounCount));
+  const mattrWordCount = sum(stats.map((entry) => entry.mattrWordCount));
+
+  return {
+    idea_density_per_10_words: (sum(stats.map((entry) => entry.propositionCount)) / wordCount) * 10,
+    mattr:
+      mattrWordCount > 0 ? sum(stats.map((entry) => entry.mattrWeightedSum)) / mattrWordCount : 0,
+    pronoun_noun_ratio:
+      nounCount > 0 ? sum(stats.map((entry) => entry.pronounCount)) / nounCount : 0,
+    mean_sentence_length_words: sentenceCount > 0 ? wordCount / sentenceCount : 0,
+    self_correction_rate_per_100_words: per100(
+      sum(stats.map((entry) => entry.selfCorrectionCount)),
+      wordCount,
+    ),
   };
 }
 
@@ -245,6 +280,8 @@ function normalizeSessionFeatureRecord(value: unknown): SessionFeatureRecord | u
     return undefined;
   }
 
+  const linguistic = normalizeLinguisticStats(value.linguistic);
+
   return {
     sessionId,
     startedAt,
@@ -273,6 +310,24 @@ function normalizeSessionFeatureRecord(value: unknown): SessionFeatureRecord | u
     pathEfficiency: readNullableNumberProperty(value, "pathEfficiency"),
     mouseClickCount: readNumberProperty(value, "mouseClickCount") ?? 0,
     clickRatePerMin: readNumberProperty(value, "clickRatePerMin") ?? 0,
+    ...(linguistic ? { linguistic } : {}),
+  };
+}
+
+function normalizeLinguisticStats(value: unknown): SessionLinguisticStats | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  return {
+    wordCount: readNumberProperty(value, "wordCount") ?? 0,
+    sentenceCount: readNumberProperty(value, "sentenceCount") ?? 0,
+    propositionCount: readNumberProperty(value, "propositionCount") ?? 0,
+    pronounCount: readNumberProperty(value, "pronounCount") ?? 0,
+    nounCount: readNumberProperty(value, "nounCount") ?? 0,
+    selfCorrectionCount: readNumberProperty(value, "selfCorrectionCount") ?? 0,
+    mattrWeightedSum: readNumberProperty(value, "mattrWeightedSum") ?? 0,
+    mattrWordCount: readNumberProperty(value, "mattrWordCount") ?? 0,
   };
 }
 

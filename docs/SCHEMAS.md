@@ -25,11 +25,13 @@ This document is the source of truth for public API models, persistence shapes, 
 ## DailyFeatureVector
 
 Uploaded by the desktop app to the API. Must contain aggregate numeric values only.
-M1 desktop capture populates `keystroke`, `mouse`, and `usage`; on-device
-`linguistic` capture remains out of scope until the future local text-buffer and
-embedding milestone. The M3 synthetic evaluation world and the detection
-direction table already use the canonical 6-metric `linguistic` block below, so
-the future desktop capture must emit these exact metric names.
+Desktop capture populates `keystroke`, `mouse`, and `usage` (M1) plus
+`linguistic` (M6 on-device text buffer): the first 5 metrics of the canonical
+6-metric block below, computed from classic NLP only. `semantic_coherence_global`
+needs an embedding model and remains deferred, so desktop payloads omit it. The
+`linguistic` group is omitted entirely on days with no captured words — absence
+means "no writing signal", not decline. Days with typed text emit exactly the
+metric names below.
 
 ```json
 {

@@ -7,6 +7,10 @@ export type CapturedInputEvent =
       type: "key-down";
       keycode: number;
       timestamp: number;
+      shiftKey?: boolean;
+      ctrlKey?: boolean;
+      altKey?: boolean;
+      metaKey?: boolean;
     }
   | {
       type: "key-up";
@@ -250,10 +254,20 @@ function normalizeNativeInputEvent(
       return undefined;
     }
 
+    if (eventName === "keyup") {
+      return { type: "key-up", keycode, timestamp };
+    }
+
+    // Modifier flags are needed by the linguistic text buffer to map
+    // scancodes to characters and to end segments on chorded shortcuts.
     return {
-      type: eventName === "keydown" ? "key-down" : "key-up",
+      type: "key-down",
       keycode,
       timestamp,
+      shiftKey: readBooleanProperty(nativeEvent, "shiftKey") ?? false,
+      ctrlKey: readBooleanProperty(nativeEvent, "ctrlKey") ?? false,
+      altKey: readBooleanProperty(nativeEvent, "altKey") ?? false,
+      metaKey: readBooleanProperty(nativeEvent, "metaKey") ?? false,
     };
   }
 
@@ -302,6 +316,15 @@ function readNumberProperty(value: unknown, key: string): number | undefined {
 
   const property = (value as Record<string, unknown>)[key];
   return typeof property === "number" && Number.isFinite(property) ? property : undefined;
+}
+
+function readBooleanProperty(value: unknown, key: string): boolean | undefined {
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+
+  const property = (value as Record<string, unknown>)[key];
+  return typeof property === "boolean" ? property : undefined;
 }
 
 function readButtonProperty(value: unknown): number | string | undefined {

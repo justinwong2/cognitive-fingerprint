@@ -39,10 +39,14 @@ src/sync/       Upload buffer, API client, retry behavior
 tests/          Desktop tests
 ```
 
-Current M1 capture paths:
+Current capture paths (M1 timing, M6 linguistic):
 
 - `src/features/capture.ts` owns the `uiohook-napi` adapter, normalized in-memory input stream, and live timing stats.
 - `src/features/session.ts` owns 5-minute idle segmentation, manual session close, and per-session aggregate feature extraction.
+- `src/features/keycodeText.ts` maps US-layout scancodes to characters and classifies editing/navigation keys for the text buffer.
+- `src/features/textBuffer.ts` owns the in-memory per-field text segment buffer, cursor model, and self-correction episode counting; text is wiped at every flush.
+- `src/features/linguisticMetrics.ts` owns the `wink-nlp` analyzer (tokenize, sentence-split, POS-tag) returning numeric sufficient statistics only.
+- `src/features/linguistic.ts` owns linguistic segment lifecycle (flush on click, Enter, shortcuts, unmodelable navigation) and per-session pooling; `semantic_coherence_global` and password-field exclusion are deliberately not implemented (see `tasks/plan-milestone6.md` §3).
 - `src/main/liveStatsIpc.ts` starts capture in the Electron main process and publishes aggregate live stats to renderer windows.
 - `src/sync/sessionRecorder.ts` subscribes to the capture stream and persists closed-session aggregate records.
 - `src/sync/dayStore.ts` owns `userData/day-state/<local-date>.json`, daily rollup, and generated device-id persistence.

@@ -1,4 +1,5 @@
 import type { CapturedInputEvent } from "./capture";
+import type { SessionLinguisticStats } from "./linguistic";
 
 export const DEFAULT_SESSION_IDLE_TIMEOUT_MS = 5 * 60 * 1_000;
 export const DEFAULT_PAUSE_THRESHOLD_MS = 2_000;
@@ -48,6 +49,9 @@ export interface SessionFeatureRecord {
   pathEfficiency: number | null;
   mouseClickCount: number;
   clickRatePerMin: number;
+  // Numeric linguistic aggregates attached by the session recorder when the
+  // linguistic capture path is active; absent for sessions without typed text.
+  linguistic?: SessionLinguisticStats;
 }
 
 export interface SessionIngestResult {
