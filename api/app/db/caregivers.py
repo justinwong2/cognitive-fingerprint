@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import psycopg
 from psycopg.rows import dict_row
 
+from app.db.dsn import to_psycopg_dsn
 from app.notifications.caregivers import CaregiverMapping
 
 SCHEMA_SQL = """
@@ -24,7 +25,7 @@ class PostgresCaregiverDirectory:
     """Postgres-backed store for user->caregiver mappings and consent state."""
 
     def __init__(self, database_url: str) -> None:
-        self._database_url = database_url
+        self._database_url = to_psycopg_dsn(database_url)
         self.ensure_schema()
 
     def ensure_schema(self) -> None:

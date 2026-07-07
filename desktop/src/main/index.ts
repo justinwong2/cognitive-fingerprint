@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, Menu, nativeImage, Tray } from "electron";
+import type { Event } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,6 +15,8 @@ import {
   startSelfStatusPolling,
   type SelfStatusPollRegistration,
 } from "./selfStatusPoll";
+import { resolveLogoIconPath } from "./icon";
+import { registerAppTray, type AppTrayRegistration, type TrayManagedWindow } from "./tray";
 import { createMainWindowOptions, getRendererDevServerUrl } from "./window";
 import { JsonConsentStore } from "../sync/consentStore";
 
@@ -36,26 +39,71 @@ const currentDirectory = path.dirname(currentFilePath);
 let liveStatsIpcRegistration: LiveStatsIpcRegistration | undefined;
 let periodicDailyFeatureFlushRegistration: PeriodicDailyFeatureFlushRegistration | undefined;
 let selfStatusPollRegistration: SelfStatusPollRegistration | undefined;
+let mainWindow: BrowserWindow | undefined;
+let appTray: Tray | undefined;
+let appTrayRegistration: AppTrayRegistration | undefined;
 
 export async function createMainWindow(): Promise<BrowserWindow> {
   const preloadPath = path.join(currentDirectory, "../preload/index.cjs");
-  const iconPath = path.resolve(currentDirectory, "../../src/renderer/assets/logo.png");
-  const mainWindow = new BrowserWindow(createMainWindowOptions(preloadPath, iconPath));
+  const iconPath = resolveLogoIconPath(currentDirectory);
+  const createdWindow = new BrowserWindow(createMainWindowOptions(preloadPath, iconPath));
   const rendererDevServerUrl = getRendererDevServerUrl(process.env);
 
   if (rendererDevServerUrl) {
-    await mainWindow.loadURL(rendererDevServerUrl);
+    await createdWindow.loadURL(rendererDevServerUrl);
   } else {
-    await mainWindow.loadFile(path.join(currentDirectory, "../renderer/index.html"));
+    await createdWindow.loadFile(path.join(currentDirectory, "../renderer/index.html"));
   }
 
-  return mainWindow;
+  return createdWindow;
 }
 
 function openMainWindow(): void {
-  void createMainWindow().catch(() => {
-    console.error("Electron window startup failed.");
-  });
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    appTrayRegistration?.showWindow();
+    return;
+  }
+
+  void createMainWindow()
+    .then((createdWindow) => {
+      mainWindow = createdWindow;
+      appTrayRegistration = registerAppTray({
+        mainWindow: createTrayManagedWindow(createdWindow),
+        tray: getOrCreateTray(resolveLogoIconPath(currentDirectory)),
+        menu: Menu,
+        quit: () => app.quit(),
+      });
+    })
+    .catch(() => {
+      console.error("Electron window startup failed.");
+    });
+}
+
+function createTrayManagedWindow(window: BrowserWindow): TrayManagedWindow {
+  const windowEvents = window as unknown as {
+    on: (eventName: "close" | "minimize", listener: (event: Event) => void) => void;
+  };
+
+  return {
+    focus: () => window.focus(),
+    hide: () => window.hide(),
+    isDestroyed: () => window.isDestroyed(),
+    isMinimized: () => window.isMinimized(),
+    on: (eventName, listener) => windowEvents.on(eventName, listener),
+    restore: () => window.restore(),
+    show: () => window.show(),
+  };
+}
+
+function getOrCreateTray(iconPath: string): Tray {
+  if (appTray) {
+    return appTray;
+  }
+
+  const trayIcon = nativeImage.createFromPath(iconPath);
+  trayIcon.setTemplateImage(false);
+  appTray = new Tray(trayIcon);
+  return appTray;
 }
 
 void app.whenReady().then(async () => {
@@ -98,13 +146,13 @@ void app.whenReady().then(async () => {
   openMainWindow();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      openMainWindow();
-    }
+    openMainWindow();
   });
 });
 
 app.on("before-quit", () => {
+  appTray?.destroy();
+  appTray = undefined;
   periodicDailyFeatureFlushRegistration?.stop();
   periodicDailyFeatureFlushRegistration = undefined;
   selfStatusPollRegistration?.stop();

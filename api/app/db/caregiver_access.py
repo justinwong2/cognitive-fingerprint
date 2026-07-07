@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import psycopg
 from psycopg.rows import dict_row
 
+from app.db.dsn import to_psycopg_dsn
 from app.notifications.caregiver_access import CaregiverAccessToken
 
 SCHEMA_SQL = """
@@ -24,7 +25,7 @@ class PostgresCaregiverAccessStore:
     """Postgres-backed store for caregiver magic-link access tokens (hashed at rest)."""
 
     def __init__(self, database_url: str) -> None:
-        self._database_url = database_url
+        self._database_url = to_psycopg_dsn(database_url)
         self.ensure_schema()
 
     def ensure_schema(self) -> None:

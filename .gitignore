@@ -40,3 +40,6 @@ desktop/dist/
 Thumbs.db
 .idea/
 .vscode/
+
+#secrets
+.secrets
