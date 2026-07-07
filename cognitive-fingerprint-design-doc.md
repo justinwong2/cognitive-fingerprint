@@ -368,6 +368,19 @@ Compute cost is a non-issue: 300 users × 180 days ≈ 54k rows of ~20 numbers; 
 
 **M3 Checkpoint 2 note (2026-07-07):** on the restructured world (3-latent factor model, 24 metrics incl. a 6-metric writing-clarity group, motor-excursion confound) the re-measured ceiling clears the targets: an ideal per-domain detector requiring BOTH motor and linguistic evidence detects 89% within 56d (Wilson 95% CI 81.4–93.7) at spec 1.5σ with stable false alarms 3/300 (upper bound 2.9%). Notably the multi-signal AND-rule beats the magnitude-optimal matched filter (71%) *because* confounds are common-mode or single-domain — the world now structurally rewards the detection approach the product ships. Targets unchanged; constants frozen (`tasks/m3-checkpoint2-freeze.md`).
 
+### M3 report-profile results (2026-07-07 — the one pre-registered run)
+
+Shipped detector: `drift-detector-v2` (whitened innovations, group-pooled evidence with common-mode rejection via the drift-blind usage channel, regularized reference SDs, keystroke+mouse+linguistic AND gate with 3-day sustain; frozen at `tasks/m3-checkpoint3-freeze.md`). Held-out report cohort, evaluated exactly once:
+
+| Target | Result | Verdict |
+|---|---|---|
+| Stable: zero Tier 2, upper bound < 3% | 2/300 (0.7%, CI 0.2–2.4%) | **Met** |
+| Stable: Tier 1 in < 5% of user-weeks | 2.3% | **Met** |
+| Confound: zero Tier 2, upper bound < 6% | 4/100 (4.0%, CI 1.6–9.8%) | Point ≤ 6% met; upper-bound target missed |
+| Drift: Tier 2 within 4–6 weeks at ~1.5σ | 10% within 56d (CI 5.5–17.4); median 55d | **Missed** |
+
+The specificity story holds; the sensitivity target does not, and the reason is measured rather than mysterious: the oracle ceiling is 89%, v2 demonstrates oracle-level detection power at loose thresholds, and the gap is the cost of estimating per-user whitening/rejection/reference parameters from a 42-day baseline while honoring the false-alarm budget. v2 beats the naive z-score stub on identical held-out users at Fisher p ≈ 1e-10 (ever detected: 39% vs 3%) and p ≈ 0.0097 (within 56d) — the multi-signal, domain-aware design is doing real, statistically significant work; the personal-baseline estimation window is the binding constraint. Owner decisions queued in `tasks/m3-report-run-writeup.md`: restate the sensitivity target vs pursue longer/rolling baselines (M4+), and fix the arithmetically-unfalsifiable confound bound (< 6% at n=100 requires ≤ 1 event).
+
 These rules and the can/cannot boundary must also land in `docs/TESTING.md` and a synthetic-data spec when M2 (§16) is built.
 
 ---

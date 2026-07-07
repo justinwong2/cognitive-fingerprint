@@ -94,33 +94,120 @@ median 61d)** at baseline 42d, k 0.75, h_feature 20, h_composite 24, min_groups 
 (stable 2.0%, confound 6.0%). Runner-up with more FP margin: k 0.75, h_feature 12,
 h_composite 48 → spec 8%, ever 31%, stable 1.3%.
 
-## Campaign conclusion (Checkpoint 3 input)
+## v2.1 iteration 5 — regularized reference SDs (24 combos, 2026-07-07 follow-up run)
 
-| Detector (best FP-gated config, tune profile) | spec ≤56d | ever detected | median d |
-|---|---|---|---|
-| oracle-bound-v1 (ceiling) | **89%** | 100% | 42.5 |
-| drift-detector-v2 (42d baseline, pooled groups) | **12%** | 31% | 61 |
-| drift-detector-v1 (retuned, either gate structure) | 5% | 16% | 85 |
-| stub-zscore-v0 | 0% | 0% | n/a |
+Calibration fix implemented (`detector_v2.py`): pooled reference SDs are now a
+one-sided 90% upper confidence bound on the true SD — sample SD (ddof=1)
+inflated by `sqrt(df / chi2_0.10(df))` (Wilson–Hilferty closed form, no scipy).
+At a 42-day baseline (df=41) this deflates every user's evidence scale ~17%
+uniformly (absorbed by thresholds) while capping the unlucky-low-reference tail
+at 10% of users, directly attacking the chronic-hot-user mechanism.
 
-1. v2 (group-pooled whitened evidence + domain-AND gate) beats retuned v1 on every
-   axis and demonstrably has oracle-level detection power (89% at loose thresholds) —
-   the remaining gap is entirely spent buying false-positive control.
-2. The binding defect is now precisely located: **per-user in-sample reference-SD
-   bias**. Concrete v2.1 directions, in expected-value order:
-   a. Regularize the pooled reference SD: df-corrected inflation (chi-square upper
-      quantile) or Bayesian blend toward a cross-metric theoretical prior — directly
-      removes the chronic-hot-user tail without starving detection.
-   b. Split-baseline / leave-one-out reference (fit whitening on one half, reference
-      distribution on the other).
-   c. Optionally revisit `recovery` semantics for v2 (band 0.5 was tuned for v1's
-      composite scale).
-3. **Recommendation: do NOT burn the report-profile run yet** (Phase D pre-registration
-   discipline). At 12% vs an 80% target there is no publishable claim; the v2.1
-   calibration fix is identified, cheap, and has a measured ceiling of 89% to close
-   toward. Freeze nothing; hand off.
+Grid: baseline 42 × k ∈ {0.5, 0.75} × h_feature ∈ {8, 12, 16, 20} ×
+h_composite ∈ {12, 24, 48} × min_groups 3. Result: 13/24 passed the gate; best
+passing **spec ≤56d = 16% (ever 36%, median 59d)** at k 0.5, h_feature 20,
+h_composite 24 (stable 2.0%, confound 6.0%). Improvement over iteration 4
+(12% → 16%) but both leaders sit exactly AT the gate limits — the frontier is
+still continuous, so calibration error is no longer the whole story.
 
-Anti-leakage note: every run above was `--profile tune`; the report profile remains
-untouched. `api/config/detection.yaml` still carries the slice-6 frozen values —
-candidate configs live only in this doc and in sweep console logs (reports were run
-with `--no-write-reports`).
+**Diagnosis for iteration 6:** the remaining FP driver is structural, not
+statistical. Motor/linguistic group pools carry the global latent at weight
+0.70, so a sticky tired-month drives all three domain CUSUMs together and the
+domain-AND gate cannot reject it. The oracle's winning `all_domains` rule runs
+on pure DOMAIN states — v2's pools are contaminated. The usage group is
+global-only and drift-blind, which makes it a clean common-mode reference:
+regress each domain pool on the usage pool over the baseline window, accumulate
+the residual. Tired weeks cancel; drift (absent from usage) passes untouched.
+
+## v2 iteration 6 — common-mode rejection (24 combos)
+
+Implemented (`detector_v2.py`): multisignal-excluded groups (usage) form the
+common-mode channel; per-group β fitted on the baseline window (clamped to
+[0, 2]), group evidence = pooled corrected innovation − β·(usage pool), with
+references recomputed on the residual series (v2.1 regularization retained).
+Unit tests: common-mode shift (all groups incl. usage) does not alarm domain
+groups; domain-only shift still alarms; β ≈ 1 recovered from crafted
+correlated baselines.
+
+Grid: identical to iteration 5. Result: **18/24 passed the gate** (vs 13/24)
+and the FP mass collapsed — six passing combos sit at stable 0.0%. Best
+passing: **spec ≤56d = 15% (ever 49%, median 69d)** at k 0.5, h_feature 16,
+h_composite 12 (stable 1.7%, confound 4.0%). Ever-detection at the frontier
+jumped 36% → 49%, confirming the rejection works — but spec-≤56d stayed flat
+because the bottleneck MOVED: the composite CUSUM (still an unrejected
+all-metric pool carrying the global latent, and required for any Tier 2)
+now binds. Evidence: h_composite 12 → 48 collapses spec detection (44% → 11%
+at h_feature 8), while loose composite thresholds readmit tired-week FPs
+(stable 8.7% at h_f 8 / h_c 12).
+
+**Iteration 7:** reject the composite too — pool multisignal-eligible metrics
+only, regress on the usage channel like the groups. Also aligns with the
+product invariant that a whole-person low-energy stretch must not raise even
+Tier 1. Composite scale drops → grid reaches h_composite 6.
+
+## v2 iteration 7 — common-mode-rejected composite (24 combos)
+
+Grid: k ∈ {0.5, 0.75} × h_feature ∈ {8, 12, 16, 20} × h_composite ∈ {6, 12, 24}
+× min_groups 3, baseline 42. Result: 15/24 passed. **The composite constraint
+dissolved** — within any h_feature, results are near-identical across
+h_composite 6→24 (e.g. spec 15%/15%/15% at h_feature 16), and detection at
+loose group thresholds rose again (spec 49% at h_f 8, up from 44%). But the
+frontier now sits entirely on GROUP evidence: h_f 8 → stable 8.7%,
+h_f 16 → stable 1.7% with spec 15%. Best passing: **spec ≤56d = 15%
+(ever 50%, median 69d)** at k 0.5, h_feature 16, h_composite 12.
+
+Remaining FP mechanism at loose h_f: per-user estimation error in the
+rejection/whitening chain (β from 41 samples, AR-fit error, finite pooling)
+leaves partial global + domain-latent wobble in the residuals. Confound FPs at
+h_f 12 (10%) are illness β-residual (a 5σ common shock times β error ~0.1
+leaks ~0.5σ·days into domain CUSUMs for weeks).
+
+## v2 iteration 8 — frontier probe: intermediate k/h_f + Tier-2 sustain (12 combos, final stage)
+
+`tier2_sustain_days` is still 1 (slice-6 value) and is a pure FP lever for
+noise excursions: sustained drift keeps its alarm state for weeks, while
+estimation-noise crossings recover in days. Probe the h_f 12–16 gap with
+k ∈ {0.5, 0.6} × h_feature ∈ {12, 14, 16} × h_composite 12 ×
+tier2_sustain_days ∈ {1, 3}. This is the final tuning stage: Checkpoint 3
+follows on its best gate-passing config.
+
+Result: 7/12 passed. Sustain 3 works as predicted — at k 0.6 / h_feature 12 it
+turns a gate-failing combo (confound 8%) into the new best passing config:
+**spec ≤56d = 17% (ever 47%, median 70d)** at stable 1.3% / confound 6.0%.
+The k 0.5 / h_f 16 / sustain 1 runner-up (spec 15%, confound 4.0%) has more FP
+margin but less detection; the pre-declared selection metric (max spec-≤56d
+under the point-estimate gates, leaderboard tiebreaks) picks the sustain-3
+config. Campaign closed.
+
+## Campaign conclusion (CHECKPOINT 3 input — final, 2026-07-07 follow-up run)
+
+| Detector (best FP-gated config, tune profile) | spec ≤56d | ever detected | median d | stable T2 | confound T2 |
+|---|---|---|---|---|---|
+| oracle-bound-v1 (ceiling, true parameters) | **89%** | 100% | 42.5 | 1.0% | 2.0% |
+| **drift-detector-v2 (v2.1 + iters 6–8, FROZEN)** | **17%** | 47% | 70 | 1.3% | 6.0% |
+| drift-detector-v2 (iteration 4, pre-calibration-fix) | 12% | 31% | 61 | 2.0% | 6.0% |
+| drift-detector-v1 (retuned, either gate structure) | 5% | 16% | 85 | 1.7% | 4.0% |
+| stub-zscore-v0 | 0% | 0% | n/a | 0.0% | 5.0% |
+
+1. **Chosen detector: drift-detector-v2** with baseline 42d, k 0.6, h_feature 12,
+   h_composite 12, tier2_min_groups 3, tier2_sustain_days 3 (frozen into
+   `api/config/detection.yaml` at Checkpoint 3; see
+   `tasks/m3-checkpoint3-freeze.md` for hashes and the pre-registration note).
+2. Every structural lever the oracle analysis identified is now implemented:
+   whitening, group-pooled detect-then-fuse, direction correction, winsorizing,
+   regularized reference SDs (v2.1), common-mode rejection of groups AND
+   composite (iters 6–7), domain-AND gate with sustain (iter 8). Detection
+   power at loose thresholds matches the oracle; the FP budget prices the
+   frontier down to 17%.
+3. **The residual 17%-vs-89% gap is per-user small-sample estimation noise**
+   (β, AR coefficients, reference SDs from a 42-day window), not detector
+   form: the oracle pays no estimation cost because it knows the true
+   parameters. Sharper calibration would need materially longer baselines
+   (contradicts the 4–6-week-onboarding product stance) or cross-user priors
+   (contradicts the personal-baseline invariant). That IS the finding — it
+   goes into the Phase D writeup either way the report run lands.
+
+Anti-leakage note: every run above was `--profile tune`; the report profile
+remained untouched through the entire campaign (all 8 stages, 198 combos, run
+with `--no-write-reports`). The report profile is spent ONCE in Phase D, after
+the Checkpoint 3 freeze.

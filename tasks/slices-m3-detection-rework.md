@@ -3,11 +3,11 @@
 Plan: `tasks/plan-m3-detection-rework.md` (read it first — hard rules + file map there).
 Rule zero: all tuning on `--profile tune`; report profile runs ONCE, in D1.
 
-> **Handoff status (2026-07-07):** Phases A and B complete (checkpoints 1+2 decided and
-> recorded); Phase C complete through the v2 tuning campaign; **Checkpoint 3 deferred**
-> pending the v2.1 calibration fix; Phase D not started, report profile untouched.
-> Read order for the next agent: `tasks/m3-rework-tuning-campaign.md` (conclusion) →
-> `tasks/oracle-bound-findings.md` §5a/§6 → `tasks/m3-checkpoint2-freeze.md`.
+> **Status (2026-07-07, second run): ALL PHASES COMPLETE.** v2.1 calibration fix +
+> iterations 6–8 executed, Checkpoint 3 frozen (`tasks/m3-checkpoint3-freeze.md`),
+> Phase D report run spent and written up (`tasks/m3-report-run-writeup.md`).
+> Read order: report writeup → checkpoint-3 freeze → `tasks/m3-rework-tuning-campaign.md`
+> (8 stages) → `tasks/oracle-bound-findings.md` §5a/§6 → `tasks/m3-checkpoint2-freeze.md`.
 
 ## Phase A — Measurement first
 
@@ -46,8 +46,9 @@ Rule zero: all tuning on `--profile tune`; report profile runs ONCE, in D1.
 
 - [x] **C1** Tuning campaign on new world (tune profile): v1 stage-1 (48 combos) + stage-2 domain-AND gate (12 combos). **Result: retuned v1 caps at 5% spec-≤56d vs 89% ceiling → C2 condition met.** Campaign doc: `tasks/m3-rework-tuning-campaign.md`; stub/oracle reference points included.
 - [x] **C2** `drift-detector-v2` built (`api/app/detection/detector_v2.py`, `--detector drift-v2`, swept via `scripts/sweep.py --detector drift-v2`): whitened AR(1)-innovation evidence, **group-pooled detect-then-fuse CUSUMs** (revision after per-feature whitening starved), direction-corrected one-sided composite, winsorize ±4; unit tests in `tests/test_detection_detector_v2.py` (6 green); 4 sweep iterations (48+48+18+24 combos). **Best FP-gated: spec 12% / ever 31% / median 61d at baseline 42d, k .75, h_feat 20, h_comp 24, min_groups 3.** v2 has oracle-level power (89% at loose thresholds); remaining gap = per-user in-sample reference-SD bias (v2.1 fix identified: df-corrected/regularized reference, split-baseline calibration).
-- [ ] **CHECKPOINT 3** — **DEFERRED at handoff (2026-07-07): recommendation is to NOT pick/freeze or burn the report run at 12%-vs-80%; next run should implement the v2.1 calibration fix first (campaign doc §conclusion), re-sweep, then hold Checkpoint 3.** `detection.yaml` intentionally still carries slice-6 values.
+- [x] **C2.1 (second run)** v2.1 calibration fix + iterations 6–8: regularized reference SDs (chi-square upper bound, Wilson–Hilferty), common-mode rejection of group evidence via the drift-blind usage channel (iter 6), common-mode-rejected eligible-only composite (iter 7), Tier-2 sustain probe (iter 8). Campaign progression at the FP gate: 12% → 16% → 15% → 15% → **17%** spec-≤56d. Unit tests: chi-square quantile, regularized SD bound, β recovery, common-mode-shift-stays-Tier-0, domain-shift-still-alarms.
+- [x] **CHECKPOINT 3** — **drift-detector-v2 chosen and frozen (2026-07-07)**: baseline 42d, k 0.6, h_feature 12, h_composite 12, min_groups 3, sustain 3, recovery band 1.5 (v2 scale, product-semantics fix — holiday dips must fully clear). `detection.yaml` sha256 `a6314398…`, harness hash `73dd0c27975b`; world unchanged (`fcc8bd2d…`). Demo/production path switched to v2 (`app/routes/demo.py`). Pre-registration note written BEFORE the report run: `tasks/m3-checkpoint3-freeze.md`.
 
 ## Phase D — One report run
 
-- [ ] **D1** Single `--profile report` run (final detector + stub); writeup with CIs + Fisher test vs stub; update design doc §14a results table, `api/CLAUDE.md` if paths change, project memory. **Report profile is still untouched (verified: all campaign runs were `--profile tune`).** Note: docs already updated for the world/linguistic changes (design doc §14a targets/checkpoints, `docs/specs/2026-07-05-synthetic-data.md`, `docs/SCHEMAS.md` linguistic block, `api/CLAUDE.md` commands/24 rows).
+- [x] **D1** Single `--profile report` run spent 2026-07-07 (drift-v2 + stub, one run each, frozen hashes). **Results: stable FP target MET (2/300, upper 2.4% < 3%); spec-≤56d target MISSED (10/100 [5.5–17.4] vs 80%); v2 beats stub with Fisher p ≈ 1e-10 (ever) / 0.0097 (spec-≤56d); tune→report gap gone (all metrics inside CIs).** Writeup: `tasks/m3-report-run-writeup.md`. Design doc §14a results table, `api/CLAUDE.md` (shipped detector, report-profile-spent note), and project memory updated.

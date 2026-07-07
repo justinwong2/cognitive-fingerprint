@@ -1,6 +1,6 @@
 # Plan: M3 Detection Rework (oracle bound → multi-latent world + linguistic → detector v2 → one report run)
 
-Status: **executed through Phase C (2026-07-07); Checkpoint 3 deferred at handoff; Phase D not started**
+Status: **COMPLETE — all phases executed through Phase D (2026-07-07, two runs)**
 Date: 2026-07-06 (execution 2026-07-07)
 Basis: `tasks/m3-root-cause-findings.md` (root-cause analysis), `tasks/m3-linguistic-group-investigation.md` (brief)
 Task checklist: `tasks/slices-m3-detection-rework.md` (per-slice completion status + handoff note)
@@ -43,14 +43,25 @@ What happened, in order — details and numbers live in the linked docs:
    k 0.75, h_feature 20, h_composite 24, tier2_min_groups 3).
 6. **Binding constraint identified for v2.1:** per-user IN-SAMPLE reference-SD bias
    (~20–41 baseline innovation samples): users with underestimated pooled reference SD
-   run chronically hot and cross any threshold within 160 days. Fix directions
-   (campaign doc conclusion): df-corrected/regularized reference SD, split-baseline or
-   leave-one-out calibration, revisit recovery band for v2's composite scale.
-7. **CHECKPOINT 3 deferred; report profile untouched; detection.yaml unchanged**
-   (slice-6 values). Next run: implement v2.1 calibration fix → re-sweep (grid stage
-   pattern in `scripts/sweep.py`, edit GRID + `--detector drift-v2`) → Checkpoint 3
-   (owner picks detector, freeze hashes, pre-registration note) → Phase D ONE report
-   run + writeup.
+   run chronically hot and cross any threshold within 160 days.
+7. **Second run (same day): v2.1 + iterations 6–8 executed.** Regularized reference
+   SDs (one-sided chi-square upper bound, Wilson–Hilferty; 12% → 16%), common-mode
+   rejection of group evidence against the drift-blind usage channel (iter 6; FP mass
+   collapsed, composite became binding), common-mode-rejected eligible-only composite
+   (iter 7; frontier moved to group evidence), Tier-2 sustain-3 probe (iter 8; best
+   FP-gated **17%** spec-≤56d). Residual 17%-vs-89% gap diagnosed as per-user
+   small-sample estimation cost — no detector-form lever left.
+8. **CHECKPOINT 3 executed (owner-delegated):** drift-detector-v2 frozen into
+   `detection.yaml` (baseline 42d, k 0.6, h 12/12, min_groups 3, sustain 3, recovery
+   band 1.5 on v2's scale — product-semantics fix verified on tune). Demo/production
+   path switched to v2. Hashes + pre-registration: `tasks/m3-checkpoint3-freeze.md`.
+9. **Phase D executed — the report profile is now SPENT (one run, 2026-07-07):**
+   stable FP target MET (2/300, upper bound 2.4% < 3%); spec-≤56d target MISSED
+   (10/100 [5.5–17.4] vs 80%); confound point gate met, upper-bound target missed
+   (4/100); v2 beats stub at Fisher p ≈ 1e-10 (ever) / 0.0097 (spec-≤56d); no
+   tune→report gap. Full analysis + owner follow-ups:
+   `tasks/m3-report-run-writeup.md`. Any future report run needs a new
+   pre-registration decision.
 
 ## 0. Context for a fresh agent (read this first)
 
