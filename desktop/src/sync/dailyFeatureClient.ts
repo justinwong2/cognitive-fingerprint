@@ -38,24 +38,6 @@ export interface DailyFeatureReadback {
   daily_feature: DailyFeatureVector;
 }
 
-export interface LatestDetectionStatus {
-  user_id: string;
-  status: "collecting_baseline" | "ready" | "unavailable";
-  detector: string;
-  observed_on: string | null;
-  tier: "tier_0" | "tier_1" | "tier_2";
-  composite_z: number;
-  composite_cusum_level: number;
-  composite_cusum_threshold: number;
-  feature_cusum_threshold: number;
-  per_feature_cusum_levels: Record<string, number>;
-  feature_group_drift_status: Record<string, boolean>;
-  drifting_feature_groups: string[];
-  baseline_usable_days: number;
-  usable_days_observed: number;
-  missing_metrics: string[];
-}
-
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export interface DailyFeatureClientConfig {
@@ -69,7 +51,6 @@ export interface DailyFeatureClient {
   sendDailyFeature: (payload: DailyFeatureVector) => Promise<IngestDailyFeatureResponse>;
   sendCannedDailyFeature: () => Promise<IngestDailyFeatureResponse>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
-  fetchLatestDetectionStatus: () => Promise<LatestDetectionStatus>;
 }
 
 export class DailyFeatureClientError extends Error {
@@ -158,16 +139,6 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
       );
 
       return parseJsonResponse<DailyFeatureReadback>(response);
-    },
-
-    async fetchLatestDetectionStatus(): Promise<LatestDetectionStatus> {
-      const response = await requestJson(
-        fetchImpl,
-        `${baseUrl}/v1/users/${DEMO_USER_ID}/detection/latest`,
-        { method: "GET" },
-      );
-
-      return parseJsonResponse<LatestDetectionStatus>(response);
     },
   };
 }

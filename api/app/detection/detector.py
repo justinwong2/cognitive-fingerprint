@@ -113,7 +113,6 @@ class DriftDetector:
         return DetectionResult(
             tier=tier_update.tier,
             composite_z=tier_update.composite_z,
-            composite_cusum_level=self._composite_cusum.level,
             feature_group_drift_status=tier_update.feature_group_drift_status,
             drifting_feature_groups=tier_update.drifting_feature_groups,
             per_feature_cusum_levels={

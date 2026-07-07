@@ -50,13 +50,6 @@ team can inspect the thresholds that lead to Tier 1/Tier 2 states. These values
 are non-diagnostic engineering thresholds and should stay aligned with
 `api/config/detection.yaml` when detection tuning changes.
 
-Stored aggregate values can show warning/danger text colors only when the API
-returns a `ready` detection status from `/v1/users/{user_id}/detection/latest`.
-The colors are based on real per-feature CUSUM proximity to the configured
-feature threshold, not direct raw-value cutoffs. Until enough usable stored days
-exist for the personal baseline, the dashboard reports baseline collection and
-leaves raw values uncolored.
-
 ## Planned Structure
 
 ```text

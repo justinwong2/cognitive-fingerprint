@@ -9,8 +9,6 @@
   --border-strong: #c8d3cd;
   --chart-guide: #e3e9e5;
   --heading: #111827;
-  --risk-danger: #b42318;
-  --risk-warning: #a15c00;
   --muted: #60736a;
   --shadow: 0 12px 28px rgb(27 48 42 / 8%);
   --surface: #ffffff;
@@ -40,8 +38,6 @@
   --border-strong: #40554d;
   --chart-guide: #293b35;
   --heading: #f2f7f4;
-  --risk-danger: #ff6b6b;
-  --risk-warning: #f4c95d;
   --muted: #a4b8af;
   --shadow: 0 16px 32px rgb(0 0 0 / 28%);
   --surface: #17231f;
@@ -391,14 +387,6 @@ dd {
   font-weight: 750;
   text-align: right;
   overflow-wrap: anywhere;
-}
-
-.metric-risk-warning {
-  color: var(--risk-warning);
-}
-
-.metric-risk-danger {
-  color: var(--risk-danger);
 }
 
 .empty-inline {

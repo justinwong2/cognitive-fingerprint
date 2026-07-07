@@ -1,8 +1,4 @@
-import type {
-  DailyFeatureReadback,
-  DailyFeatureVector,
-  LatestDetectionStatus,
-} from "../sync/dailyFeatureClient";
+import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeatureClient";
 
 export const desktopRendererToolingStatus = "ready" as const;
 
@@ -13,7 +9,6 @@ interface DailyFeatureBridge {
   flushNow: () => Promise<unknown>;
   uploadTodayDailyFeature?: () => Promise<unknown>;
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
-  fetchLatestDetectionStatus: () => Promise<LatestDetectionStatus>;
 }
 
 interface LiveStatsSnapshot {
@@ -37,7 +32,6 @@ interface DashboardState {
   currentView: ViewMode;
   theme: ThemeMode;
   latestVector?: DailyFeatureVector;
-  latestDetection?: LatestDetectionStatus;
   liveStats: LiveStatsSnapshot;
   operationStatus: string;
 }
@@ -355,10 +349,7 @@ export function getNextTheme(theme: ThemeMode): ThemeMode {
   return theme === "light" ? "dark" : "light";
 }
 
-export function renderDailyFeatureMarkup(
-  vector: DailyFeatureVector,
-  detection?: LatestDetectionStatus,
-): string {
+export function renderDailyFeatureMarkup(vector: DailyFeatureVector): string {
   return `
     <section class="panel latest-vector" aria-labelledby="latest-vector-title">
       <div class="section-heading">
@@ -369,8 +360,7 @@ export function renderDailyFeatureMarkup(
       </div>
       ${renderVectorMetadata(vector)}
       ${renderQuality(vector)}
-      ${renderDetectionStatusMarkup(detection)}
-      ${renderFeatureGroups(vector, detection)}
+      ${renderFeatureGroups(vector)}
     </section>
   `;
 }
@@ -424,7 +414,6 @@ export function renderUserDashboardMarkup(
   vector: DailyFeatureVector | undefined,
   stats: LiveStatsSnapshot,
   displayName = "there",
-  detection?: LatestDetectionStatus,
 ): string {
   return `
     <section class="dashboard-stack dashboard-stack-compact" aria-labelledby="dashboard-title">
@@ -446,7 +435,7 @@ export function renderUserDashboardMarkup(
           </div>
           <p class="panel-note">${vector ? `Last stored ${escapeHtml(vector.date)}` : "No stored vector loaded"}</p>
         </div>
-        ${vector ? renderVectorPreview(vector, detection) : renderCompactEmptyState("No stored vector loaded")}
+        ${vector ? renderVectorPreview(vector) : renderCompactEmptyState("No stored vector loaded")}
       </section>
 
       <section class="panel dashboard-preview-panel" data-live-stats-panel>
@@ -582,7 +571,7 @@ function renderSidebarNav(activeView: ViewMode): string {
 function renderActiveView(state: DashboardState): string {
   if (state.currentView === "stored") {
     return state.latestVector
-      ? renderDailyFeatureMarkup(state.latestVector, state.latestDetection)
+      ? renderDailyFeatureMarkup(state.latestVector)
       : renderEmptyState("No stored vector loaded");
   }
 
@@ -617,12 +606,7 @@ function renderActiveView(state: DashboardState): string {
     return renderDeveloperView(state);
   }
 
-  return renderUserDashboardMarkup(
-    state.latestVector,
-    state.liveStats,
-    state.displayName,
-    state.latestDetection,
-  );
+  return renderUserDashboardMarkup(state.latestVector, state.liveStats, state.displayName);
 }
 
 function renderDeveloperView(state: DashboardState): string {
@@ -632,7 +616,7 @@ function renderDeveloperView(state: DashboardState): string {
         ${renderLiveStatsMarkup(state.liveStats)}
       </section>
       <div class="dashboard-content" data-dashboard-content>
-        ${state.latestVector ? renderDailyFeatureMarkup(state.latestVector, state.latestDetection) : renderEmptyState("No stored vector loaded")}
+        ${state.latestVector ? renderDailyFeatureMarkup(state.latestVector) : renderEmptyState("No stored vector loaded")}
       </div>
     </section>
   `;
@@ -707,29 +691,13 @@ async function loadLatestVector(state: DashboardState, render: () => void): Prom
   try {
     const readback = await bridge.fetchLatestDailyFeature();
     state.latestVector = readback.daily_feature;
-    await loadLatestDetectionStatus(state);
     state.operationStatus = "Saved data loaded";
   } catch {
     state.latestVector = undefined;
-    state.latestDetection = undefined;
     state.operationStatus = "No saved summary yet";
   }
 
   render();
-}
-
-async function loadLatestDetectionStatus(state: DashboardState): Promise<void> {
-  const bridge = getDailyFeatureBridge();
-  if (!bridge) {
-    state.latestDetection = undefined;
-    return;
-  }
-
-  try {
-    state.latestDetection = await bridge.fetchLatestDetectionStatus();
-  } catch {
-    state.latestDetection = undefined;
-  }
 }
 
 function renderVectorMetadata(vector: DailyFeatureVector): string {
@@ -748,35 +716,7 @@ function renderQuality(vector: DailyFeatureVector): string {
   );
 }
 
-function renderDetectionStatusMarkup(detection?: LatestDetectionStatus): string {
-  if (!detection) {
-    return renderKeyValueTable("Detection status", [["status", "not loaded"]]);
-  }
-
-  const rows: Array<[string, string]> = [
-    ["status", getDetectionStatusLabel(detection)],
-    ["tier", detection.tier],
-    [
-      "baseline_progress",
-      `${detection.usable_days_observed}/${detection.baseline_usable_days} usable days`,
-    ],
-    [
-      "composite_cusum",
-      `${formatRawNumber(detection.composite_cusum_level)} / ${formatRawNumber(detection.composite_cusum_threshold)}`,
-    ],
-  ];
-
-  if (detection.missing_metrics.length > 0) {
-    rows.push(["missing_metrics", detection.missing_metrics.join(", ")]);
-  }
-
-  return renderKeyValueTable("Detection status", rows);
-}
-
-function renderFeatureGroups(
-  vector: DailyFeatureVector,
-  detection?: LatestDetectionStatus,
-): string {
+function renderFeatureGroups(vector: DailyFeatureVector): string {
   const groups = Object.entries(vector.feature_groups);
   if (groups.length === 0) {
     return renderEmptyState("No feature groups returned");
@@ -789,7 +729,7 @@ function renderFeatureGroups(
           ([groupName, values]) => `
             <article class="raw-card">
               <h3>${escapeHtml(groupName)}</h3>
-              ${renderRawRows(groupName, values, detection)}
+              ${renderRawRows(values)}
             </article>
           `,
         )
@@ -798,11 +738,7 @@ function renderFeatureGroups(
   `;
 }
 
-function renderRawRows(
-  groupName: string,
-  values: Record<string, number>,
-  detection?: LatestDetectionStatus,
-): string {
+function renderRawRows(values: Record<string, number>): string {
   const rows = Object.entries(values);
   if (rows.length === 0) {
     return `<p class="empty-inline">No fields</p>`;
@@ -815,7 +751,7 @@ function renderRawRows(
           ([key, value]) => `
             <div class="raw-row">
               <dt>${escapeHtml(key)}</dt>
-              <dd class="${getMetricRiskClass(`${groupName}.${key}`, detection)}">${formatRawNumber(value)}</dd>
+              <dd>${formatRawNumber(value)}</dd>
             </div>
           `,
         )
@@ -844,10 +780,7 @@ function renderKeyValueTable(title: string, rows: Array<[string, string]>): stri
   `;
 }
 
-function renderVectorPreview(
-  vector: DailyFeatureVector,
-  detection?: LatestDetectionStatus,
-): string {
+function renderVectorPreview(vector: DailyFeatureVector): string {
   const groupNames = Object.keys(vector.feature_groups);
   const fieldCount = groupNames.reduce(
     (count, groupName) => count + Object.keys(vector.feature_groups[groupName] ?? {}).length,
@@ -862,7 +795,6 @@ function renderVectorPreview(
       ${renderPreviewMetric("feature_group_count", String(groupNames.length))}
       ${renderPreviewMetric("aggregate_field_count", String(fieldCount))}
       ${renderPreviewMetric("source", vector.quality.source)}
-      ${renderPreviewMetric("detection_status", getDetectionStatusLabel(detection))}
     </div>
   `;
 }
@@ -1027,44 +959,6 @@ function renderPreviewMetric(label: string, value: string): string {
       <strong>${escapeHtml(value)}</strong>
     </article>
   `;
-}
-
-function getMetricRiskClass(metricKey: string, detection?: LatestDetectionStatus): string {
-  if (!detection || detection.status !== "ready") {
-    return "metric-risk-neutral";
-  }
-
-  const level = detection.per_feature_cusum_levels[metricKey];
-  if (typeof level !== "number" || detection.feature_cusum_threshold <= 0) {
-    return "metric-risk-neutral";
-  }
-
-  const ratio = level / detection.feature_cusum_threshold;
-  if (ratio >= 0.9) {
-    return "metric-risk-danger";
-  }
-
-  if (ratio >= 0.7) {
-    return "metric-risk-warning";
-  }
-
-  return "metric-risk-neutral";
-}
-
-function getDetectionStatusLabel(detection?: LatestDetectionStatus): string {
-  if (!detection) {
-    return "not loaded";
-  }
-
-  if (detection.status === "collecting_baseline") {
-    return `collecting baseline ${detection.usable_days_observed}/${detection.baseline_usable_days}`;
-  }
-
-  if (detection.status === "unavailable") {
-    return "unavailable";
-  }
-
-  return `${detection.status} ${detection.tier}`;
 }
 
 function renderHistoryRawData(
