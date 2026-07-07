@@ -247,9 +247,6 @@ const TRANSLATIONS = {
     currentSession: "Current session",
     liveAggregateStats: "Live aggregate stats",
     storedDailyVector: "Stored daily vector",
-    privateDashboard: "Private local dashboard",
-    dashboardGreeting: "Hi {name}, here is the stored aggregate data.",
-    dashboardGreetingAnonymous: "Here is the stored aggregate data.",
     vectorLoaded: "Vector loaded",
     noVectorYet: "No vector yet",
     refreshSavedData: "Refresh saved data",
@@ -294,9 +291,6 @@ const TRANSLATIONS = {
     currentSession: "当前会话",
     liveAggregateStats: "实时汇总统计",
     storedDailyVector: "已保存的每日向量",
-    privateDashboard: "私人本机仪表板",
-    dashboardGreeting: "{name}，这里是已保存的汇总数据。",
-    dashboardGreetingAnonymous: "这里是已保存的汇总数据。",
     vectorLoaded: "向量已载入",
     noVectorYet: "还没有向量",
     refreshSavedData: "刷新已保存数据",
@@ -340,9 +334,6 @@ const TRANSLATIONS = {
     currentSession: "Sesi semasa",
     liveAggregateStats: "Statistik agregat langsung",
     storedDailyVector: "Vektor harian tersimpan",
-    privateDashboard: "Papan pemuka setempat peribadi",
-    dashboardGreeting: "Hai {name}, ini data agregat yang disimpan.",
-    dashboardGreetingAnonymous: "Ini data agregat yang disimpan.",
     vectorLoaded: "Vektor dimuatkan",
     noVectorYet: "Belum ada vektor",
     refreshSavedData: "Segar semula data tersimpan",
@@ -387,9 +378,6 @@ const TRANSLATIONS = {
     currentSession: "தற்போதைய அமர்வு",
     liveAggregateStats: "நேரடி தொகுப்பு புள்ளிவிவரங்கள்",
     storedDailyVector: "சேமித்த தினசரி வெக்டர்",
-    privateDashboard: "தனிப்பட்ட உள்ளூர் டாஷ்போர்டு",
-    dashboardGreeting: "வணக்கம் {name}, இங்கு சேமித்த தொகுப்பு தரவு உள்ளது.",
-    dashboardGreetingAnonymous: "இங்கு சேமித்த தொகுப்பு தரவு உள்ளது.",
     vectorLoaded: "வெக்டர் ஏற்றப்பட்டது",
     noVectorYet: "இன்னும் வெக்டர் இல்லை",
     refreshSavedData: "சேமித்த தரவை புதுப்பி",
@@ -425,29 +413,30 @@ const DETECTION_ALERT_REFERENCE = "api/app/notifications/alerting.py";
 
 const DETECTION_RULES = {
   baseline: {
-    baselineUsableDays: 21,
+    baselineUsableDays: 42,
     sdFloor: 0.001,
     covarianceShrinkage: 0.9,
   },
   cusum: {
-    allowanceK: 0.5,
-    featureThreshold: 85,
-    compositeThreshold: 250,
+    allowanceK: 0.6,
+    featureThreshold: 12,
+    compositeThreshold: 12,
   },
   tiers: {
     groupAlarmMinMetrics: 2,
     tier1SustainDays: 1,
-    tier2MinGroups: 2,
-    tier2SustainDays: 1,
+    tier2MinGroups: 3,
+    tier2SustainDays: 3,
   },
   recovery: {
-    recoveryBand: 0.5,
+    recoveryBand: 1.5,
     recoveryDays: 7,
   },
   featureGroups: [
     { group: "keystroke", countsTowardTier2: true },
     { group: "mouse", countsTowardTier2: true },
     { group: "usage", countsTowardTier2: false },
+    { group: "linguistic", countsTowardTier2: true },
   ],
   metrics: [
     ["keystroke", "flight_time_median_ms", "higher_worse", "researched"],
@@ -468,6 +457,12 @@ const DETECTION_RULES = {
     ["usage", "session_count", "lower_worse", "assumed"],
     ["usage", "session_length_mean_minutes", "lower_worse", "assumed"],
     ["usage", "routine_variability", "higher_worse", "assumed"],
+    ["linguistic", "idea_density_per_10_words", "lower_worse", "researched"],
+    ["linguistic", "mattr", "lower_worse", "researched"],
+    ["linguistic", "pronoun_noun_ratio", "higher_worse", "researched"],
+    ["linguistic", "mean_sentence_length_words", "lower_worse", "researched"],
+    ["linguistic", "self_correction_rate_per_100_words", "higher_worse", "design-doc"],
+    ["linguistic", "semantic_coherence_global", "lower_worse", "researched"],
   ],
 } as const;
 
@@ -492,6 +487,79 @@ const HISTORY_GRAPH_FIELDS = [
   "usage.session_length_mean_minutes",
   "usage.routine_variability",
 ] as const;
+
+type MetricDirection = "higher_worse" | "lower_worse";
+
+interface EvaluationMetric {
+  readonly group: string;
+  readonly metric: string;
+  readonly direction: MetricDirection;
+}
+
+interface SteadinessPoint {
+  readonly date: string;
+  readonly score: number;
+}
+
+interface DomainSteadinessSummary {
+  readonly key: string;
+  readonly title: string;
+  readonly status: "steady" | "watch" | "insufficient";
+  readonly description: string;
+  readonly points: SteadinessPoint[];
+}
+
+interface EvaluationDashboardSummary {
+  readonly baselineDaysUsed: number;
+  readonly updatedDate: string;
+  readonly status: "usual" | "watch";
+  readonly headline: string;
+  readonly subhead: string;
+  readonly points: SteadinessPoint[];
+  readonly domains: DomainSteadinessSummary[];
+}
+
+const EVALUATION_PREVIEW_METRICS: readonly EvaluationMetric[] = DETECTION_RULES.metrics.map(
+  ([group, metric, direction]) => ({
+    group,
+    metric,
+    direction: direction as MetricDirection,
+  }),
+);
+
+const DOMAIN_SUMMARY_COPY: Record<
+  string,
+  Pick<DomainSteadinessSummary, "title"> & {
+    readonly steady: string;
+    readonly watch: string;
+    readonly insufficient: string;
+  }
+> = {
+  keystroke: {
+    title: "Typing rhythm",
+    steady: "Your typing cadence is within its usual range.",
+    watch: "Your typing cadence is varying more than usual.",
+    insufficient: "Not enough typing history yet.",
+  },
+  mouse: {
+    title: "Mouse steadiness",
+    steady: "Your mouse patterns look consistent with baseline.",
+    watch: "Your mouse patterns show more variation lately.",
+    insufficient: "Not enough mouse history yet.",
+  },
+  linguistic: {
+    title: "Writing clarity",
+    steady: "Writing clarity looks close to your baseline.",
+    watch: "Writing clarity has moved outside the usual band.",
+    insufficient: "Not enough writing history yet.",
+  },
+  usage: {
+    title: "Routine shape",
+    steady: "Your daily routine is close to baseline.",
+    watch: "Your daily routine shows some variation lately.",
+    insufficient: "Not enough routine history yet.",
+  },
+};
 
 function createHistoryVector(
   date: string,
@@ -606,27 +674,61 @@ export function renderLiveStatsMarkup(
   `;
 }
 
+export function renderEvaluationDashboardMarkup(
+  vectors: readonly DailyFeatureVector[] | undefined,
+): string {
+  const summary = summarizeEvaluationStyleSteadiness(vectors ?? []);
+  if (!summary) {
+    return `
+      <section class="panel steadiness-panel" aria-labelledby="steadiness-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Evaluation-style preview</p>
+            <h2 id="steadiness-title">Overall steadiness</h2>
+          </div>
+        </div>
+        ${renderEmptyState("Saved history is needed before steadiness can be compared with baseline.")}
+      </section>
+    `;
+  }
+
+  return `
+    <section class="panel steadiness-panel" aria-labelledby="steadiness-title">
+      <div class="steadiness-header">
+        <div>
+          <p class="eyebrow">Evaluation-style preview</p>
+          <h2 id="steadiness-title">Overall steadiness</h2>
+          <strong class="steadiness-headline steadiness-headline-${summary.status}">${summary.headline}</strong>
+          <p class="steadiness-subhead">${summary.subhead}</p>
+        </div>
+        <div class="steadiness-meta">
+          <span>Last updated</span>
+          <strong>${escapeHtml(summary.updatedDate)}</strong>
+          <span>${summary.baselineDaysUsed} baseline days</span>
+        </div>
+      </div>
+      ${renderSteadinessChart(summary.points, "Composite steadiness over saved history")}
+      <div class="steadiness-domain-grid">
+        ${summary.domains.map(renderDomainSteadinessCard).join("")}
+      </div>
+    </section>
+  `;
+}
+
 export function renderUserDashboardMarkup(
   vector: DailyFeatureVector | undefined,
   stats: LiveStatsSnapshot,
   displayName = "there",
   language: LanguageCode = "en",
+  historyVectors?: readonly DailyFeatureVector[],
 ): string {
   return `
     <section class="dashboard-stack dashboard-stack-compact" aria-labelledby="dashboard-title">
-      <section class="hero-panel hero-panel-compact">
-        <div>
-          <p class="eyebrow">${t(language, "privateDashboard")}</p>
-          <h1 id="dashboard-title">${renderDashboardGreeting(displayName, language)}</h1>
-        </div>
-        <div class="hero-status" data-hero-status>
-          ${renderHeroStatus(vector, stats, language)}
-        </div>
-      </section>
-
       <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
         ${renderLiveStatsMarkup(stats, language)}
       </section>
+
+      ${renderEvaluationDashboardMarkup(historyVectors)}
 
       <div class="dashboard-content" data-dashboard-content>
         ${
@@ -714,17 +816,6 @@ export function renderDashboard(root: HTMLElement): void {
   });
   void loadLatestVector(state, render);
   void loadHistoryVectors(state, render);
-}
-
-function renderHeroStatus(
-  vector: DailyFeatureVector | undefined,
-  stats: LiveStatsSnapshot,
-  language: LanguageCode,
-): string {
-  return `
-    <span>${getLiveStatsStatusText(stats, language)}</span>
-    <strong>${vector ? t(language, "vectorLoaded") : t(language, "noVectorYet")}</strong>
-  `;
 }
 
 function renderShell(state: DashboardState): string {
@@ -860,6 +951,7 @@ function renderActiveView(state: DashboardState): string {
     state.liveStats,
     state.displayName,
     state.language,
+    state.historyVectors,
   );
 }
 
@@ -944,11 +1036,6 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
 }
 
 function updateDynamicPanels(root: HTMLElement, state: DashboardState): void {
-  const heroStatus = root.querySelector<HTMLElement>("[data-hero-status]");
-  if (heroStatus) {
-    heroStatus.innerHTML = renderHeroStatus(state.latestVector, state.liveStats, state.language);
-  }
-
   const liveStatsPanel = root.querySelector<HTMLElement>("[data-live-stats-panel]");
   if (liveStatsPanel) {
     liveStatsPanel.innerHTML = renderLiveStatsMarkup(state.liveStats, state.language);
@@ -996,6 +1083,240 @@ async function loadHistoryVectors(state: DashboardState, render: () => void): Pr
       render();
     }
   }
+}
+
+function summarizeEvaluationStyleSteadiness(
+  vectors: readonly DailyFeatureVector[],
+): EvaluationDashboardSummary | undefined {
+  const usableVectors = vectors
+    .filter((vector) => vector.quality.usable_day)
+    .slice()
+    .sort((left, right) => left.date.localeCompare(right.date));
+  if (usableVectors.length < 4) {
+    return undefined;
+  }
+
+  const baselineDaysUsed = Math.min(
+    DETECTION_RULES.baseline.baselineUsableDays,
+    Math.max(3, Math.floor(usableVectors.length / 2)),
+  );
+  const baselineVectors = usableVectors.slice(0, baselineDaysUsed);
+  const metrics = EVALUATION_PREVIEW_METRICS.map((metric) => ({
+    ...metric,
+    stats: baselineStats(baselineVectors, metric),
+  })).filter((metric) => metric.stats !== undefined);
+
+  if (metrics.length < 3) {
+    return undefined;
+  }
+
+  const groups = Array.from(new Set(metrics.map((metric) => metric.group)));
+  const points = usableVectors.map((vector) => ({
+    date: vector.date,
+    score: groupScore(vector, metrics),
+  }));
+  const domains = groups.map((group) => summarizeDomain(group, usableVectors, metrics));
+  const latestScore = points.at(-1)?.score ?? 0;
+  const status = latestScore <= DETECTION_RULES.recovery.recoveryBand ? "usual" : "watch";
+
+  return {
+    baselineDaysUsed,
+    updatedDate: usableVectors.at(-1)?.date ?? "n/a",
+    status,
+    headline: status === "usual" ? "Within usual range" : "Worth watching",
+    subhead:
+      status === "usual"
+        ? "Your patterns look steady compared with your baseline."
+        : "Some patterns are outside the usual band across saved history.",
+    points,
+    domains,
+  };
+}
+
+function baselineStats(
+  baselineVectors: readonly DailyFeatureVector[],
+  metric: EvaluationMetric,
+): { mean: number; sd: number } | undefined {
+  const values = baselineVectors
+    .map((vector) => getFeatureNumber(vector, metric.group, metric.metric))
+    .filter((value): value is number => value !== null);
+  if (values.length < 3) {
+    return undefined;
+  }
+
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const variance =
+    values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(1, values.length - 1);
+  return {
+    mean,
+    sd: Math.max(Math.sqrt(variance), DETECTION_RULES.baseline.sdFloor),
+  };
+}
+
+function summarizeDomain(
+  group: string,
+  vectors: readonly DailyFeatureVector[],
+  metrics: ReadonlyArray<EvaluationMetric & { stats?: { mean: number; sd: number } }>,
+): DomainSteadinessSummary {
+  const groupMetrics = metrics.filter((metric) => metric.group === group && metric.stats);
+  const copy = DOMAIN_SUMMARY_COPY[group] ?? {
+    title: group,
+    steady: `${group} looks close to baseline.`,
+    watch: `${group} is moving outside the usual band.`,
+    insufficient: `Not enough ${group} history yet.`,
+  };
+
+  if (groupMetrics.length === 0) {
+    return {
+      key: group,
+      title: copy.title,
+      status: "insufficient",
+      description: copy.insufficient,
+      points: [],
+    };
+  }
+
+  const points = vectors.map((vector) => ({
+    date: vector.date,
+    score: groupScore(vector, groupMetrics),
+  }));
+  const latestScore = points.at(-1)?.score ?? 0;
+  const status = latestScore <= DETECTION_RULES.recovery.recoveryBand ? "steady" : "watch";
+
+  return {
+    key: group,
+    title: copy.title,
+    status,
+    description: status === "steady" ? copy.steady : copy.watch,
+    points,
+  };
+}
+
+function groupScore(
+  vector: DailyFeatureVector,
+  metrics: ReadonlyArray<EvaluationMetric & { stats?: { mean: number; sd: number } }>,
+): number {
+  const zValues = metrics
+    .map((metric) => {
+      if (!metric.stats) {
+        return null;
+      }
+      const value = getFeatureNumber(vector, metric.group, metric.metric);
+      if (value === null) {
+        return null;
+      }
+      const rawZ = (value - metric.stats.mean) / metric.stats.sd;
+      const correctedZ = metric.direction === "lower_worse" ? -rawZ : rawZ;
+      return Math.max(-4, Math.min(4, correctedZ));
+    })
+    .filter((value): value is number => value !== null);
+
+  if (zValues.length === 0) {
+    return 0;
+  }
+
+  const mean = zValues.reduce((sum, value) => sum + value, 0) / zValues.length;
+  return Math.max(0, Number(mean.toFixed(3)));
+}
+
+function renderDomainSteadinessCard(domain: DomainSteadinessSummary): string {
+  const statusLabel =
+    domain.status === "insufficient" ? "Not enough data" : domain.status === "steady" ? "Steady" : "Watch";
+
+  return `
+    <article class="steadiness-domain-card">
+      <div>
+        <p>${escapeHtml(domain.title)}</p>
+        <strong class="domain-status domain-status-${domain.status}">${escapeHtml(statusLabel)}</strong>
+      </div>
+      <span>${escapeHtml(domain.description)}</span>
+      ${domain.points.length > 1 ? renderSparkline(domain.points, `${domain.title} trend`) : ""}
+    </article>
+  `;
+}
+
+function renderSteadinessChart(points: readonly SteadinessPoint[], label: string): string {
+  if (points.length < 2) {
+    return renderEmptyState("At least two saved days are needed for the trend chart.");
+  }
+
+  const width = 760;
+  const height = 220;
+  const paddingLeft = 54;
+  const paddingRight = 26;
+  const paddingTop = 22;
+  const paddingBottom = 38;
+  const chartWidth = width - paddingLeft - paddingRight;
+  const chartHeight = height - paddingTop - paddingBottom;
+  const maxScore = Math.max(3, ...points.map((point) => point.score));
+  const xForIndex = (index: number): number =>
+    paddingLeft + (chartWidth * index) / Math.max(1, points.length - 1);
+  const yForScore = (score: number): number =>
+    paddingTop + chartHeight * (1 - Math.min(score, maxScore) / maxScore);
+  const usualY = yForScore(DETECTION_RULES.recovery.recoveryBand);
+  const linePoints = points
+    .map((point, index) => `${xForIndex(index)},${yForScore(point.score)}`)
+    .join(" ");
+
+  return `
+    <figure class="steadiness-chart">
+      <figcaption>
+        <strong>Last ${points.length} saved days</strong>
+        <span><i></i>Composite steadiness <b></b>Usual range</span>
+      </figcaption>
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">
+        <line class="steadiness-axis" x1="${paddingLeft}" y1="${paddingTop}" x2="${paddingLeft}" y2="${height - paddingBottom}"></line>
+        <line class="steadiness-axis" x1="${paddingLeft}" y1="${height - paddingBottom}" x2="${width - paddingRight}" y2="${height - paddingBottom}"></line>
+        <rect class="steadiness-usual-band" x="${paddingLeft}" y="${usualY}" width="${chartWidth}" height="${height - paddingBottom - usualY}"></rect>
+        <line class="steadiness-usual-line" x1="${paddingLeft}" y1="${usualY}" x2="${width - paddingRight}" y2="${usualY}"></line>
+        <text class="steadiness-axis-label" x="8" y="${paddingTop + 4}">High</text>
+        <text class="steadiness-axis-label" x="8" y="${usualY + 4}">Usual</text>
+        <text class="steadiness-axis-label" x="8" y="${height - paddingBottom + 4}">Low</text>
+        <polyline class="steadiness-line" points="${linePoints}"></polyline>
+        ${points
+          .map(
+            (point, index) => `
+              <circle class="steadiness-dot" cx="${xForIndex(index)}" cy="${yForScore(point.score)}" r="3">
+                <title>${escapeHtml(`${point.date}: ${formatRawNumber(point.score)}`)}</title>
+              </circle>
+            `,
+          )
+          .join("")}
+        <text class="steadiness-date-label" x="${paddingLeft}" y="${height - 10}">${escapeHtml(formatShortDate(points[0].date))}</text>
+        <text class="steadiness-date-label" x="${width - paddingRight}" y="${height - 10}" text-anchor="end">${escapeHtml(formatShortDate(points.at(-1)?.date ?? ""))}</text>
+      </svg>
+    </figure>
+  `;
+}
+
+function renderSparkline(points: readonly SteadinessPoint[], label: string): string {
+  const width = 180;
+  const height = 54;
+  const maxScore = Math.max(2, ...points.map((point) => point.score));
+  const xForIndex = (index: number): number => (width * index) / Math.max(1, points.length - 1);
+  const yForScore = (score: number): number => height * (1 - Math.min(score, maxScore) / maxScore);
+  const linePoints = points
+    .map((point, index) => `${xForIndex(index)},${yForScore(point.score)}`)
+    .join(" ");
+
+  return `
+    <svg class="steadiness-sparkline" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">
+      <polyline points="${linePoints}"></polyline>
+    </svg>
+  `;
+}
+
+function getFeatureNumber(
+  vector: DailyFeatureVector,
+  groupName: string,
+  metricName: string,
+): number | null {
+  if (groupName === "usage" && metricName === "session_count") {
+    return vector.feature_groups.usage?.session_count ?? vector.quality.session_count ?? null;
+  }
+
+  const value = vector.feature_groups[groupName]?.[metricName];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function renderVectorMetadata(vector: DailyFeatureVector): string {
@@ -1524,15 +1845,6 @@ function formatOperationError(prefix: string, error: unknown): string {
 
 function renderEmptyState(message: string): string {
   return `<section class="empty-state"><p>${escapeHtml(message)}</p></section>`;
-}
-
-function renderDashboardGreeting(displayName: string, language: LanguageCode): string {
-  const trimmedName = displayName.trim();
-  if (!trimmedName || trimmedName.toLowerCase() === "there") {
-    return t(language, "dashboardGreetingAnonymous");
-  }
-
-  return t(language, "dashboardGreeting", { name: escapeHtml(trimmedName) });
 }
 
 function t(

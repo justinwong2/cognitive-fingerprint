@@ -4,6 +4,7 @@ import {
   renderAppShellForTest,
   renderDailyFeatureMarkup,
   renderDetectionRulesView,
+  renderEvaluationDashboardMarkup,
   renderLiveStatsMarkup,
   renderUserDashboardMarkup,
 } from "../src/renderer/app";
@@ -68,7 +69,7 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("Segar semula data tersimpan");
   });
 
-  it("uses neutral translated dashboard copy when no display name is available", () => {
+  it("does not render the old dashboard greeting banner", () => {
     const markup = renderUserDashboardMarkup(undefined, {
       keystrokeCount: 0,
       flightTimeMedianMs: null,
@@ -80,8 +81,10 @@ describe("daily feature dashboard rendering", () => {
       captureStatus: "starting",
     }, "there", "zh");
 
-    expect(markup).toContain("这里是已保存的汇总数据。");
+    expect(markup).not.toContain("Private local dashboard");
+    expect(markup).not.toContain("这里是已保存的汇总数据。");
     expect(markup).not.toContain("there，这里");
+    expect(markup).not.toContain("data-hero-status");
   });
 
   it("renders a raw aggregate dashboard without derived UI values", () => {
@@ -116,10 +119,12 @@ describe("daily feature dashboard rendering", () => {
       "Hsuen",
     );
 
-    expect(markup).toContain("Hi Hsuen");
     expect(markup).toContain("dashboard-stack-compact");
+    expect(markup).not.toContain("hero-panel");
+    expect(markup).not.toContain("Private local dashboard");
     expect(markup).toContain("Current session");
     expect(markup).toContain("Live aggregate stats");
+    expect(markup).toContain("Evaluation-style preview");
     expect(markup).toContain("Stored daily vector");
     expect(markup).toContain("Vector metadata");
     expect(markup).toContain("Quality");
@@ -156,17 +161,56 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("api/config/detection.yaml");
     expect(markup).toContain("api/app/notifications/alerting.py");
     expect(markup).toContain("baseline_usable_days");
-    expect(markup).toContain("21");
+    expect(markup).toContain("42");
     expect(markup).toContain("h_feature");
-    expect(markup).toContain("85");
+    expect(markup).toContain("12");
     expect(markup).toContain("h_composite");
-    expect(markup).toContain("250");
+    expect(markup).toContain("12");
     expect(markup).toContain("tier2_min_groups");
+    expect(markup).toContain("linguistic");
     expect(markup).toContain("usage");
     expect(markup).toContain("Visible in score, not Tier 2 confirmation alone");
     expect(markup).toContain("flight_time_median_ms");
     expect(markup).toContain("higher_worse");
     expect(markup).toContain("Caregiver alert is scheduled only for Tier 2");
+    expect(markup).not.toContain("raw_text");
+    expect(markup).not.toContain("mouse_coordinates");
+    expect(markup).not.toContain("key_sequence");
+  });
+
+  it("renders an evaluation-style dashboard preview from saved history", () => {
+    const vectors = [
+      buildDailyFeatureVectorFromSessions({
+        localDate: "2026-07-01",
+        deviceId: "dev_real_001",
+        sessions: [createSteadinessSession(100, 400, 90, 4)],
+      }),
+      buildDailyFeatureVectorFromSessions({
+        localDate: "2026-07-02",
+        deviceId: "dev_real_001",
+        sessions: [createSteadinessSession(105, 390, 95, 4)],
+      }),
+      buildDailyFeatureVectorFromSessions({
+        localDate: "2026-07-03",
+        deviceId: "dev_real_001",
+        sessions: [createSteadinessSession(95, 410, 100, 5)],
+      }),
+      buildDailyFeatureVectorFromSessions({
+        localDate: "2026-07-04",
+        deviceId: "dev_real_001",
+        sessions: [createSteadinessSession(102, 405, 92, 4)],
+      }),
+    ];
+
+    const markup = renderEvaluationDashboardMarkup(vectors);
+
+    expect(markup).toContain("Evaluation-style preview");
+    expect(markup).toContain("Overall steadiness");
+    expect(markup).toContain("Within usual range");
+    expect(markup).toContain("Composite steadiness");
+    expect(markup).toContain("Typing rhythm");
+    expect(markup).toContain("Mouse steadiness");
+    expect(markup).toContain("Routine shape");
     expect(markup).not.toContain("raw_text");
     expect(markup).not.toContain("mouse_coordinates");
     expect(markup).not.toContain("key_sequence");
@@ -288,4 +332,68 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("mouse_coordinates");
     expect(markup).not.toContain("raw_text");
   });
+
+  it("places live aggregate stats before the evaluation charts on the dashboard", () => {
+    const markup = renderUserDashboardMarkup(undefined, {
+      keystrokeCount: 7,
+      flightTimeMedianMs: 115,
+      mouseMovementCount: 12,
+      mouseSpeedMean: 42,
+      mousePauseCount: 2,
+      clickRatePerMin: 1.5,
+      updatedAt: 1_788_477_600_000,
+    });
+
+    expect(markup.indexOf("Live aggregate stats")).toBeLessThan(
+      markup.indexOf("Overall steadiness"),
+    );
+  });
 });
+
+function createSteadinessSession(
+  flightTimeMedianMs: number,
+  mouseSpeedMean: number,
+  activeMinutes: number,
+  sessionCount: number,
+) {
+  return {
+    sessionId: `session-${flightTimeMedianMs}`,
+    startedAt: 0,
+    endedAt: activeMinutes * 60_000,
+    durationMs: activeMinutes * 60_000,
+    keystrokeCount: 120,
+    backspaceCount: 4,
+    pauseCount: 3,
+    flightTimeSamplesMs: [flightTimeMedianMs],
+    holdTimeSamplesMs: [80],
+    flightTimeMedianMs,
+    flightTimeIqrMs: 20,
+    holdTimeMedianMs: 80,
+    holdTimeIqrMs: 12,
+    typingSpeedKeysPerMin: 120,
+    backspaceRatePer100: 3.333,
+    pauseRatePer100: 2.5,
+    mouseSpeedSamples: [mouseSpeedMean],
+    mouseSpeedMean,
+    mouseSpeedStdDev: 20,
+    mousePauseCount: 8,
+    mouseMovementCount: 300,
+    mousePauseDurationSamplesMs: [700],
+    mousePauseDurationMeanMs: 700,
+    mousePathEfficiencySamples: [0.8],
+    pathEfficiency: 0.8,
+    mouseClickCount: 3,
+    clickRatePerMin: 2,
+    linguistic: {
+      wordCount: 60,
+      sentenceCount: 4,
+      propositionCount: 29,
+      pronounCount: 6,
+      nounCount: 25,
+      selfCorrectionCount: 1,
+      mattrWeightedSum: 43.2,
+      mattrWordCount: 60,
+    },
+    sessionCount,
+  };
+}
