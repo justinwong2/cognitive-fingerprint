@@ -100,7 +100,7 @@ describe("desktop tooling scaffold", () => {
 });
 
 describe("tray behavior", () => {
-  it("hides the main window when minimized or closed", () => {
+  it("hides the main window when closed", () => {
     const window = createFakeWindow();
     const tray = createFakeTray();
 
@@ -111,14 +111,25 @@ describe("tray behavior", () => {
       quit: vi.fn(),
     });
 
-    const minimizeEvent = createFakeEvent();
-    window.emitFake("minimize", minimizeEvent);
     const closeEvent = createFakeEvent();
     window.emitFake("close", closeEvent);
 
-    expect(minimizeEvent.preventDefault).toHaveBeenCalledTimes(1);
     expect(closeEvent.preventDefault).toHaveBeenCalledTimes(1);
-    expect(window.hide).toHaveBeenCalledTimes(2);
+    expect(window.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves minimize as the normal operating system behavior", () => {
+    const window = createFakeWindow();
+    const tray = createFakeTray();
+
+    registerAppTray({
+      mainWindow: window,
+      tray,
+      menu: createFakeMenu(),
+      quit: vi.fn(),
+    });
+
+    expect(window.on).not.toHaveBeenCalledWith("minimize", expect.any(Function));
   });
 
   it("allows quit from the tray menu", () => {

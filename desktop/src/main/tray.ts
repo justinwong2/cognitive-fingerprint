@@ -17,7 +17,7 @@ export interface TrayManagedWindow {
   readonly hide: () => void;
   readonly isDestroyed: () => boolean;
   readonly isMinimized: () => boolean;
-  readonly on: (eventName: "close" | "minimize", listener: (event: Event) => void) => void;
+  readonly on: (eventName: "close", listener: (event: Event) => void) => void;
   readonly restore: () => void;
   readonly show: () => void;
 }
@@ -57,11 +57,6 @@ export function registerAppTray({
   tray.setToolTip("Cognitive Fingerprint");
   tray.setContextMenu(menu.buildFromTemplate(contextMenuTemplate));
   tray.on("click", showWindow);
-
-  mainWindow.on("minimize", (event: Event) => {
-    event.preventDefault();
-    mainWindow.hide();
-  });
 
   mainWindow.on("close", (event: Event) => {
     if (isQuitting) {

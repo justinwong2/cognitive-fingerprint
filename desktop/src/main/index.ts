@@ -81,7 +81,7 @@ function openMainWindow(): void {
 
 function createTrayManagedWindow(window: BrowserWindow): TrayManagedWindow {
   const windowEvents = window as unknown as {
-    on: (eventName: "close" | "minimize", listener: (event: Event) => void) => void;
+    on: (eventName: "close", listener: (event: Event) => void) => void;
   };
 
   return {
