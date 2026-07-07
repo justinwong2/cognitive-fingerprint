@@ -48,6 +48,42 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("Stored Aggregate");
   });
 
+  it("renders the project logo in the main app shell", () => {
+    const markup = renderAppShellForTest({ currentView: "dashboard" });
+
+    expect(markup).toContain("brand-mark-sidebar");
+    expect(markup).toContain("Cognitive Fingerprint");
+    expect(markup).toContain("Aggregate viewer");
+  });
+
+  it("renders Singapore language options and translated app chrome", () => {
+    const markup = renderAppShellForTest({ currentView: "history", language: "ms" });
+
+    expect(markup).toContain("English");
+    expect(markup).toContain("中文");
+    expect(markup).toContain("Bahasa Melayu");
+    expect(markup).toContain("தமிழ்");
+    expect(markup).toContain("Papan pemuka");
+    expect(markup).toContain("Sejarah tersimpan");
+    expect(markup).toContain("Segar semula data tersimpan");
+  });
+
+  it("uses neutral translated dashboard copy when no display name is available", () => {
+    const markup = renderUserDashboardMarkup(undefined, {
+      keystrokeCount: 0,
+      flightTimeMedianMs: null,
+      mouseMovementCount: 0,
+      mouseSpeedMean: null,
+      mousePauseCount: 0,
+      clickRatePerMin: 0,
+      updatedAt: null,
+      captureStatus: "starting",
+    }, "there", "zh");
+
+    expect(markup).toContain("这里是已保存的汇总数据。");
+    expect(markup).not.toContain("there，这里");
+  });
+
   it("renders a raw aggregate dashboard without derived UI values", () => {
     const latestVector = {
       user_id: "usr_local_001",

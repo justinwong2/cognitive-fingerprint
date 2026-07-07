@@ -1,21 +1,21 @@
 :root {
   color: var(--text);
   background: var(--app-bg);
-  --accent: #2f7c68;
-  --accent-strong: #24473b;
+  --accent: #2563d8;
+  --accent-strong: #173b87;
   --accent-contrast: #ffffff;
-  --app-bg: #f3f6f4;
-  --border: #d9e1dc;
-  --border-strong: #c8d3cd;
-  --chart-guide: #e3e9e5;
-  --heading: #111827;
-  --muted: #60736a;
-  --shadow: 0 12px 28px rgb(27 48 42 / 8%);
+  --app-bg: #f5f7fb;
+  --border: #dbe3f2;
+  --border-strong: #c5d2ea;
+  --chart-guide: #e5eaf6;
+  --heading: #101d42;
+  --muted: #64708a;
+  --shadow: 0 12px 28px rgb(16 29 66 / 8%);
   --surface: #ffffff;
   --surface-muted: #fbfcfd;
-  --surface-subtle: #f3f6f4;
-  --text: #1f2933;
-  --text-strong: #17202a;
+  --surface-subtle: #eef4ff;
+  --text: #243047;
+  --text-strong: #16213d;
   font-family:
     Inter,
     ui-sans-serif,
@@ -30,21 +30,21 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --accent: #55b79d;
-  --accent-strong: #7bd0b8;
-  --accent-contrast: #082019;
-  --app-bg: #101816;
-  --border: #2b3d37;
-  --border-strong: #40554d;
-  --chart-guide: #293b35;
-  --heading: #f2f7f4;
-  --muted: #a4b8af;
+  --accent: #38a5ff;
+  --accent-strong: #9ea7ff;
+  --accent-contrast: #06112c;
+  --app-bg: #0f1424;
+  --border: #2b3554;
+  --border-strong: #46547a;
+  --chart-guide: #293453;
+  --heading: #f2f6ff;
+  --muted: #a8b3cc;
   --shadow: 0 16px 32px rgb(0 0 0 / 28%);
-  --surface: #17231f;
-  --surface-muted: #1d2b26;
-  --surface-subtle: #21322c;
-  --text: #d8e4de;
-  --text-strong: #edf6f2;
+  --surface: #151d34;
+  --surface-muted: #1b2642;
+  --surface-subtle: #212d4d;
+  --text: #dbe4f7;
+  --text-strong: #f0f5ff;
 }
 
 * {
@@ -78,6 +78,17 @@ button {
   background: var(--surface);
   overflow: auto;
   padding: 24px;
+}
+
+.sidebar-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.sidebar-brand-copy {
+  min-width: 0;
 }
 
 .sidebar-brand strong {
@@ -155,6 +166,32 @@ button {
   display: flex;
   align-items: center;
   gap: 14px;
+}
+
+.language-select-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.language-select-label select {
+  min-height: 40px;
+  max-width: 180px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-weight: 700;
+  padding: 0 10px;
+}
+
+.language-select-label select:focus-visible {
+  border-color: var(--accent);
+  outline: 3px solid color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .theme-toggle {
@@ -251,7 +288,7 @@ h3 {
   background:
     linear-gradient(
       135deg,
-      color-mix(in srgb, var(--surface-subtle) 82%, transparent),
+      color-mix(in srgb, var(--surface-subtle) 78%, transparent),
       var(--surface)
     ),
     var(--surface);
@@ -776,6 +813,15 @@ dd {
   .operation-status {
     margin-left: 0;
   }
+
+  .language-select-label {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .language-select-label select {
+    width: min(100%, 220px);
+  }
 }
 
 /* Consent gate and brand lockup (from M5 consent flow) */
@@ -800,6 +846,15 @@ dd {
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 12px 24px rgb(29 53 87 / 10%);
+}
+
+.brand-mark-sidebar {
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgb(37 99 216 / 14%);
 }
 
 .brand-mark-hero {

@@ -1,10 +1,12 @@
 import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeatureClient";
 import { type ConsentBridge, mountConsentGate } from "./consent";
+import logoUrl from "./assets/logo.png";
 
 export const desktopRendererToolingStatus = "ready" as const;
 
 type ViewMode = "dashboard" | "history" | "rules" | "developer";
 type ThemeMode = "light" | "dark";
+type LanguageCode = "en" | "zh" | "ms" | "ta";
 
 interface DailyFeatureBridge {
   flushNow: () => Promise<unknown>;
@@ -36,6 +38,7 @@ interface DashboardState {
   displayName: string;
   currentView: ViewMode;
   theme: ThemeMode;
+  language: LanguageCode;
   latestVector?: DailyFeatureVector;
   historyVectors?: DailyFeatureVector[];
   liveStats: LiveStatsSnapshot;
@@ -210,12 +213,212 @@ const HISTORY_VECTORS: readonly DailyFeatureVector[] = [
   ),
 ] as const;
 
-const NAV_ITEMS: readonly { view: ViewMode; label: string; group: string }[] = [
-  { view: "dashboard", label: "Dashboard", group: "Observe" },
-  { view: "history", label: "History", group: "Measure" },
-  { view: "rules", label: "Detection rules", group: "Inspect" },
-  { view: "developer", label: "Developer data", group: "Inspect" },
+const NAV_ITEMS: readonly { view: ViewMode; labelKey: TranslationKey; groupKey: TranslationKey }[] =
+  [
+    { view: "dashboard", labelKey: "navDashboard", groupKey: "groupObserve" },
+    { view: "history", labelKey: "navHistory", groupKey: "groupMeasure" },
+    { view: "rules", labelKey: "navRules", groupKey: "groupInspect" },
+    { view: "developer", labelKey: "navDeveloper", groupKey: "groupInspect" },
+  ] as const;
+
+const LANGUAGE_OPTIONS: readonly { code: LanguageCode; label: string }[] = [
+  { code: "en", label: "English" },
+  { code: "zh", label: "中文" },
+  { code: "ms", label: "Bahasa Melayu" },
+  { code: "ta", label: "தமிழ்" },
 ] as const;
+
+const TRANSLATIONS = {
+  en: {
+    appName: "Cognitive Fingerprint",
+    aggregateViewer: "Aggregate viewer",
+    ariaSections: "Dashboard sections",
+    navDashboard: "Dashboard",
+    navHistory: "History",
+    navRules: "Detection rules",
+    navDeveloper: "Developer data",
+    groupObserve: "Observe",
+    groupMeasure: "Measure",
+    groupInspect: "Inspect",
+    languageLabel: "Language",
+    switchToLight: "Switch to light mode",
+    switchToDark: "Switch to dark mode",
+    trackingLocally: "Tracking locally",
+    currentSession: "Current session",
+    liveAggregateStats: "Live aggregate stats",
+    storedDailyVector: "Stored daily vector",
+    privateDashboard: "Private local dashboard",
+    dashboardGreeting: "Hi {name}, here is the stored aggregate data.",
+    dashboardGreetingAnonymous: "Here is the stored aggregate data.",
+    vectorLoaded: "Vector loaded",
+    noVectorYet: "No vector yet",
+    refreshSavedData: "Refresh saved data",
+    flushNow: "Flush now",
+    dailyFeatureControls: "Daily feature controls",
+    showing: "Showing {view}",
+    savingToday: "Saving today's summary",
+    saveUnavailable: "Save unavailable",
+    loadingSavedData: "Loading saved data",
+    savedDataLoaded: "Saved data loaded",
+    noSavedSummary: "No saved summary yet",
+    savedHistory: "Saved history",
+    historyRawData: "History raw data",
+    storedDailyVectors: "{count} stored daily vectors",
+    loadingDatabaseValues: "Loading database values",
+    noSavedHistoryLoaded: "No saved history loaded",
+    savedHistoryLoaded: "Saved history loaded",
+    noSavedHistoryYet: "No saved history yet",
+    noStoredVectorLoaded: "No stored vector loaded",
+    trackingUnavailable: "Tracking unavailable",
+    startingTracker: "Starting tracker",
+    waitingForActivity: "Waiting for activity",
+    updatingLive: "Updating live",
+    nativeInputWarning:
+      "Native input tracking did not start. Rebuild or reinstall uiohook-napi, then restart the desktop app.",
+  },
+  zh: {
+    appName: "Cognitive Fingerprint",
+    aggregateViewer: "汇总数据查看器",
+    ariaSections: "仪表板区域",
+    navDashboard: "仪表板",
+    navHistory: "历史记录",
+    navRules: "检测规则",
+    navDeveloper: "开发者数据",
+    groupObserve: "观察",
+    groupMeasure: "测量",
+    groupInspect: "检查",
+    languageLabel: "语言",
+    switchToLight: "切换到浅色模式",
+    switchToDark: "切换到深色模式",
+    trackingLocally: "正在本机追踪",
+    currentSession: "当前会话",
+    liveAggregateStats: "实时汇总统计",
+    storedDailyVector: "已保存的每日向量",
+    privateDashboard: "私人本机仪表板",
+    dashboardGreeting: "{name}，这里是已保存的汇总数据。",
+    dashboardGreetingAnonymous: "这里是已保存的汇总数据。",
+    vectorLoaded: "向量已载入",
+    noVectorYet: "还没有向量",
+    refreshSavedData: "刷新已保存数据",
+    flushNow: "立即保存",
+    dailyFeatureControls: "每日特征控制",
+    showing: "正在显示{view}",
+    savingToday: "正在保存今天的摘要",
+    saveUnavailable: "无法保存",
+    loadingSavedData: "正在加载已保存数据",
+    savedDataLoaded: "已保存数据已载入",
+    noSavedSummary: "还没有已保存摘要",
+    savedHistory: "已保存历史",
+    historyRawData: "历史原始数据",
+    storedDailyVectors: "{count} 条已保存每日向量",
+    loadingDatabaseValues: "正在加载数据库数据",
+    noSavedHistoryLoaded: "未载入已保存历史",
+    savedHistoryLoaded: "已保存历史已载入",
+    noSavedHistoryYet: "还没有已保存历史",
+    noStoredVectorLoaded: "未载入已保存向量",
+    trackingUnavailable: "追踪不可用",
+    startingTracker: "正在启动追踪器",
+    waitingForActivity: "等待活动",
+    updatingLive: "正在实时更新",
+    nativeInputWarning: "原生输入追踪未启动。请重建或重新安装 uiohook-napi，然后重启桌面应用。",
+  },
+  ms: {
+    appName: "Cognitive Fingerprint",
+    aggregateViewer: "Paparan agregat",
+    ariaSections: "Bahagian papan pemuka",
+    navDashboard: "Papan pemuka",
+    navHistory: "Sejarah",
+    navRules: "Peraturan pengesanan",
+    navDeveloper: "Data pembangun",
+    groupObserve: "Pantau",
+    groupMeasure: "Ukur",
+    groupInspect: "Semak",
+    languageLabel: "Bahasa",
+    switchToLight: "Tukar ke mod cerah",
+    switchToDark: "Tukar ke mod gelap",
+    trackingLocally: "Menjejak secara setempat",
+    currentSession: "Sesi semasa",
+    liveAggregateStats: "Statistik agregat langsung",
+    storedDailyVector: "Vektor harian tersimpan",
+    privateDashboard: "Papan pemuka setempat peribadi",
+    dashboardGreeting: "Hai {name}, ini data agregat yang disimpan.",
+    dashboardGreetingAnonymous: "Ini data agregat yang disimpan.",
+    vectorLoaded: "Vektor dimuatkan",
+    noVectorYet: "Belum ada vektor",
+    refreshSavedData: "Segar semula data tersimpan",
+    flushNow: "Simpan sekarang",
+    dailyFeatureControls: "Kawalan ciri harian",
+    showing: "Memaparkan {view}",
+    savingToday: "Menyimpan ringkasan hari ini",
+    saveUnavailable: "Simpan tidak tersedia",
+    loadingSavedData: "Memuatkan data tersimpan",
+    savedDataLoaded: "Data tersimpan dimuatkan",
+    noSavedSummary: "Belum ada ringkasan tersimpan",
+    savedHistory: "Sejarah tersimpan",
+    historyRawData: "Data mentah sejarah",
+    storedDailyVectors: "{count} vektor harian tersimpan",
+    loadingDatabaseValues: "Memuatkan nilai pangkalan data",
+    noSavedHistoryLoaded: "Tiada sejarah tersimpan dimuatkan",
+    savedHistoryLoaded: "Sejarah tersimpan dimuatkan",
+    noSavedHistoryYet: "Belum ada sejarah tersimpan",
+    noStoredVectorLoaded: "Tiada vektor tersimpan dimuatkan",
+    trackingUnavailable: "Penjejakan tidak tersedia",
+    startingTracker: "Memulakan penjejak",
+    waitingForActivity: "Menunggu aktiviti",
+    updatingLive: "Mengemas kini langsung",
+    nativeInputWarning:
+      "Penjejakan input natif tidak bermula. Bina semula atau pasang semula uiohook-napi, kemudian mulakan semula aplikasi desktop.",
+  },
+  ta: {
+    appName: "Cognitive Fingerprint",
+    aggregateViewer: "தொகுப்பு தரவு பார்வை",
+    ariaSections: "டாஷ்போர்டு பகுதிகள்",
+    navDashboard: "டாஷ்போர்டு",
+    navHistory: "வரலாறு",
+    navRules: "கண்டறிதல் விதிகள்",
+    navDeveloper: "டெவலப்பர் தரவு",
+    groupObserve: "கவனிப்பு",
+    groupMeasure: "அளவீடு",
+    groupInspect: "ஆய்வு",
+    languageLabel: "மொழி",
+    switchToLight: "ஒளி முறைக்கு மாற்று",
+    switchToDark: "இருள் முறைக்கு மாற்று",
+    trackingLocally: "உள்ளூரில் கண்காணிக்கிறது",
+    currentSession: "தற்போதைய அமர்வு",
+    liveAggregateStats: "நேரடி தொகுப்பு புள்ளிவிவரங்கள்",
+    storedDailyVector: "சேமித்த தினசரி வெக்டர்",
+    privateDashboard: "தனிப்பட்ட உள்ளூர் டாஷ்போர்டு",
+    dashboardGreeting: "வணக்கம் {name}, இங்கு சேமித்த தொகுப்பு தரவு உள்ளது.",
+    dashboardGreetingAnonymous: "இங்கு சேமித்த தொகுப்பு தரவு உள்ளது.",
+    vectorLoaded: "வெக்டர் ஏற்றப்பட்டது",
+    noVectorYet: "இன்னும் வெக்டர் இல்லை",
+    refreshSavedData: "சேமித்த தரவை புதுப்பி",
+    flushNow: "இப்போது சேமி",
+    dailyFeatureControls: "தினசரி அம்ச கட்டுப்பாடுகள்",
+    showing: "{view} காட்டப்படுகிறது",
+    savingToday: "இன்றைய சுருக்கம் சேமிக்கப்படுகிறது",
+    saveUnavailable: "சேமிப்பு கிடைக்கவில்லை",
+    loadingSavedData: "சேமித்த தரவு ஏற்றப்படுகிறது",
+    savedDataLoaded: "சேமித்த தரவு ஏற்றப்பட்டது",
+    noSavedSummary: "சேமித்த சுருக்கம் இன்னும் இல்லை",
+    savedHistory: "சேமித்த வரலாறு",
+    historyRawData: "வரலாற்று மூல தரவு",
+    storedDailyVectors: "{count} சேமித்த தினசரி வெக்டர்கள்",
+    loadingDatabaseValues: "தரவுத்தள மதிப்புகள் ஏற்றப்படுகின்றன",
+    noSavedHistoryLoaded: "சேமித்த வரலாறு ஏற்றப்படவில்லை",
+    savedHistoryLoaded: "சேமித்த வரலாறு ஏற்றப்பட்டது",
+    noSavedHistoryYet: "சேமித்த வரலாறு இன்னும் இல்லை",
+    noStoredVectorLoaded: "சேமித்த வெக்டர் ஏற்றப்படவில்லை",
+    trackingUnavailable: "கண்காணிப்பு கிடைக்கவில்லை",
+    startingTracker: "கண்காணிப்பி தொடங்குகிறது",
+    waitingForActivity: "செயல்பாட்டுக்காக காத்திருக்கிறது",
+    updatingLive: "நேரடியாக புதுப்பிக்கிறது",
+    nativeInputWarning:
+      "உள்ளூர் உள்ளீடு கண்காணிப்பு தொடங்கவில்லை. uiohook-napi-ஐ மீண்டும் கட்டமைக்கவும் அல்லது நிறுவவும், பின்னர் டெஸ்க்டாப் பயன்பாட்டை மீண்டும் தொடங்கவும்.",
+  },
+} as const;
+
+type TranslationKey = keyof (typeof TRANSLATIONS)["en"];
 
 const DETECTION_CONFIG_REFERENCE = "api/config/detection.yaml";
 const DETECTION_ALERT_REFERENCE = "api/app/notifications/alerting.py";
@@ -346,20 +549,23 @@ function createHistoryVector(
   };
 }
 
-export function getRuntimeStatusText(): string {
-  return "Tracking locally";
+export function getRuntimeStatusText(language: LanguageCode = "en"): string {
+  return t(language, "trackingLocally");
 }
 
 export function getNextTheme(theme: ThemeMode): ThemeMode {
   return theme === "light" ? "dark" : "light";
 }
 
-export function renderDailyFeatureMarkup(vector: DailyFeatureVector): string {
+export function renderDailyFeatureMarkup(
+  vector: DailyFeatureVector,
+  language: LanguageCode = "en",
+): string {
   return `
     <section class="panel latest-vector" aria-labelledby="latest-vector-title">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">Stored daily vector</p>
+          <p class="eyebrow">${t(language, "storedDailyVector")}</p>
           <h2 id="latest-vector-title">${escapeHtml(vector.date)}</h2>
         </div>
       </div>
@@ -370,18 +576,21 @@ export function renderDailyFeatureMarkup(vector: DailyFeatureVector): string {
   `;
 }
 
-export function renderLiveStatsMarkup(stats: LiveStatsSnapshot): string {
+export function renderLiveStatsMarkup(
+  stats: LiveStatsSnapshot,
+  language: LanguageCode = "en",
+): string {
   return `
     <div class="section-heading">
       <div>
-        <p class="eyebrow">Current session</p>
-        <h2 id="live-stats-title">Live aggregate stats</h2>
+        <p class="eyebrow">${t(language, "currentSession")}</p>
+        <h2 id="live-stats-title">${t(language, "liveAggregateStats")}</h2>
       </div>
-      <p class="status">${getLiveStatsStatusText(stats)}</p>
+      <p class="status">${getLiveStatsStatusText(stats, language)}</p>
     </div>
     ${
       stats.captureStatus === "failed"
-        ? '<p class="warning-note">Native input tracking did not start. Rebuild or reinstall uiohook-napi, then restart the desktop app.</p>'
+        ? `<p class="warning-note">${t(language, "nativeInputWarning")}</p>`
         : ""
     }
     <div class="live-stats-grid">
@@ -401,25 +610,30 @@ export function renderUserDashboardMarkup(
   vector: DailyFeatureVector | undefined,
   stats: LiveStatsSnapshot,
   displayName = "there",
+  language: LanguageCode = "en",
 ): string {
   return `
     <section class="dashboard-stack dashboard-stack-compact" aria-labelledby="dashboard-title">
       <section class="hero-panel hero-panel-compact">
         <div>
-          <p class="eyebrow">Private local dashboard</p>
-          <h1 id="dashboard-title">Hi ${escapeHtml(displayName)}, here is the stored aggregate data.</h1>
+          <p class="eyebrow">${t(language, "privateDashboard")}</p>
+          <h1 id="dashboard-title">${renderDashboardGreeting(displayName, language)}</h1>
         </div>
         <div class="hero-status" data-hero-status>
-          ${renderHeroStatus(vector, stats)}
+          ${renderHeroStatus(vector, stats, language)}
         </div>
       </section>
 
       <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
-        ${renderLiveStatsMarkup(stats)}
+        ${renderLiveStatsMarkup(stats, language)}
       </section>
 
       <div class="dashboard-content" data-dashboard-content>
-        ${vector ? renderDailyFeatureMarkup(vector) : renderEmptyState("No stored vector loaded")}
+        ${
+          vector
+            ? renderDailyFeatureMarkup(vector, language)
+            : renderEmptyState(t(language, "noStoredVectorLoaded"))
+        }
       </div>
     </section>
   `;
@@ -430,6 +644,7 @@ export function renderAppShellForTest(overrides: Partial<DashboardState> = {}): 
     displayName: "there",
     currentView: "dashboard",
     theme: "dark",
+    language: "en",
     liveStats: EMPTY_LIVE_STATS,
     operationStatus: "Waiting for API data",
     ...overrides,
@@ -480,8 +695,9 @@ export function renderDashboard(root: HTMLElement): void {
     displayName: getProfileDisplayName(),
     currentView: "dashboard",
     theme: getStoredTheme(),
+    language: getStoredLanguage(),
     liveStats: EMPTY_LIVE_STATS,
-    operationStatus: "Waiting for API data",
+    operationStatus: t(getStoredLanguage(), "loadingSavedData"),
     historyVectors: getDailyFeatureBridge() ? undefined : [...HISTORY_VECTORS],
   };
 
@@ -503,36 +719,56 @@ export function renderDashboard(root: HTMLElement): void {
 function renderHeroStatus(
   vector: DailyFeatureVector | undefined,
   stats: LiveStatsSnapshot,
+  language: LanguageCode,
 ): string {
   return `
-    <span>${getLiveStatsStatusText(stats)}</span>
-    <strong>${vector ? "Vector loaded" : "No vector yet"}</strong>
+    <span>${getLiveStatsStatusText(stats, language)}</span>
+    <strong>${vector ? t(language, "vectorLoaded") : t(language, "noVectorYet")}</strong>
   `;
 }
 
 function renderShell(state: DashboardState): string {
   return `
     <main class="app-frame">
-      <aside class="app-sidebar" aria-label="Dashboard sections">
+      <aside class="app-sidebar" aria-label="${t(state.language, "ariaSections")}">
         <div class="sidebar-brand">
-          <p class="eyebrow">Cognitive Fingerprint</p>
-          <strong>Aggregate viewer</strong>
+          <img class="brand-mark brand-mark-sidebar" src="${logoUrl}" alt="" />
+          <div class="sidebar-brand-copy">
+            <p class="eyebrow">${t(state.language, "appName")}</p>
+            <strong>${t(state.language, "aggregateViewer")}</strong>
+          </div>
         </div>
-        ${renderSidebarNav(state.currentView)}
+        ${renderSidebarNav(state.currentView, state.language)}
       </aside>
 
       <section class="app-main app-main-${state.currentView}">
         <header class="app-topbar" aria-labelledby="app-title">
           <div>
-            <p class="eyebrow">${getViewGroup(state.currentView)}</p>
-            <h1 id="app-title">${getViewTitle(state.currentView)}</h1>
+            <p class="eyebrow">${getViewGroup(state.currentView, state.language)}</p>
+            <h1 id="app-title">${getViewTitle(state.currentView, state.language)}</h1>
           </div>
           <div class="topbar-actions">
+            <label class="language-select-label">
+              <span>${t(state.language, "languageLabel")}</span>
+              <select data-language-select>
+                ${LANGUAGE_OPTIONS.map(
+                  (option) => `
+                    <option value="${option.code}" ${
+                      option.code === state.language ? "selected" : ""
+                    }>${option.label}</option>
+                  `,
+                ).join("")}
+              </select>
+            </label>
             <button class="theme-toggle" type="button" aria-pressed="${state.theme === "dark"}" data-theme-toggle>
               <span aria-hidden="true">${state.theme === "dark" ? "&#9728;" : "&#9790;"}</span>
-              <span class="sr-only">${state.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}</span>
+              <span class="sr-only">${
+                state.theme === "dark"
+                  ? t(state.language, "switchToLight")
+                  : t(state.language, "switchToDark")
+              }</span>
             </button>
-            <p class="status">${getRuntimeStatusText()}</p>
+            <p class="status">${getRuntimeStatusText(state.language)}</p>
           </div>
         </header>
 
@@ -546,30 +782,38 @@ function renderShell(state: DashboardState): string {
 
 function renderToolbar(state: DashboardState): string {
   return `
-    <section class="toolbar" aria-label="Daily feature controls">
+    <section class="toolbar" aria-label="${t(state.language, "dailyFeatureControls")}">
       ${
         state.currentView === "developer"
-          ? '<button class="primary-action" type="button" data-flush-now>Flush now</button>'
+          ? `<button class="primary-action" type="button" data-flush-now>${t(
+              state.language,
+              "flushNow",
+            )}</button>`
           : ""
       }
-      <button class="secondary-action" type="button" data-refresh-latest>Refresh saved data</button>
+      <button class="secondary-action" type="button" data-refresh-latest>${t(
+        state.language,
+        "refreshSavedData",
+      )}</button>
       <p class="operation-status" data-operation-status>${escapeHtml(state.operationStatus)}</p>
     </section>
   `;
 }
 
-function renderSidebarNav(activeView: ViewMode): string {
+function renderSidebarNav(activeView: ViewMode, language: LanguageCode): string {
   let lastGroup = "";
   return `
     <nav class="sidebar-nav">
       ${NAV_ITEMS.map((item) => {
         const groupLabel =
-          item.group === lastGroup ? "" : `<p class="sidebar-group">${escapeHtml(item.group)}</p>`;
-        lastGroup = item.group;
+          item.groupKey === lastGroup
+            ? ""
+            : `<p class="sidebar-group">${t(language, item.groupKey)}</p>`;
+        lastGroup = item.groupKey;
         return `
           ${groupLabel}
           <button class="sidebar-item ${activeView === item.view ? "sidebar-item-active" : ""}" type="button" data-view="${item.view}">
-            ${escapeHtml(item.label)}
+            ${t(language, item.labelKey)}
           </button>
         `;
       }).join("")}
@@ -583,15 +827,21 @@ function renderActiveView(state: DashboardState): string {
       <section class="panel history-panel" aria-labelledby="history-raw-title">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Saved history</p>
-            <h2 id="history-raw-title">History raw data</h2>
+            <p class="eyebrow">${t(state.language, "savedHistory")}</p>
+            <h2 id="history-raw-title">${t(state.language, "historyRawData")}</h2>
           </div>
-          <p class="panel-note">${state.historyVectors ? `${state.historyVectors.length} stored daily vectors` : "Loading database values"}</p>
+          <p class="panel-note">${
+            state.historyVectors
+              ? t(state.language, "storedDailyVectors", {
+                  count: state.historyVectors.length.toString(),
+                })
+              : t(state.language, "loadingDatabaseValues")
+          }</p>
         </div>
         ${
           state.historyVectors && state.historyVectors.length > 0
             ? renderHistoryRawData(state.historyVectors)
-            : renderEmptyState("No saved history loaded")
+            : renderEmptyState(t(state.language, "noSavedHistoryLoaded"))
         }
       </section>
     `;
@@ -605,17 +855,26 @@ function renderActiveView(state: DashboardState): string {
     return renderDeveloperView(state);
   }
 
-  return renderUserDashboardMarkup(state.latestVector, state.liveStats, state.displayName);
+  return renderUserDashboardMarkup(
+    state.latestVector,
+    state.liveStats,
+    state.displayName,
+    state.language,
+  );
 }
 
 function renderDeveloperView(state: DashboardState): string {
   return `
     <section class="developer-layout">
       <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
-        ${renderLiveStatsMarkup(state.liveStats)}
+        ${renderLiveStatsMarkup(state.liveStats, state.language)}
       </section>
       <div class="dashboard-content" data-dashboard-content>
-        ${state.latestVector ? renderDailyFeatureMarkup(state.latestVector) : renderEmptyState("No stored vector loaded")}
+        ${
+          state.latestVector
+            ? renderDailyFeatureMarkup(state.latestVector, state.language)
+            : renderEmptyState(t(state.language, "noStoredVectorLoaded"))
+        }
       </div>
     </section>
   `;
@@ -627,7 +886,9 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
       const view = button.dataset.view;
       if (isViewMode(view)) {
         state.currentView = view;
-        state.operationStatus = `Showing ${getViewTitle(view).toLowerCase()}`;
+        state.operationStatus = t(state.language, "showing", {
+          view: getViewTitle(view, state.language).toLowerCase(),
+        });
         render();
         if (view === "history") {
           void loadHistoryVectors(state, render);
@@ -640,6 +901,16 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   const flushButton = root.querySelector<HTMLButtonElement>("[data-flush-now]");
   const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh-latest]");
   const themeButton = root.querySelector<HTMLButtonElement>("[data-theme-toggle]");
+  const languageSelect = root.querySelector<HTMLSelectElement>("[data-language-select]");
+
+  languageSelect?.addEventListener("change", () => {
+    if (!isLanguageCode(languageSelect.value)) {
+      return;
+    }
+    state.language = languageSelect.value;
+    storeLanguage(state.language);
+    render();
+  });
 
   themeButton?.addEventListener("click", () => {
     state.theme = getNextTheme(state.theme);
@@ -649,14 +920,14 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
 
   flushButton?.addEventListener("click", () => {
     void (async () => {
-      state.operationStatus = "Saving today's summary";
+      state.operationStatus = t(state.language, "savingToday");
       render();
       try {
         await bridge?.flushNow();
         await loadLatestVector(state, render);
         await loadHistoryVectors(state, render);
       } catch (error) {
-        state.operationStatus = formatOperationError("Save unavailable", error);
+        state.operationStatus = formatOperationError(t(state.language, "saveUnavailable"), error);
         render();
       }
     })();
@@ -675,12 +946,12 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
 function updateDynamicPanels(root: HTMLElement, state: DashboardState): void {
   const heroStatus = root.querySelector<HTMLElement>("[data-hero-status]");
   if (heroStatus) {
-    heroStatus.innerHTML = renderHeroStatus(state.latestVector, state.liveStats);
+    heroStatus.innerHTML = renderHeroStatus(state.latestVector, state.liveStats, state.language);
   }
 
   const liveStatsPanel = root.querySelector<HTMLElement>("[data-live-stats-panel]");
   if (liveStatsPanel) {
-    liveStatsPanel.innerHTML = renderLiveStatsMarkup(state.liveStats);
+    liveStatsPanel.innerHTML = renderLiveStatsMarkup(state.liveStats, state.language);
   }
 }
 
@@ -690,16 +961,16 @@ async function loadLatestVector(state: DashboardState, render: () => void): Prom
     return;
   }
 
-  state.operationStatus = "Loading saved data";
+  state.operationStatus = t(state.language, "loadingSavedData");
   render();
 
   try {
     const readback = await bridge.fetchLatestDailyFeature();
     state.latestVector = readback.daily_feature;
-    state.operationStatus = "Saved data loaded";
+    state.operationStatus = t(state.language, "savedDataLoaded");
   } catch {
     state.latestVector = undefined;
-    state.operationStatus = "No saved summary yet";
+    state.operationStatus = t(state.language, "noSavedSummary");
   }
 
   render();
@@ -715,13 +986,13 @@ async function loadHistoryVectors(state: DashboardState, render: () => void): Pr
     const readback = await bridge.fetchDailyFeatureHistory();
     state.historyVectors = readback.daily_features;
     if (state.currentView === "history") {
-      state.operationStatus = "Saved history loaded";
+      state.operationStatus = t(state.language, "savedHistoryLoaded");
       render();
     }
   } catch {
     state.historyVectors = [];
     if (state.currentView === "history") {
-      state.operationStatus = "No saved history yet";
+      state.operationStatus = t(state.language, "noSavedHistoryYet");
       render();
     }
   }
@@ -1107,10 +1378,10 @@ function renderLiveMetric(label: string, value: string): string {
 
 function getProfileDisplayName(): string {
   if (typeof window === "undefined") {
-    return "there";
+    return "";
   }
 
-  return window.cognitiveFingerprint?.profile?.displayName ?? "there";
+  return window.cognitiveFingerprint?.profile?.displayName ?? "";
 }
 
 function getStoredTheme(): ThemeMode {
@@ -1124,6 +1395,21 @@ function getStoredTheme(): ThemeMode {
 function storeTheme(theme: ThemeMode): void {
   if (typeof window !== "undefined") {
     window.localStorage.setItem("cognitive-fingerprint-theme", theme);
+  }
+}
+
+function getStoredLanguage(): LanguageCode {
+  if (typeof window === "undefined") {
+    return "en";
+  }
+
+  const storedLanguage = window.localStorage.getItem("cognitive-fingerprint-language");
+  return isLanguageCode(storedLanguage) ? storedLanguage : "en";
+}
+
+function storeLanguage(language: LanguageCode): void {
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem("cognitive-fingerprint-language", language);
   }
 }
 
@@ -1171,21 +1457,26 @@ function isViewMode(view: string | undefined): view is ViewMode {
   return view === "dashboard" || view === "history" || view === "rules" || view === "developer";
 }
 
-function getViewTitle(view: ViewMode): string {
-  if (view === "history") {
-    return "History";
-  }
-  if (view === "rules") {
-    return "Detection rules";
-  }
-  if (view === "developer") {
-    return "Developer data";
-  }
-  return "Dashboard";
+function isLanguageCode(value: string | null): value is LanguageCode {
+  return value === "en" || value === "zh" || value === "ms" || value === "ta";
 }
 
-function getViewGroup(view: ViewMode): string {
-  return NAV_ITEMS.find((item) => item.view === view)?.group ?? "Observe";
+function getViewTitle(view: ViewMode, language: LanguageCode): string {
+  if (view === "history") {
+    return t(language, "navHistory");
+  }
+  if (view === "rules") {
+    return t(language, "navRules");
+  }
+  if (view === "developer") {
+    return t(language, "navDeveloper");
+  }
+  return t(language, "navDashboard");
+}
+
+function getViewGroup(view: ViewMode, language: LanguageCode): string {
+  const groupKey = NAV_ITEMS.find((item) => item.view === view)?.groupKey ?? "groupObserve";
+  return t(language, groupKey);
 }
 
 function formatMetricValue(value: number | undefined, unit: string): string {
@@ -1214,16 +1505,16 @@ function formatShortDate(date: string): string {
   return month && day ? `${month}/${day}` : date;
 }
 
-function getLiveStatsStatusText(stats: LiveStatsSnapshot): string {
+function getLiveStatsStatusText(stats: LiveStatsSnapshot, language: LanguageCode): string {
   if (stats.captureStatus === "failed") {
-    return "Tracking unavailable";
+    return t(language, "trackingUnavailable");
   }
 
   if (stats.captureStatus === "starting") {
-    return "Starting tracker";
+    return t(language, "startingTracker");
   }
 
-  return stats.updatedAt === null ? "Waiting for activity" : "Updating live";
+  return stats.updatedAt === null ? t(language, "waitingForActivity") : t(language, "updatingLive");
 }
 
 function formatOperationError(prefix: string, error: unknown): string {
@@ -1233,6 +1524,27 @@ function formatOperationError(prefix: string, error: unknown): string {
 
 function renderEmptyState(message: string): string {
   return `<section class="empty-state"><p>${escapeHtml(message)}</p></section>`;
+}
+
+function renderDashboardGreeting(displayName: string, language: LanguageCode): string {
+  const trimmedName = displayName.trim();
+  if (!trimmedName || trimmedName.toLowerCase() === "there") {
+    return t(language, "dashboardGreetingAnonymous");
+  }
+
+  return t(language, "dashboardGreeting", { name: escapeHtml(trimmedName) });
+}
+
+function t(
+  language: LanguageCode,
+  key: TranslationKey,
+  replacements: Partial<Record<"count" | "name" | "view", string>> = {},
+): string {
+  let text: string = TRANSLATIONS[language][key] ?? TRANSLATIONS.en[key];
+  for (const [placeholder, value] of Object.entries(replacements)) {
+    text = text.replaceAll(`{${placeholder}}`, value);
+  }
+  return text;
 }
 
 function escapeHtml(value: string): string {
