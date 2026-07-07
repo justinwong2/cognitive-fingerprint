@@ -97,8 +97,7 @@ def _seed_drift(client: TestClient) -> None:
 
 
 @pytest.mark.api
-@pytest.mark.detection
-def test_caregiver_dashboard_renders_after_invite_and_drift(client: TestClient) -> None:
+def test_caregiver_dashboard_renders_after_invite_and_history(client: TestClient) -> None:
     _seed_drift(client)
     token = _invite(client)
 
@@ -107,9 +106,11 @@ def test_caregiver_dashboard_renders_after_invite_and_drift(client: TestClient) 
     assert response.status_code == 200
     body = response.text
     assert "Mum" in body
+    assert "Caregiver check-in" in body
+    assert "Read-only access active" in body
+    assert "Daily steadiness trend" in body
+    assert "Overall steadiness line chart" in body
     assert "not a diagnosis" in body.lower()
-    # Sustained drift → the Tier 2 headline and at least one plain-language signal label.
-    assert "sustained change" in body.lower()
     assert "Typing rhythm" in body or "Mouse steadiness" in body
 
 
@@ -134,7 +135,32 @@ def test_caregiver_dashboard_shows_no_data_state_without_history(client: TestCli
     response = client.get(f"/caregiver/{token}")
 
     assert response.status_code == 200
+    assert "Caregiver check-in" in response.text
     assert "No patterns to show yet" in response.text
+
+
+@pytest.mark.security
+def test_unknown_token_returns_inactive_page(client: TestClient) -> None:
+    response = client.get("/caregiver/definitely-not-a-real-token")
+
+    assert response.status_code == 404
+    assert "isn't active" in response.text
+
+
+@pytest.mark.security
+def test_token_lookup_error_returns_inactive_page(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_store(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("token store unavailable")
+
+    monkeypatch.setattr(caregiver_module, "get_caregiver_access_store", fail_store)
+
+    response = client.get("/caregiver/any-token")
+
+    assert response.status_code == 404
+    assert "isn't active" in response.text
 
 
 @pytest.mark.security
@@ -149,14 +175,6 @@ def test_revoked_link_stops_working(client: TestClient) -> None:
     dead = client.get(f"/caregiver/{token}")
     assert dead.status_code == 404
     assert "isn't active" in dead.text
-
-
-@pytest.mark.security
-def test_unknown_token_returns_inactive_page(client: TestClient) -> None:
-    response = client.get("/caregiver/definitely-not-a-real-token")
-
-    assert response.status_code == 404
-    assert "isn't active" in response.text
 
 
 @pytest.mark.api
