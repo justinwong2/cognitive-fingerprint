@@ -1,8 +1,12 @@
 # Hosted deployment stack for Cognitive Fingerprint.
 #
 # This is the default stack for the current demo: Nginx + FastAPI on EC2,
-# Amazon RDS PostgreSQL via DATABASE_URL, and Amazon SES for email.
+# a self-hosted PostgreSQL container on the same host, and Amazon SES for email.
 # The Windows Electron app is not containerized; it points at API_BASE_URL.
+#
+# Postgres runs as a container reachable only on the internal Docker network
+# (service name `db`), so it is never exposed to the public internet and needs
+# no TLS. Data persists in the `pgdata` named volume on the EC2 host.
 #
 # Usage on the EC2 host:
 #   cp .env.example .env
@@ -12,6 +16,24 @@
 name: cognitive-fingerprint-hosted
 
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cf_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-cognitive_fingerprint}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "pg_isready -U ${POSTGRES_USER:-cf_app} -d ${POSTGRES_DB:-cognitive_fingerprint}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
   api:
     build:
       context: ./api
@@ -46,6 +68,9 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   nginx:
@@ -71,3 +96,6 @@ services:
       retries: 5
       start_period: 5s
     restart: unless-stopped
+
+volumes:
+  pgdata:

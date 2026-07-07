@@ -68,8 +68,8 @@ User-facing dashboard guidance:
   `api/app/notifications/alerting.py` whenever benchmark, tier, or alert-gate
   behavior changes.
 - Technical field names are acceptable in the raw aggregate viewer because it is currently serving product exploration.
-- The current history view uses local sample daily vectors for context and must render raw aggregate field graphs/tables, not derived trend scores.
-- Real history over days, weeks, or months should replace the sample history only when the app has longitudinal saved daily vectors or an API dashboard response to back it.
+- The current history view must render only stored aggregate vectors for the current user, not local sample/static history. Fresh users should see an empty state until saved daily vectors exist.
+- Real history over days, weeks, or months should come from longitudinal saved daily vectors or an API dashboard response.
 
 ## Data Flow
 

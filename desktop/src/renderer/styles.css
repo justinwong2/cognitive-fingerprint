@@ -374,9 +374,18 @@ h3 {
   color: #b87913;
 }
 
+.signal-card-waiting strong {
+  color: var(--muted);
+}
+
 .signal-card-watch .signal-icon {
   background: #fff4db;
   color: #9a640d;
+}
+
+.signal-card-waiting .signal-icon {
+  background: var(--surface-soft);
+  color: var(--muted);
 }
 
 .sparkline {

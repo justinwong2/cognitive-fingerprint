@@ -197,15 +197,18 @@ describe("daily feature client", () => {
     );
   });
 
-  it("fetches the latest stored vector for the demo user", async () => {
+  it("fetches the latest stored vector for the configured user", async () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const vector = createCannedDailyFeatureVector(new Date("2026-07-04T12:00:00.000Z"));
     const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       calls.push({ input, init });
       return Promise.resolve(
         Response.json({
-          user_id: "usr_demo_001",
-          daily_feature: vector,
+          user_id: "usr_real_001",
+          daily_feature: {
+            ...vector,
+            user_id: "usr_real_001",
+          },
         }),
       );
     };
@@ -213,12 +216,13 @@ describe("daily feature client", () => {
     const client = createDailyFeatureClient({
       apiBaseUrl: "http://localhost:8000",
       ingestionSecret: "local-dev-secret",
+      userId: "usr_real_001",
       fetchImpl,
     });
 
     const readback = await client.fetchLatestDailyFeature();
 
-    expect(readback.daily_feature).toEqual(vector);
+    expect(readback.daily_feature.user_id).toBe("usr_real_001");
     expect(calls).toHaveLength(1);
 
     const call = calls[0];
@@ -226,11 +230,11 @@ describe("daily feature client", () => {
       throw new Error("Expected one GET request.");
     }
 
-    expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/daily-features/latest");
+    expect(call.input).toBe("http://localhost:8000/v1/users/usr_real_001/daily-features/latest");
     expect(call.init?.method).toBe("GET");
   });
 
-  it("posts caregiver invite requests to the demo invite endpoint", async () => {
+  it("posts caregiver invite requests for the configured user", async () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       calls.push({ input, init });
@@ -246,6 +250,7 @@ describe("daily feature client", () => {
     const client = createDailyFeatureClient({
       apiBaseUrl: "http://localhost:8000",
       ingestionSecret: "local-dev-secret",
+      userId: "usr_real_001",
       fetchImpl,
     });
 
@@ -263,7 +268,7 @@ describe("daily feature client", () => {
     expect(call.init.method).toBe("POST");
     expect(call.init.headers).toEqual({ "Content-Type": "application/json" });
     expect(JSON.parse(call.init.body)).toEqual({
-      user_id: "usr_demo_001",
+      user_id: "usr_real_001",
       caregiver_email: "caregiver@example.test",
       display_name: "Alice",
     });

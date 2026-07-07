@@ -39,10 +39,10 @@ The renderer should not invent unsupported 0-100 marks. It displays aggregate
 fields returned by the API as raw field names and values, plus current-session
 aggregate stats from the Electron main process.
 
-The history view uses local sample daily vectors for context. It renders raw
-time-series graphs and a raw table for the same aggregate fields as the latest
-stored aggregate. Future history should replace the sample vectors with real
-aggregate daily vectors once enough saved data exists.
+New users start with no stored dashboard or history data. The history view
+renders raw time-series graphs and a raw table only from stored aggregate daily
+vectors for the current user, and shows an empty state until those vectors
+exist.
 
 The detection-rules view mirrors the API's current drift configuration so the
 team can inspect the thresholds that lead to Tier 1/Tier 2 states. These values
