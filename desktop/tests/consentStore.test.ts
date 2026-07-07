@@ -44,7 +44,7 @@ describe("JsonConsentStore", () => {
       display_name: " Alice ",
       age_range: "60_69",
       caregiver: {
-        display_name: " Alice ",
+        display_name: " Mum ",
         email: " caregiver@example.test ",
         relationship: " daughter ",
         sharing_consent: true,

@@ -7,6 +7,7 @@ export const mainWindowOptions = {
   height: 720,
   minWidth: 900,
   minHeight: 600,
+  fullscreen: true,
   title: "Cognitive Fingerprint",
   backgroundColor: "#f6f7f9",
   webPreferences: {
