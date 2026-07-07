@@ -162,6 +162,33 @@ in-app dashboard.
 }
 ```
 
+### DailyFeatureHistoryReadback
+
+Returned by `GET /v1/users/{user_id}/daily-features` for the Electron History
+view. The rows are ordered by `date` ascending and use the same aggregate-only
+`DailyFeatureVector` shape as the latest readback. An empty `daily_features`
+list means no vectors are stored yet.
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "daily_features": [
+    {
+      "user_id": "usr_demo_001",
+      "device_id": "dev_demo_001",
+      "date": "2026-07-04",
+      "schema_version": "2026-07-04",
+      "feature_groups": {},
+      "quality": {
+        "usable_day": true,
+        "session_count": 4,
+        "source": "demo_data"
+      }
+    }
+  ]
+}
+```
+
 ## BaselineStats
 
 Persistence model for personal-baseline detection. The baseline is built from
