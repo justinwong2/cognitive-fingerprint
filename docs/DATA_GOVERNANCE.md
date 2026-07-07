@@ -13,6 +13,7 @@ This document is the source of truth for privacy, consent, storage, logging, ret
 | Baseline statistics | Means, standard deviations, covariance, CUSUM state | API/Postgres | Allowed if tied to pseudonymous user/device id |
 | Alert events | Tier, timestamp, evidence summary, dedup state | API/Postgres, email summary | Avoid diagnostic wording |
 | Caregiver data | Email address, relationship, consent state | API/Postgres | Requires explicit opt-in flow |
+| Account credentials | User email, display name, password hash, bearer session-token hash | API/Postgres | Passwords and raw session tokens are never stored |
 | Operational logs | Request ids, counts, status, errors | Desktop/API logs | Must not include raw text/events or secrets |
 
 ## Data Flow
@@ -54,6 +55,7 @@ Cloud may persist:
 - Alert tier history
 - Caregiver email/contact fields
 - Consent state and audit timestamps
+- User account email/display name, salted password hash, and session-token hashes
 - Alert deduplication and cooldown state
 - Non-sensitive operational metadata
 
@@ -68,6 +70,7 @@ Do not persist, upload, log, email, or expose:
 - Raw mouse coordinate streams
 - Full foreground window titles or document names
 - Secrets, API keys, database URLs, or auth tokens
+- Raw passwords or raw bearer session tokens
 - Diagnostic claims or labels such as "has dementia"
 
 ## Logging And Error Handling

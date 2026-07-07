@@ -135,10 +135,17 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
+| `POST` | `/v1/auth/signup` | None | Create a monitored-person account and bearer session, implemented |
+| `POST` | `/v1/auth/signin` | None | Sign in with email/password and return a bearer session, implemented |
+| `POST` | `/v1/auth/login` | None | Alias for signin, implemented |
+| `POST` | `/v1/auth/signout` | User bearer token | Revoke the presented bearer session, implemented |
+| `GET` | `/v1/auth/me` | User bearer token | Return the current account profile, implemented |
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | Accept daily anonymous feature vectors, implemented |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | Return latest stored daily vector for in-app readback, implemented |
 | `GET` | `/v1/users/{user_id}/self-status` | None in M1 | Return the user's own drift tier and caregiver-sharing disclosure for the desktop self-view / Tier 2 notification, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, planned (route not yet registered; no detection-results persistence exists to back it) |
+| `POST` | `/v1/caregivers/invite` | User bearer token | Mint and email a caregiver magic link for the authenticated user, implemented |
+| `POST` | `/v1/caregivers/revoke` | User bearer token | Soft-revoke caregiver magic links for the authenticated user, implemented |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Register a user's caregiver mapping and consent for the demo, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo, implemented |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat), implemented |

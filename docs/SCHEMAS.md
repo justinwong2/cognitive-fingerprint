@@ -203,6 +203,34 @@ unused/low-usage days do not count toward the baseline.
 Unusable or very low-usage days return `tier_0`, set `recovered_confound` to
 `true`, and do not increase sustained-drift counters.
 
+### daily_detection_results Persistence Shape
+
+Detection verdicts are persisted at ingest time. On every accepted daily vector,
+the API replays the user's stored history through the shipped `drift-detector-v2`
+and upserts one row per `(user_id, date)` into `daily_detection_results` (created
+on API startup with SQLAlchemy metadata, unique `(user_id, date)`). The table
+holds only derived, non-diagnostic aggregates — never raw features or text — so it
+stays within the cloud privacy boundary in `docs/DATA_GOVERNANCE.md`. It backs the
+self-status readback and the (planned) dashboard timeline.
+
+Typed columns:
+
+- `user_id`
+- `date`
+- `detector_name` (e.g. `drift-detector-v2`)
+- `config_hash` (content hash of the frozen `detection.yaml`)
+- `tier` (integer `0` / `1` / `2`)
+- `composite_z`
+- `open_episode_id` (nullable; the sustained-episode anchor for alert dedup)
+- `recovery_reset`
+- `computed_at`
+
+JSON columns (JSONB on Postgres):
+
+- `drifting_feature_groups` (list of plain group names)
+- `feature_group_drift_status` (group name → drifting bool)
+- `per_feature_cusum_levels` (group name → CUSUM level)
+
 ## CaregiverMapping
 
 Persistence model resolving a pseudonymous user to the caregiver who may receive Tier 2
@@ -235,6 +263,37 @@ tokens are indistinguishable to the caller.
 {
   "token_hash": "<sha256 hex of the raw token>",
   "user_id": "usr_demo_001",
+  "created_at": "2026-07-07T00:00:00Z",
+  "expires_at": "2026-08-06T00:00:00Z",
+  "revoked_at": null
+}
+```
+
+## AppUser
+
+Persistence model for monitored-person signup/signin accounts. The API stores only the
+normalized email, display name, pseudonymous `user_id`, and a salted password hash. Raw
+passwords and bearer session tokens are never stored.
+
+```json
+{
+  "user_id": "usr_abc123",
+  "email": "user@example.com",
+  "display_name": "Mum",
+  "password_hash": "pbkdf2_sha256$210000$...",
+  "created_at": "2026-07-07T00:00:00Z"
+}
+```
+
+## AuthSession
+
+Persistence model for user bearer sessions created by signup/signin. Only the SHA-256 hash
+of the raw bearer token is stored. `revoked_at` is set by signout.
+
+```json
+{
+  "token_hash": "<sha256 hex of the raw bearer token>",
+  "user_id": "usr_abc123",
   "created_at": "2026-07-07T00:00:00Z",
   "expires_at": "2026-08-06T00:00:00Z",
   "revoked_at": null

@@ -11,95 +11,217 @@ This repository is currently being bootstrapped from the design documents:
 - `cognitive-fingerprint-design-doc.md`
 - `cognitive-fingerprint-architecture-hackathon.md`
 
-Quality tooling, the API notification path, aggregate ingestion, personal-baseline drift detection, dashboard summaries, and the local reverse-proxy stack have landed. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
+Quality tooling, the API notification path, aggregate ingestion, personal-baseline drift detection, dashboard summaries, and the hosted reverse-proxy stack have landed. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
 
 ## Quick Start
 
 Prerequisite: the desktop app requires Node 22.14.0 or newer. If you use `nvm`, run `nvm use 22.14.0` before installing desktop dependencies.
 
-For the normal local demo flow, run the backend stack in Docker and the Electron
-desktop app on your Windows host:
+The default demo flow is hosted: API + Nginx run on EC2, Postgres is Amazon RDS,
+email is Amazon SES, and the Windows desktop app points at the public API URL.
+
+On the EC2 host:
 
 ```powershell
-docker compose up --build
+Copy-Item .env.example .env
+notepad .env
+docker compose --env-file .env up -d --build
+docker compose --env-file .env ps
 ```
+
+On the Windows desktop machine:
 
 ```powershell
 cd desktop
+Copy-Item .env.example .env
+notepad .env
 npm ci
 npm run dev
 ```
 
-The backend stack reads the root `.env`; the desktop dev process reads
-`desktop/.env`. The local defaults use `local-dev-secret` for ingestion auth.
+The EC2 stack reads the root `.env`; the desktop dev process reads
+`desktop/.env`. `INGESTION_AUTH_SECRET` must be identical in both files.
 
 ## Environment Files
 
 None of the `.env` files are committed (they are gitignored). Copy the tracked
-`*.example` templates and fill them in locally. There are three, each with a
-different owner:
+`*.example` templates and fill them in on the machine that owns each runtime:
 
 | File | Copy from | Who needs it |
 |------|-----------|--------------|
-| `desktop/.env` | `desktop/env.aws.example` (hosted demo) or `desktop/.env.example` (local) | Everyone running the Electron app |
-| `.env` (repo root) | `.env.example` | Only people running the backend stack locally |
-| `deploy/.env.aws` | `deploy/env.api.aws.example` | Only whoever deploys to the AWS host |
+| `.env` (repo root) | `.env.example` | EC2 host running Docker Compose |
+| `desktop/.env` | `desktop/.env.example` or `desktop/env.aws.example` | Windows machine running Electron |
+| `api/.env` | `api/.env.example` | Only if running FastAPI directly without Docker |
 
 The one rule that trips people up: **`INGESTION_AUTH_SECRET` in `desktop/.env`
-must match the secret on whatever API you point at.** If it does not, uploads are
-rejected with `401`.
+must match the secret on the EC2 API host.** If it does not, uploads are rejected
+with `401`.
 
-### Point the desktop app at the hosted AWS demo
+## Set Up Online Hosted API
 
-If you just want to run the Windows app against the shared, already-deployed API,
-you do **not** need Docker, Postgres, or the backend `.env` at all — only
-`desktop/.env`:
+Use this when the API should run online and the Windows desktop app should upload
+to the hosted stack.
+
+On the online host:
 
 ```powershell
-cd desktop
-Copy-Item env.aws.example .env
+cd C:\projects\codex_for_healthcare\src\cognitive-fingerprint
+Copy-Item .env.example .env
 notepad .env
 ```
 
-Set:
+Set at minimum:
 
 ```dotenv
 APP_ENV=demo
-API_BASE_URL=http://3.0.79.164
-INGESTION_AUTH_SECRET=<ask the team for the shared demo secret>
+DATABASE_URL=postgresql+psycopg://cf_app:<password>@<rds-endpoint>:5432/cognitive_fingerprint?sslmode=require
+INGESTION_AUTH_SECRET=<same-long-secret-used-by-desktop>
+API_BASE_URL=https://cognitive-fingerprint.work.gd
+CAREGIVER_BASE_URL=https://cognitive-fingerprint.work.gd
+EMAIL_PROVIDER=ses
+EMAIL_FROM=alerts@cognitive-fingerprint.work.gd
+EMAIL_AWS_REGION=ap-southeast-1
 DEMO_MODE=true
+FEATURE_DEMO_DRIFT=true
 ```
 
-Get the shared `INGESTION_AUTH_SECRET` from a teammate out-of-band (password
-manager or DM) — never paste it into the README, a commit, or a chat channel.
-Then run the app:
+Start or rebuild the hosted stack:
+
+```bash
+docker compose --env-file .env up -d --build
+docker compose --env-file .env ps
+```
+
+Verify it from the Windows machine:
 
 ```powershell
+Invoke-WebRequest -UseBasicParsing https://cognitive-fingerprint.work.gd/health
+```
+
+Expected response includes `"status":"ok"`.
+
+The API also supports account auth endpoints:
+
+```powershell
+$body = @{
+  email = "user@example.com"
+  password = "correct horse battery staple"
+  display_name = "Mum"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "https://cognitive-fingerprint.work.gd/v1/auth/signup" `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+Current desktop note: the backend signup/signin routes exist, but the Electron
+app still starts with the first-run consent/setup screen rather than a dedicated
+login/signup page.
+
+## Set Up Local Windows Desktop
+
+Use this on the Windows machine that runs Electron and captures local aggregate
+features.
+
+```powershell
+cd C:\projects\codex_for_healthcare\src\cognitive-fingerprint\desktop
+Copy-Item .env.example .env
+notepad .env
 npm ci
 npm run dev
 ```
 
-Verify the host is reachable first:
+For the hosted demo path, set `desktop/.env` like:
 
-```powershell
-curl.exe http://3.0.79.164/health   # expect {"status":"ok"}
+```dotenv
+APP_ENV=demo
+API_BASE_URL=https://cognitive-fingerprint.work.gd
+INGESTION_AUTH_SECRET=<same-long-secret-used-by-api>
+DEMO_MODE=true
+FEATURE_SEMANTIC_COHERENCE=false
+LOG_LEVEL=info
 ```
 
-### Point at your own local backend instead
-
-Use the local defaults (`API_BASE_URL=http://localhost:8000` and
-`INGESTION_AUTH_SECRET=local-dev-secret`) in `desktop/.env`, and run the backend
-stack with `docker compose up --build` as shown above.
-
-If you are actively developing the API with hot reload instead of running the API
-container, start only Postgres in Docker and run Uvicorn locally:
+For a local API instead, set `API_BASE_URL=http://127.0.0.1:8000` and run the API
+locally:
 
 ```powershell
-docker compose up -d postgres
-cd api
-$env:DATABASE_URL="postgresql+psycopg://cf_user:cf_password@localhost:5432/cognitive_fingerprint"
-$env:INGESTION_AUTH_SECRET="local-dev-secret"
+cd C:\projects\codex_for_healthcare\src\cognitive-fingerprint\api
+Copy-Item .env.example .env
+notepad .env
+uv sync --extra dev
 uv run uvicorn app.main:app --reload
+```
+
+On first launch, the desktop app should show the consent/setup screen. Capture,
+upload, and self-status polling start only after consent is granted.
+
+## Reset Local Data And Start New Tracking
+
+Stop the desktop app first: close the Electron window/tray and stop
+`npm run dev`.
+
+Then remove the local Electron state:
+
+```powershell
+$userData = Join-Path $env:APPDATA "cognitive-fingerprint-desktop"
+
+Remove-Item -LiteralPath (Join-Path $userData "consent") -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $userData "day-state") -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $userData "identity") -Recurse -Force -ErrorAction SilentlyContinue
+
+Get-ChildItem -Force $userData
+```
+
+This resets:
+
+- first-run consent/setup state
+- local closed-session daily rollups
+- generated local device id
+
+Restart tracking:
+
+```powershell
+cd C:\projects\codex_for_healthcare\src\cognitive-fingerprint\desktop
+npm run dev
+```
+
+The first-run setup screen should appear again and the app will create a fresh
+device id after consent.
+
+Cloud data is separate. If the desktop already uploaded rows to the hosted API,
+deleting local `day-state` does not delete the hosted Postgres rows for that
+`user_id`; those require a database cleanup or a future reset endpoint.
+
+## Hosted Verification
+
+Verify the public API from Windows:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://cognitive-fingerprint.work.gd/health
+```
+
+Verify the API container is using RDS on EC2 without printing the password:
+
+```bash
+docker compose --env-file .env exec api python -c "from app.config import Settings; s=Settings(); print(s.app_env); print(s.database_url.split('@')[-1])"
+```
+
+Verify data table counts in RDS:
+
+```bash
+docker compose --env-file .env exec api python -c "from app.config import Settings; from app.db.session import create_database; from sqlalchemy import text; db=create_database(Settings().database_url); s=db.session_factory(); print(s.execute(text('select count(*) from daily_feature_vectors')).scalar()); print(s.execute(text('select count(*) from caregiver_mappings')).scalar()); print(s.execute(text('select count(*) from caregiver_access_tokens')).scalar()); print(s.execute(text('select count(*) from alert_events')).scalar())"
+```
+
+Seed synthetic demo history into the hosted API/RDS path:
+
+```powershell
+cd api
+$env:API_BASE_URL="https://cognitive-fingerprint.work.gd"
+$env:INGESTION_AUTH_SECRET="<same-secret-as-ec2-and-desktop>"
+uv run python -m app.synthetic seed-demo
 ```
 
 Install and verify each subproject independently:
@@ -121,19 +243,11 @@ npm run dev
 npm run check
 ```
 
-From the repo root, run the combined local quality gate:
+From the repo root, run the combined quality gate:
 
 ```bash
 bash ./scripts/check.sh
 ```
-
-Run the single-host local stack through Nginx:
-
-```bash
-docker compose up --build
-```
-
-The API is exposed at `http://localhost:8000`; Mailpit is available at `http://localhost:8025`.
 
 Install the Git pre-commit hooks:
 
@@ -142,7 +256,7 @@ uvx pre-commit install
 uvx pre-commit run --all-files
 ```
 
-For repeat local checks after dependencies are installed:
+For repeat checks after dependencies are installed:
 
 ```bash
 bash ./scripts/check.sh --skip-install
@@ -151,22 +265,25 @@ bash ./scripts/check.sh --skip-install
 ## Manual Testing
 
 Use this flow when validating the app end to end after UI, API, email, consent,
-or notification changes. The normal local stack is Docker for the backend and
-Mailpit, plus Electron running directly on Windows.
+or notification changes. The runtime path should remain hosted:
 
-### 1. Start or rebuild the backend stack
+```text
+Windows Electron -> https://cognitive-fingerprint.work.gd -> EC2 API -> RDS/SES
+```
 
-From the repo root:
+### 1. Start or rebuild the EC2 stack
 
-```powershell
-docker compose up -d --build
+On EC2:
+
+```bash
+docker compose --env-file .env up -d --build
 docker compose ps
 ```
 
 Check the API through Nginx:
 
-```powershell
-curl.exe http://localhost:8000/health
+```bash
+curl https://cognitive-fingerprint.work.gd/health
 ```
 
 Expected result:
@@ -180,13 +297,13 @@ templates from `api/emails/src/`, rebuild the API container before testing. The
 Docker image copies `api/app` at build time; it does not live-mount template
 files.
 
-```powershell
-docker compose up -d --build api
+```bash
+docker compose --env-file .env up -d --build api
 ```
 
 ### 2. Start Electron
 
-In a second terminal:
+On Windows:
 
 ```powershell
 cd desktop
@@ -207,33 +324,24 @@ Keep the privacy boundary in mind while testing: the renderer may show aggregate
 counts and medians, but it must not show raw key sequences, typed text, or raw
 mouse coordinates.
 
-### 3. Test Mailpit emails
+### 3. Test SES emails
 
-Open Mailpit:
-
-```text
-http://localhost:8025
-```
-
-Old emails do not update after template changes. Send a new email after every
-template rebuild, and inspect the newest message in Mailpit.
-
-Make sure demo mode is enabled in the root `.env` before using the demo email
-endpoints:
+Make sure demo mode and SES are enabled in the EC2 `.env` before using the demo
+email endpoints:
 
 ```dotenv
 DEMO_MODE=true
 FEATURE_DEMO_DRIFT=true
-EMAIL_PROVIDER=mailpit
-EMAIL_SMTP_HOST=mailpit
-EMAIL_SMTP_PORT=1025
-CAREGIVER_BASE_URL=http://localhost:8000
+EMAIL_PROVIDER=ses
+EMAIL_FROM=alerts@cognitive-fingerprint.work.gd
+EMAIL_AWS_REGION=ap-southeast-1
+CAREGIVER_BASE_URL=https://cognitive-fingerprint.work.gd
 ```
 
 After changing `.env`, restart the API container:
 
-```powershell
-docker compose up -d --build api
+```bash
+docker compose --env-file .env up -d --build api
 ```
 
 Send a caregiver magic-link invite:
@@ -246,12 +354,12 @@ $body = @{
 
 Invoke-RestMethod `
   -Method Post `
-  -Uri "http://localhost:8000/v1/demo/invite-caregiver" `
+  -Uri "https://cognitive-fingerprint.work.gd/v1/demo/invite-caregiver" `
   -ContentType "application/json" `
   -Body $body
 ```
 
-Expected Mailpit checks:
+Expected SES checks:
 
 - Subject mentions the invite.
 - Email has the newer "Private steadiness sharing" header.
@@ -268,12 +376,12 @@ $body = @{
   duration_weeks = 6
   dedup_key = $dedup
   signal_labels = @("Typing rhythm", "Mouse steadiness", "Writing clarity")
-  dashboard_url = "http://localhost:8000/caregiver/demo"
+  dashboard_url = "https://cognitive-fingerprint.work.gd/caregiver/demo"
 } | ConvertTo-Json
 
 Invoke-RestMethod `
   -Method Post `
-  -Uri "http://localhost:8000/v1/demo/send-tier2-alert" `
+  -Uri "https://cognitive-fingerprint.work.gd/v1/demo/send-tier2-alert" `
   -ContentType "application/json" `
   -Body $body
 ```
@@ -281,7 +389,7 @@ Invoke-RestMethod `
 Use a fresh `dedup_key` every time. The alert publisher intentionally skips
 duplicate keys so one sustained episode does not send repeated caregiver emails.
 
-Expected Mailpit checks:
+Expected SES checks:
 
 - Email has the newer "Personal-baseline update" treatment.
 - The signal card says "Sustained change across ...".
@@ -297,17 +405,17 @@ $body = @{
   display_name = "Mum"
   tier = "tier_0"
   caregiver_display_name = "Alex"
-  dashboard_url = "http://localhost:8000/caregiver/demo"
+  dashboard_url = "https://cognitive-fingerprint.work.gd/caregiver/demo"
 } | ConvertTo-Json
 
 Invoke-RestMethod `
   -Method Post `
-  -Uri "http://localhost:8000/v1/demo/send-weekly-digest" `
+  -Uri "https://cognitive-fingerprint.work.gd/v1/demo/send-weekly-digest" `
   -ContentType "application/json" `
   -Body $body
 ```
 
-Expected Mailpit checks:
+Expected SES checks:
 
 - Email says monitoring is on.
 - It reminds the monitored person whether caregiver sharing is active.
@@ -332,9 +440,9 @@ This updates:
 
 Then rebuild the API container:
 
-```powershell
+```bash
 cd ../..
-docker compose up -d --build api
+docker compose --env-file .env up -d --build api
 ```
 
 Run focused notification checks:
@@ -349,14 +457,13 @@ uv run ruff check app\notifications tests\test_notifications_invite.py tests\tes
 
 Useful commands while manually testing:
 
-```powershell
+```bash
 docker compose logs -f api
-docker compose logs -f mailpit
 docker compose ps
 ```
 
 If a demo endpoint returns `404`, check that both `DEMO_MODE=true` and
-`FEATURE_DEMO_DRIFT=true` are set for the API container. If Mailpit still shows
+`FEATURE_DEMO_DRIFT=true` are set for the API container. If an email still shows
 the old design, send a new email and confirm the API container was rebuilt after
 the template change.
 
@@ -371,7 +478,7 @@ the template change.
   cognitive-fingerprint-*.md        Original design and hackathon architecture notes
   desktop/                          Planned Electron desktop app
   api/                              FastAPI service
-  nginx.conf                        Local reverse-proxy configuration
+  nginx.conf                        Hosted reverse-proxy configuration
   scripts/check.sh                  Local quality gate runner
   docs/                             Source-of-truth project documentation
   tasks/                            Working plans, handovers, and implementation notes

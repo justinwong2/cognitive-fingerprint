@@ -1,6 +1,6 @@
 # Plan — Milestone 5: Caregiver Loop, Consent, and Access
 
-Status: Complete for hackathon M5 demo scope — consent gate, caregiver access, revoke, and weekly digest demo trigger built
+Status: Complete for hackathon M5 demo scope; production auth/onboarding basic slice added — signup/signin bearer sessions plus authenticated caregiver invite/revoke
 Date: 2026-07-07
 Owner: ppeixinn
 Source: `cognitive-fingerprint-design-doc.md` §16 (M5); `docs/DATA_GOVERNANCE.md` (Consent
@@ -12,14 +12,16 @@ Close the human loop around the signal: the monitored person **opts in with eyes
 before anything is captured, and can **grant, see, and revoke** a caregiver's read-only
 access. This is the anti-covert milestone — nothing about the user happens behind their back.
 
-Scope of this plan is the two unbuilt M5 pieces the team picked up:
+Scope of the original plan was the two unbuilt M5 pieces the team picked up:
 
 1. **First-run consent gate** (desktop) — addressed to the user; blocks capture/upload until accepted.
 2. **Caregiver invite → magic-link read-only dashboard + revoke** (API + server-rendered HTML).
 
 The Tier 2 caregiver email, dedup/cooldown, gentle Tier 2 desktop notification
-(with sharing disclosure), and weekly user digest demo trigger have landed. Any
-production multi-user auth remains **out of scope here** (see §8).
+(with sharing disclosure), and weekly user digest demo trigger have landed. A
+follow-up production-auth slice added email/password signup/signin bearer sessions
+and authenticated caregiver invite/revoke endpoints. Full multi-tenant account
+administration remains **out of scope here** (see §8).
 
 **Done when:**
 
@@ -44,6 +46,12 @@ production multi-user auth remains **out of scope here** (see §8).
 | 9 | Invite trigger for the hackathon | **Demo-gated `POST /v1/demo/invite-caregiver` reusing the email provider seam** | Production onboarding needs real user auth (out of scope). Keep the invite write-path behind `DEMO_MODE` like the other demo routes; the token/verify/revoke/dashboard machinery it exercises is production-shaped. |
 | 10 | Dashboard content | **Plain-language tier + overall-steadiness trend from stored vectors; no raw stats, no diagnosis** | Enforces the same invariants as the Tier 2 email (banned words, plain labels). Caregiver copy is third-person. |
 | 11 | Link lifetime | **Token valid until revoked, with a configurable expiry (default 30 days)** | Bounds exposure without breaking a demo. Expiry checked at verification. |
+
+Follow-up change, 2026-07-07: decision 1 remains true for the local consent gate, but
+production caregiver management now has a basic user account surface:
+`POST /v1/auth/signup`, `/signin`, `/login`, `/signout`, `/me`, plus authenticated
+`POST /v1/caregivers/invite` and `/revoke`. The caregiver magic link is still the
+caregiver's credential.
 
 ## 3. Data flows
 
@@ -166,7 +174,8 @@ Run `bash ./scripts/check.sh --skip-install` for the cross-cutting gate before f
 
 ## 8. Explicitly OUT of scope for this plan
 
-- Production user authentication / multi-tenant accounts; a real (non-demo) invite onboarding path.
+- Full production multi-tenant account administration beyond the basic signup/signin session
+  and authenticated caregiver invite/revoke endpoints.
 - Production scheduler/orchestration for weekly digest cadence; M5 exposes a manual demo trigger.
 - A standalone web frontend or lifting the Electron renderer to the browser (roadmap).
 - Detection-results persistence / the full `DashboardSummary` contract (M4) — the caregiver page recomputes from stored vectors like `self-status`.
@@ -175,6 +184,7 @@ Run `bash ./scripts/check.sh --skip-install` for the cross-cutting gate before f
 ## 9. Roadmap items logged during planning
 
 - **Web caregiver app:** replace server-rendered HTML with a real frontend against the same JSON, when M4's dashboard contract lands.
-- **Production invite/consent onboarding:** real auth for the user-initiated caregiver invite, replacing the demo-gated route.
+- **Production invite/consent onboarding depth:** harden the new basic auth route with
+  password reset, email verification, rate limiting, and account/device binding.
 - **Token hygiene:** rotation, one-time first-use binding, per-caregiver scoping if multiple caregivers per user arrive.
 - **Consent versioning:** re-prompt when the captured-data scope materially changes.

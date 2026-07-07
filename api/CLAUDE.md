@@ -65,8 +65,9 @@ Add migration commands when database migrations land.
 
 ```text
 app/routes/          API endpoints
+app/auth.py          User signup/signin bearer-session domain and auth dependency
 app/detection/       Baselines, whitened/pooled scoring, CUSUM, tiers, episodes
-app/db/              Persistence models and repositories
+app/db/              Persistence models and repositories, including auth and caregiver stores
 app/notifications/   Alert publisher, caregiver directory + access tokens, dedup, digest/invite/email adapters
 app/synthetic/       Synthetic world generator (multi-latent factor model), evaluation
                      harness, oracle detectability bound (eval-only), demo seeding
@@ -139,6 +140,7 @@ Expected API variables:
 - `EMAIL_SMTP_PORT`
 - `CAREGIVER_BASE_URL`
 - `CAREGIVER_TOKEN_TTL_DAYS`
+- `AUTH_SESSION_TTL_HOURS`
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
 - `AWS_SESSION_TOKEN`
@@ -158,6 +160,16 @@ Canonical contract docs:
 - `../docs/SCHEMAS.md`
 
 Update both when routes or models change.
+
+Implemented user auth routes:
+
+- `POST /v1/auth/signup`
+- `POST /v1/auth/signin`
+- `POST /v1/auth/login`
+- `POST /v1/auth/signout`
+- `GET /v1/auth/me`
+- `POST /v1/caregivers/invite`
+- `POST /v1/caregivers/revoke`
 
 ## Testing
 
