@@ -222,6 +222,25 @@ person used in email copy (e.g. "Mum"), not a raw account identifier.
 }
 ```
 
+## CaregiverAccessToken
+
+Persistence model for a caregiver magic-link grant. Only the token hash is stored; the raw
+token lives solely in the emailed link. `expires_at` bounds the link's lifetime
+(`CAREGIVER_TOKEN_TTL_DAYS`; `null` when TTL is disabled) and `revoked_at` supports
+soft-revoke so the monitored person can end access while access history stays auditable. A
+token grants read-only access to `GET /caregiver/{token}`; unknown, expired, and revoked
+tokens are indistinguishable to the caller.
+
+```json
+{
+  "token_hash": "<sha256 hex of the raw token>",
+  "user_id": "usr_demo_001",
+  "created_at": "2026-07-07T00:00:00Z",
+  "expires_at": "2026-08-06T00:00:00Z",
+  "revoked_at": null
+}
+```
+
 ## AlertEvent
 
 ```json
@@ -245,7 +264,33 @@ derives `{user_id}:tier_2:demo` when no explicit key is supplied.
 
 Alert copy must avoid diagnostic wording.
 
+## WeeklyDigestEmail
+
+Email-only payload for the recurring monitored-person consent reminder. It is not persisted
+as a separate schema in M5; delivery uses the configured email provider and any operational
+send state belongs in logs/provider records.
+
+```json
+{
+  "user_email": "user@example.com",
+  "user_id": "usr_demo_001",
+  "display_name": "Mum",
+  "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo",
+  "tier": "tier_0",
+  "duration_weeks": 1,
+  "signal_labels": ["Overall steadiness"],
+  "caregiver_display_name": "Alex"
+}
+```
+
+The email content must remind the monitored person that monitoring is active and whether
+caregiver dashboard sharing is active. It may include a single Tier 1 soft line, but must
+not include raw statistics, raw feature names, or diagnostic/alarm language.
+
 ## DashboardSummary
+
+Status: **planned, not yet implemented.** Backing endpoint
+`GET /v1/users/{user_id}/dashboard` is not registered yet (see `docs/API.md`).
 
 ```json
 {

@@ -8,3 +8,9 @@ export const LIVE_STATS_CHANNELS = {
   fetchCurrent: "live-stats:fetch-current",
   updated: "live-stats:updated",
 } as const;
+
+export const CONSENT_CHANNELS = {
+  get: "consent:get",
+  grant: "consent:grant",
+  decline: "consent:decline",
+} as const;

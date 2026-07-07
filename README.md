@@ -75,7 +75,7 @@ Run the single-host local stack through Nginx:
 docker compose up --build
 ```
 
-The API is exposed at `http://localhost:8080`; Mailpit is available at `http://localhost:8025`.
+The API is exposed at `http://localhost:8000`; Mailpit is available at `http://localhost:8025`.
 
 Install the Git pre-commit hooks:
 
@@ -89,6 +89,218 @@ For repeat local checks after dependencies are installed:
 ```bash
 bash ./scripts/check.sh --skip-install
 ```
+
+## Manual Testing
+
+Use this flow when validating the app end to end after UI, API, email, consent,
+or notification changes. The normal local stack is Docker for the backend and
+Mailpit, plus Electron running directly on Windows.
+
+### 1. Start or rebuild the backend stack
+
+From the repo root:
+
+```powershell
+docker compose up -d --build
+docker compose ps
+```
+
+Check the API through Nginx:
+
+```powershell
+curl.exe http://localhost:8000/health
+```
+
+Expected result:
+
+```json
+{"status":"ok"}
+```
+
+If you changed files under `api/app/notifications/templates/` or rebuilt email
+templates from `api/emails/src/`, rebuild the API container before testing. The
+Docker image copies `api/app` at build time; it does not live-mount template
+files.
+
+```powershell
+docker compose up -d --build api
+```
+
+### 2. Start Electron
+
+In a second terminal:
+
+```powershell
+cd desktop
+npm ci
+npm run dev
+```
+
+Manual checks:
+
+- The first screen should show the Cognitive Fingerprint logo and the consent setup.
+- Capture should not start until consent is granted.
+- Fill the display name and age range.
+- Optionally add caregiver name/email and check caregiver sharing consent.
+- After granting consent, the dashboard should show the logo, live local stats, and daily feature controls.
+- Use `Flush now` and `Refresh` to confirm the API/readback path still responds.
+
+Keep the privacy boundary in mind while testing: the renderer may show aggregate
+counts and medians, but it must not show raw key sequences, typed text, or raw
+mouse coordinates.
+
+### 3. Test Mailpit emails
+
+Open Mailpit:
+
+```text
+http://localhost:8025
+```
+
+Old emails do not update after template changes. Send a new email after every
+template rebuild, and inspect the newest message in Mailpit.
+
+Make sure demo mode is enabled in the root `.env` before using the demo email
+endpoints:
+
+```dotenv
+DEMO_MODE=true
+FEATURE_DEMO_DRIFT=true
+EMAIL_PROVIDER=mailpit
+EMAIL_SMTP_HOST=mailpit
+EMAIL_SMTP_PORT=1025
+CAREGIVER_BASE_URL=http://localhost:8000
+```
+
+After changing `.env`, restart the API container:
+
+```powershell
+docker compose up -d --build api
+```
+
+Send a caregiver magic-link invite:
+
+```powershell
+$body = @{
+  caregiver_email = "caregiver@example.test"
+  display_name = "Mum"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "http://localhost:8000/v1/demo/invite-caregiver" `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+Expected Mailpit checks:
+
+- Subject mentions the invite.
+- Email has the newer "Private steadiness sharing" header.
+- CTA says "Open the private dashboard".
+- Copy says the view is read-only and not a diagnosis.
+
+Send a Tier 2 caregiver alert:
+
+```powershell
+$dedup = "manual-test-$(Get-Date -Format yyyyMMddHHmmss)"
+$body = @{
+  caregiver_email = "caregiver@example.test"
+  display_name = "Mum"
+  duration_weeks = 6
+  dedup_key = $dedup
+  signal_labels = @("Typing rhythm", "Mouse steadiness", "Writing clarity")
+  dashboard_url = "http://localhost:8000/caregiver/demo"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "http://localhost:8000/v1/demo/send-tier2-alert" `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+Use a fresh `dedup_key` every time. The alert publisher intentionally skips
+duplicate keys so one sustained episode does not send repeated caregiver emails.
+
+Expected Mailpit checks:
+
+- Email has the newer "Personal-baseline update" treatment.
+- The signal card says "Sustained change across ...".
+- Signal chips are plain-language labels only.
+- Copy says "not a diagnosis" and mentions stress, medication, or illness.
+- CTA says "View the dashboard".
+
+Send a weekly user digest:
+
+```powershell
+$body = @{
+  user_email = "user@example.test"
+  display_name = "Mum"
+  tier = "tier_0"
+  caregiver_display_name = "Alex"
+  dashboard_url = "http://localhost:8000/caregiver/demo"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "http://localhost:8000/v1/demo/send-weekly-digest" `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+Expected Mailpit checks:
+
+- Email says monitoring is on.
+- It reminds the monitored person whether caregiver sharing is active.
+- It links to the dashboard without including raw metrics in the email.
+
+### 4. Rebuild MJML email templates
+
+Edit only the MJML sources under `api/emails/src/`, then compile them into the
+static templates used by the API runtime:
+
+```powershell
+cd api/emails
+npm ci
+npm run build
+```
+
+This updates:
+
+- `api/app/notifications/templates/caregiver_invite.html`
+- `api/app/notifications/templates/tier2_alert.html`
+- `api/app/notifications/templates/weekly_digest.html`
+
+Then rebuild the API container:
+
+```powershell
+cd ../..
+docker compose up -d --build api
+```
+
+Run focused notification checks:
+
+```powershell
+cd api
+uv run pytest tests\test_notifications_invite.py tests\test_notifications_renderer.py tests\test_notifications_service.py
+uv run ruff check app\notifications tests\test_notifications_invite.py tests\test_notifications_renderer.py tests\test_notifications_service.py
+```
+
+### 5. Backend smoke checks
+
+Useful commands while manually testing:
+
+```powershell
+docker compose logs -f api
+docker compose logs -f mailpit
+docker compose ps
+```
+
+If a demo endpoint returns `404`, check that both `DEMO_MODE=true` and
+`FEATURE_DEMO_DRIFT=true` are set for the API container. If Mailpit still shows
+the old design, send a new email and confirm the API container was rebuilt after
+the template change.
 
 ## Project Layout
 

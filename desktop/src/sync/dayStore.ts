@@ -104,6 +104,7 @@ export function buildDailyFeatureVectorFromSessions(
   const sessionCount = sessions.length;
   const totalDurationMs = sum(sessions.map((session) => session.durationMs));
   const activeMinutes = totalDurationMs / 60_000;
+  const sessionDurationsMinutes = sessions.map((session) => session.durationMs / 60_000);
   const keystrokeCount = sum(sessions.map((session) => session.keystrokeCount));
   const backspaceCount = sum(sessions.map((session) => session.backspaceCount));
   const pauseCount = sum(sessions.map((session) => session.pauseCount));
@@ -147,6 +148,7 @@ export function buildDailyFeatureVectorFromSessions(
         active_minutes: activeMinutes,
         session_count: sessionCount,
         session_length_mean_minutes: sessionCount > 0 ? activeMinutes / sessionCount : 0,
+        routine_variability: boundedUnit(coefficientOfVariation(sessionDurationsMinutes)),
       },
       ...(linguisticGroup ? { linguistic: linguisticGroup } : {}),
     },
@@ -411,6 +413,16 @@ function stddev(values: number[]): number | null {
   return valueVariance === null ? null : Math.sqrt(valueVariance);
 }
 
+function coefficientOfVariation(values: number[]): number {
+  const valueMean = mean(values);
+  const valueStddev = stddev(values);
+  if (valueMean === null || valueMean <= 0 || valueStddev === null) {
+    return 0;
+  }
+
+  return valueStddev / valueMean;
+}
+
 function iqr(values: number[]): number | null {
   if (values.length === 0) {
     return null;
@@ -461,4 +473,8 @@ function sortAscending(values: number[]): number[] {
 
 function metricOrZero(value: number | null): number {
   return value ?? 0;
+}
+
+function boundedUnit(value: number): number {
+  return Math.max(0, Math.min(1, value));
 }

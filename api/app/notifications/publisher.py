@@ -170,6 +170,8 @@ def publish_tier2_alert(
     try:
         result = send_tier2_alert(
             caregiver_email=event.caregiver_email,
+            user_id=event.user_id,
+            dedup_key=event.dedup_key,
             display_name=event.display_name,
             duration_weeks=event.duration_weeks,
             signal_labels=event.signal_labels,

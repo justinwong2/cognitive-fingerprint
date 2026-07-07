@@ -15,6 +15,7 @@ describe("daily feature client", () => {
     expect(vector.device_id).toBe("dev_demo_001");
     expect(vector.date).toBe("2026-07-04");
     expect(vector.feature_groups.keystroke.typing_speed_keys_per_min).toBe(180);
+    expect(vector.feature_groups.usage.routine_variability).toBe(0.18);
     expect(hasProhibitedRawFields(vector)).toBe(false);
   });
 
@@ -193,5 +194,44 @@ describe("daily feature client", () => {
 
     expect(call.input).toBe("http://localhost:8000/v1/users/usr_demo_001/daily-features/latest");
     expect(call.init?.method).toBe("GET");
+  });
+
+  it("posts caregiver invite requests to the demo invite endpoint", async () => {
+    const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
+    const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      calls.push({ input, init });
+      return Promise.resolve(
+        Response.json({
+          user_id: "usr_demo_001",
+          magic_link_url: "http://localhost:8000/caregiver/token",
+          accepted: true,
+        }),
+      );
+    };
+
+    const client = createDailyFeatureClient({
+      apiBaseUrl: "http://localhost:8000",
+      ingestionSecret: "local-dev-secret",
+      fetchImpl,
+    });
+
+    const response = await client.inviteCaregiver({
+      caregiver_email: "caregiver@example.test",
+      display_name: "ppeixinn",
+    });
+
+    expect(response.accepted).toBe(true);
+    const call = calls[0];
+    if (!call || typeof call.init?.body !== "string") {
+      throw new Error("Expected one JSON POST request.");
+    }
+    expect(call.input).toBe("http://localhost:8000/v1/demo/invite-caregiver");
+    expect(call.init.method).toBe("POST");
+    expect(call.init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(JSON.parse(call.init.body)).toEqual({
+      user_id: "usr_demo_001",
+      caregiver_email: "caregiver@example.test",
+      display_name: "ppeixinn",
+    });
   });
 });

@@ -64,10 +64,15 @@ export function registerLiveStatsIpc(
   };
 }
 
-function broadcastLiveStats(stats: LiveInputStats): void {
+export function broadcastLiveStats(stats: LiveInputStats): void {
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send(LIVE_STATS_CHANNELS.updated, stats);
+    const webContents = window.webContents;
+    if (!window.isDestroyed() && !webContents.isDestroyed() && !webContents.isCrashed()) {
+      try {
+        webContents.send(LIVE_STATS_CHANNELS.updated, stats);
+      } catch {
+        // Renderer windows can disappear during dev reloads or shutdown; keep capture alive.
+      }
     }
   }
 }

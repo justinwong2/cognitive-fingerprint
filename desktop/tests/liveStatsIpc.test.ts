@@ -1,10 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createInputCapture,
   createLiveStatsBroadcaster,
   type CapturedInputEvent,
+  type LiveInputStats,
 } from "../src/features/capture";
+import { broadcastLiveStats } from "../src/main/liveStatsIpc";
+import { LIVE_STATS_CHANNELS } from "../src/shared/ipcChannels";
+
+const { getAllWindows } = vi.hoisted(() => ({
+  getAllWindows: vi.fn(),
+}));
+
+vi.mock("electron", () => ({
+  BrowserWindow: {
+    getAllWindows,
+  },
+  ipcMain: {
+    handle: vi.fn(),
+    removeHandler: vi.fn(),
+  },
+}));
 
 describe("live stats broadcaster", () => {
   it("publishes aggregate stats without exposing raw keycodes or coordinates", () => {
@@ -58,7 +75,58 @@ describe("live stats broadcaster", () => {
 
     expect(sentStats).toHaveLength(3);
   });
+
+  it("skips unavailable renderer windows instead of crashing the main process", () => {
+    const stats = makeLiveStats();
+    const send = vi.fn();
+
+    getAllWindows.mockReturnValue([
+      {
+        isDestroyed: () => false,
+        webContents: {
+          isDestroyed: () => false,
+          isCrashed: () => false,
+          send,
+        },
+      },
+      {
+        isDestroyed: () => false,
+        webContents: {
+          isDestroyed: () => true,
+          isCrashed: () => false,
+          send: vi.fn(() => {
+            throw new Error("destroyed renderer");
+          }),
+        },
+      },
+      {
+        isDestroyed: () => false,
+        webContents: {
+          isDestroyed: () => false,
+          isCrashed: () => false,
+          send: vi.fn(() => {
+            throw new Error("renderer closed during send");
+          }),
+        },
+      },
+    ]);
+
+    expect(() => broadcastLiveStats(stats)).not.toThrow();
+    expect(send).toHaveBeenCalledWith(LIVE_STATS_CHANNELS.updated, stats);
+  });
 });
+
+function makeLiveStats(): LiveInputStats {
+  return {
+    keystrokeCount: 1,
+    flightTimeMedianMs: 120,
+    mouseMovementCount: 0,
+    mouseSpeedMean: null,
+    mousePauseCount: 0,
+    clickRatePerMin: 0,
+    updatedAt: 1000,
+  };
+}
 
 function collectObjectKeys(value: unknown): string[] {
   if (Array.isArray(value)) {

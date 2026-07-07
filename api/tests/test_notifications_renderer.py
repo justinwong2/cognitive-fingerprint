@@ -51,3 +51,41 @@ def test_rendered_email_substitutes_placeholders() -> None:
     assert "typing rhythm and mouse steadiness" in html_body
     assert 'href="https://example.test/dashboard/abc"' in html_body
     assert "{{" not in html_body
+
+
+@pytest.mark.notifications
+def test_rendered_email_excludes_review_context_by_default() -> None:
+    _, html_body = render_tier2_alert(
+        display_name="Mum",
+        duration_weeks=6,
+        signal_labels=["Typing rhythm"],
+        dashboard_url="https://example.test/dashboard",
+        review_user_id="usr_demo_001",
+        review_caregiver_email="caregiver@example.test",
+        review_dedup_key="usr_demo_001:tier_2:demo",
+    )
+
+    assert "Mailpit review context" not in html_body
+    assert "caregiver@example.test" not in html_body
+    assert "usr_demo_001" not in html_body
+
+
+@pytest.mark.notifications
+def test_rendered_email_includes_mailpit_review_context_when_requested() -> None:
+    _, html_body = render_tier2_alert(
+        display_name="Mum",
+        duration_weeks=6,
+        signal_labels=["Typing rhythm", "Mouse steadiness"],
+        dashboard_url="https://example.test/dashboard",
+        include_review_context=True,
+        review_user_id="usr_demo_001",
+        review_caregiver_email="caregiver@example.test",
+        review_dedup_key="usr_demo_001:tier_2:demo",
+    )
+
+    assert "Mailpit review context" in html_body
+    assert "usr_demo_001" in html_body
+    assert "caregiver@example.test" in html_body
+    assert "opted-in caregiver for Mum" in html_body
+    assert "usr_demo_001:tier_2:demo" in html_body
+    assert "Typing rhythm, Mouse steadiness" in html_body

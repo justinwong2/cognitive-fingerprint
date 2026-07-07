@@ -67,7 +67,7 @@ Add migration commands when database migrations land.
 app/routes/          API endpoints
 app/detection/       Baselines, whitened/pooled scoring, CUSUM, tiers, episodes
 app/db/              Persistence models and repositories
-app/notifications/   Alert publisher, caregiver directory, dedup, email provider adapter
+app/notifications/   Alert publisher, caregiver directory + access tokens, dedup, digest/invite/email adapters
 app/synthetic/       Synthetic world generator (multi-latent factor model), evaluation
                      harness, oracle detectability bound (eval-only), demo seeding
 app/main.py          FastAPI app factory and `/health` endpoint
@@ -137,6 +137,8 @@ Expected API variables:
 - `EMAIL_AWS_REGION`
 - `EMAIL_SMTP_HOST`
 - `EMAIL_SMTP_PORT`
+- `CAREGIVER_BASE_URL`
+- `CAREGIVER_TOKEN_TTL_DAYS`
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
 - `AWS_SESSION_TOKEN`
@@ -172,6 +174,8 @@ Future API tests should cover:
   `config/detection.yaml`.
 - Alert dedup prevents repeated emails for the same episode.
 - Demo endpoints are disabled when flags are off.
+- Weekly digest copy reminds the monitored person that monitoring is active and whether
+  caregiver sharing is active, without exposing raw metrics in email.
 
 ## Related Files
 

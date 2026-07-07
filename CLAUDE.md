@@ -137,11 +137,16 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 |--------|------|------|---------|
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | Accept daily anonymous feature vectors, implemented |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | Return latest stored daily vector for in-app readback, implemented |
-| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, implemented |
+| `GET` | `/v1/users/{user_id}/self-status` | None in M1 | Return the user's own drift tier and caregiver-sharing disclosure for the desktop self-view / Tier 2 notification, implemented |
+| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, planned (route not yet registered; no detection-results persistence exists to back it) |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Register a user's caregiver mapping and consent for the demo, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo, implemented |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat), implemented |
 | `POST` | `/v1/demo/send-tier2-alert` | Demo-only | Send a Tier 2 caregiver alert email for demo/testing, implemented |
+| `POST` | `/v1/demo/send-weekly-digest` | Demo-only | Send the weekly user consent-reminder digest for demo/testing, implemented |
+| `POST` | `/v1/demo/invite-caregiver` | Demo-only | Mint a caregiver magic link, grant consent, and email the link, implemented |
+| `POST` | `/v1/demo/revoke-caregiver-access` | Demo-only | Soft-revoke a user's caregiver access tokens, implemented |
+| `GET` | `/caregiver/{token}` | Magic-link token | Server-rendered read-only caregiver dashboard, implemented |
 | `GET` | `/health` | None | Health check |
 
 Do not add endpoints that accept raw keystrokes, raw mouse coordinates, or raw text.

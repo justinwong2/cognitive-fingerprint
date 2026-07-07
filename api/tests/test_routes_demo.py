@@ -13,7 +13,12 @@ VALID_PAYLOAD = {"caregiver_email": "caregiver@example.com"}
 
 def _client_with_settings(**overrides: object) -> TestClient:
     app = create_app()
-    settings = Settings(demo_mode=True, feature_demo_drift=True, **overrides)  # type: ignore[arg-type]
+    settings = Settings(
+        demo_mode=True,
+        feature_demo_drift=True,
+        email_provider="mailpit",
+        **overrides,  # type: ignore[arg-type]
+    )
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[_caregiver_directory] = lambda: InMemoryCaregiverDirectory()
     return TestClient(app)
@@ -70,6 +75,67 @@ def test_send_tier2_alert_rejects_invalid_email() -> None:
     response = client.post("/v1/demo/send-tier2-alert", json={"caregiver_email": "not-an-email"})
 
     assert response.status_code == 422
+
+
+@pytest.mark.api
+def test_send_weekly_digest_returns_404_when_demo_mode_disabled() -> None:
+    app = create_app()
+    settings = Settings(demo_mode=False, feature_demo_drift=True)
+    app.dependency_overrides[get_settings] = lambda: settings
+    client = TestClient(app)
+
+    response = client.post("/v1/demo/send-weekly-digest", json={"user_email": "user@example.com"})
+
+    assert response.status_code == 404
+
+
+@pytest.mark.api
+def test_send_weekly_digest_schedules_background_send_when_enabled() -> None:
+    client = _client_with_settings()
+
+    with patch("app.routes.demo.send_weekly_digest") as send_mock:
+        response = client.post(
+            "/v1/demo/send-weekly-digest",
+            json={
+                "user_email": "user@example.com",
+                "display_name": "Mum",
+                "tier": "tier_1",
+                "duration_weeks": 2,
+                "signal_labels": ["Typing rhythm"],
+                "caregiver_display_name": "Alex",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"accepted": True, "provider": "mailpit"}
+    send_mock.assert_called_once()
+    assert send_mock.call_args.kwargs["user_email"] == "user@example.com"
+    assert send_mock.call_args.kwargs["tier"] == "tier_1"
+    assert send_mock.call_args.kwargs["caregiver_display_name"] == "Alex"
+
+
+@pytest.mark.api
+def test_send_weekly_digest_rejects_invalid_email() -> None:
+    client = _client_with_settings()
+
+    response = client.post("/v1/demo/send-weekly-digest", json={"user_email": "not-an-email"})
+
+    assert response.status_code == 422
+
+
+@pytest.mark.api
+@pytest.mark.privacy
+def test_send_weekly_digest_never_logs_user_email(caplog: pytest.LogCaptureFixture) -> None:
+    client = _client_with_settings()
+    caplog.set_level("INFO")
+
+    with patch("app.routes.demo.send_weekly_digest"):
+        client.post(
+            "/v1/demo/send-weekly-digest",
+            json={"user_email": "secret-user@example.com"},
+        )
+
+    assert "secret-user@example.com" not in caplog.text
 
 
 @pytest.mark.api

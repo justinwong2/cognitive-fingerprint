@@ -16,9 +16,13 @@ export const mainWindowOptions = {
   },
 } as const satisfies BrowserWindowConstructorOptions;
 
-export function createMainWindowOptions(preloadPath: string): BrowserWindowConstructorOptions {
+export function createMainWindowOptions(
+  preloadPath: string,
+  iconPath?: string,
+): BrowserWindowConstructorOptions {
   return {
     ...mainWindowOptions,
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       ...mainWindowOptions.webPreferences,
       preload: preloadPath,

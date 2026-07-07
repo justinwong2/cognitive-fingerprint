@@ -24,9 +24,7 @@ class _RecordingProvider:
 
 @pytest.mark.notifications
 def test_mailpit_provider_sends_via_plain_smtp_no_auth() -> None:
-    provider = MailpitSmtpProvider(
-        host="localhost", port=1025, sender="alerts@cognitive-fingerprint.local"
-    )
+    provider = MailpitSmtpProvider(host="localhost", port=1025, sender="alerts@example.test")
 
     with patch("app.notifications.provider.smtplib.SMTP") as smtp_cls:
         smtp_client = smtp_cls.return_value.__enter__.return_value
@@ -39,7 +37,7 @@ def test_mailpit_provider_sends_via_plain_smtp_no_auth() -> None:
         smtp_client.login.assert_not_called()
 
         sent_message = smtp_client.send_message.call_args.args[0]
-        assert sent_message["From"] == "alerts@cognitive-fingerprint.local"
+        assert sent_message["From"] == "alerts@example.test"
         assert sent_message["To"] == "caregiver@example.test"
         assert sent_message["Subject"] == "Subject line"
         assert "<p>hi</p>" in sent_message.get_body(preferencelist=("html",)).get_content()
@@ -88,6 +86,7 @@ def test_get_email_provider_dispatches_by_setting() -> None:
         email_provider="ses",
         email_from="alerts@example.com",
         email_aws_region="ap-southeast-1",
+        email_mirror_to_mailpit=False,
     )
     assert isinstance(get_email_provider(ses_settings), AmazonSesProvider)
 

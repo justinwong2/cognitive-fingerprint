@@ -18,6 +18,8 @@ class EmailSendResult:
 def send_tier2_alert(
     *,
     caregiver_email: str,
+    user_id: str,
+    dedup_key: str,
     display_name: str,
     duration_weeks: int,
     signal_labels: list[str],
@@ -41,6 +43,10 @@ def send_tier2_alert(
             duration_weeks=duration_weeks,
             signal_labels=signal_labels,
             dashboard_url=dashboard_url,
+            include_review_context=settings.email_provider == "mailpit",
+            review_user_id=user_id,
+            review_caregiver_email=caregiver_email,
+            review_dedup_key=dedup_key,
         )
         provider = get_email_provider(settings)
         provider.send(to=caregiver_email, subject=subject, html_body=html_body)

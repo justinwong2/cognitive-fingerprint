@@ -77,3 +77,22 @@ def get_latest_daily_feature_vector(
         .order_by(DailyFeatureVector.date.desc(), DailyFeatureVector.updated_at.desc())
         .limit(1)
     )
+
+
+def list_daily_feature_vectors(
+    session: Session,
+    user_id: str,
+) -> list[DailyFeatureVector]:
+    """Return a user's stored daily vectors in chronological order.
+
+    Used by the self-status readback to replay the personal detection stream. One
+    row per local date (the ingest upsert enforces this), so date-ascending order
+    reproduces the sequence the streaming detector expects.
+    """
+    return list(
+        session.scalars(
+            select(DailyFeatureVector)
+            .where(DailyFeatureVector.user_id == user_id)
+            .order_by(DailyFeatureVector.date.asc())
+        )
+    )

@@ -46,13 +46,23 @@ def render_tier2_alert(
     duration_weeks: int,
     signal_labels: list[str],
     dashboard_url: str,
+    include_review_context: bool = False,
+    review_user_id: str | None = None,
+    review_caregiver_email: str | None = None,
+    review_dedup_key: str | None = None,
 ) -> tuple[str, str]:
     """Renders the Tier 2 caregiver alert email. Returns (subject, html_body)."""
     template = _env.get_template("tier2_alert.html")
+    signal_list = _join_signal_labels(signal_labels)
     html_body = template.render(
         display_name=display_name,
         duration_weeks=duration_weeks,
-        signal_list=_join_signal_labels(signal_labels),
+        signal_labels=signal_labels,
+        signal_list=signal_list,
         dashboard_url=dashboard_url,
+        include_review_context=include_review_context,
+        review_user_id=review_user_id,
+        review_caregiver_email=review_caregiver_email,
+        review_dedup_key=review_dedup_key,
     )
     return build_subject(display_name), html_body

@@ -3,7 +3,7 @@
 # Mirrors the hackathon single-host deployment model: Nginx reverse proxy, one
 # FastAPI process, Postgres, and a local email sink (Mailpit). The Electron
 # desktop app is NOT containerized — it runs on the user's machine and talks to
-# the proxy at http://localhost:8080.
+# the proxy at http://localhost:8000.
 #
 # Usage:
 #   docker compose up --build          # build + start everything
@@ -33,6 +33,8 @@ services:
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-mailpit}
       EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-1025}
       EMAIL_MIRROR_TO_MAILPIT: ${EMAIL_MIRROR_TO_MAILPIT:-false}
+      CAREGIVER_BASE_URL: ${CAREGIVER_BASE_URL:-http://localhost:8000}
+      CAREGIVER_TOKEN_TTL_DAYS: ${CAREGIVER_TOKEN_TTL_DAYS:-30}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
@@ -41,6 +43,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
     expose:
       - "8000"
+    volumes:
+      - ${USERPROFILE:-~}/.aws:/home/appuser/.aws:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,7 +63,7 @@ services:
   nginx:
     image: nginx:1.27-alpine
     ports:
-      - "8080:80"
+      - "8000:80"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:

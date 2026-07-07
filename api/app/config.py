@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     email_smtp_host: str = "localhost"
     email_smtp_port: int = 1025
     email_mirror_to_mailpit: bool = False
+    caregiver_base_url: str = "http://localhost:8000"
+    caregiver_token_ttl_days: int = 30
     demo_mode: bool = False
     feature_demo_drift: bool = False
     log_level: str = "info"

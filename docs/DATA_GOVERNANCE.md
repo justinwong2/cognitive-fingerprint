@@ -104,6 +104,35 @@ The monitored person must understand:
 
 Do not design flows that allow covert installation by a caregiver.
 
+### Consent-to-capture (device-local)
+
+The desktop app must not capture, extract, or upload anything until the monitored person
+accepts the first-run consent screen. This decision is stored locally in the Electron
+`userData` directory (`consent/consent-state.json`) and is **never uploaded** — it gates the
+local pipeline only. Declining leaves the global input hook, upload buffer, and self-status
+polling stopped; the person can turn monitoring on later from the same screen. This is
+separate from caregiver-notification consent (`caregiver_mappings.consent` in the API).
+
+The weekly user digest is the recurring consent reminder. It goes to the monitored person,
+not the caregiver, and says monitoring is on, whether caregiver dashboard sharing is active,
+and where to manage the dashboard/access. It must contain only plain-language status copy and
+links, not raw metrics or detailed trend data.
+
+### Caregiver access (magic-link tokens)
+
+A caregiver's read-only dashboard access is granted by an unguessable magic-link token — the
+token is the caregiver's only credential. Governance rules:
+
+- Store only the SHA-256 hash of the token, never the raw value; the raw token lives only in
+  the emailed link.
+- Tokens carry an expiry (`CAREGIVER_TOKEN_TTL_DAYS`) and support soft-revoke (`revoked_at`)
+  so the monitored person can end access at any time and access history stays auditable.
+- Unknown, expired, and revoked tokens are indistinguishable to the caller (one calm "link
+  isn't active" response) so a token's prior existence is never revealed.
+- The caregiver view exposes only plain-language derived state (tier framing, plain signal
+  labels, a coarse trend) — never raw statistics, raw text, or a cross-person score.
+- Never log the raw token or the caregiver email address.
+
 ## Retention And Deletion
 
 Retention is not implemented yet. Until a policy is chosen:

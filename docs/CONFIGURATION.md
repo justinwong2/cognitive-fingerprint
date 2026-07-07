@@ -15,7 +15,7 @@ This document is the source of truth for runtime configuration. The project is c
 | Variable | Default | Required | Scope | Purpose |
 |----------|---------|----------|-------|---------|
 | `APP_ENV` | `local` | Yes | Desktop, API | Selects runtime mode |
-| `API_BASE_URL` | `http://localhost:8080` | Yes | Desktop | API origin for upload and dashboard calls through the local reverse proxy |
+| `API_BASE_URL` | `http://localhost:8000` | Yes | Desktop | API origin for upload and dashboard calls through the local reverse proxy |
 | `DATABASE_URL` | None | Yes | API | Postgres connection string |
 | `INGESTION_AUTH_SECRET` | None | Yes | Desktop, API | Shared secret or temporary device-auth credential for hackathon ingestion |
 | `EMAIL_PROVIDER` | `mailpit` | No | API | Email backend. Supported values include `mailpit` for local capture and `ses` for real delivery |
@@ -24,6 +24,8 @@ This document is the source of truth for runtime configuration. The project is c
 | `EMAIL_SMTP_HOST` | `localhost` | No | API | SMTP host for the Mailpit/local email sink provider |
 | `EMAIL_SMTP_PORT` | `1025` | No | API | SMTP port for the Mailpit/local email sink provider |
 | `EMAIL_MIRROR_TO_MAILPIT` | `false` | No | API | Dev-only: when true, also copy every real (e.g. `ses`) send into Mailpit for developer inspection. Keep `false` in production |
+| `CAREGIVER_BASE_URL` | `http://localhost:8000` | In non-local modes | API | Public origin used to build caregiver magic links (`{base}/caregiver/{token}`). Must be HTTPS in production |
+| `CAREGIVER_TOKEN_TTL_DAYS` | `30` | No | API | Lifetime of a caregiver magic-link token in days; `0` disables expiry (revocation still applies) |
 | `AWS_ACCESS_KEY_ID` | None | For `EMAIL_PROVIDER=ses` | API | AWS access key used by the AWS SDK credential chain |
 | `AWS_SECRET_ACCESS_KEY` | None | For `EMAIL_PROVIDER=ses` | API | AWS secret access key used by the AWS SDK credential chain |
 | `AWS_SESSION_TOKEN` | None | For temporary AWS credentials | API | Optional AWS session token used by the AWS SDK credential chain |
@@ -106,13 +108,13 @@ bash ./scripts/check.sh
 bash ./scripts/check.sh --skip-install
 ```
 
-The local compose stack exposes Nginx at `http://localhost:8080`; the API container
+The local compose stack exposes Nginx at `http://localhost:8000`; the API container
 listens on `8000` inside the compose network.
 
 Local database URLs:
 
-- From the API container in `docker-compose.yml`: `postgresql://cf_user:cf_password@postgres:5432/cognitive_fingerprint`
-- From tools running on the host machine: `postgresql://cf_user:cf_password@localhost:5432/cognitive_fingerprint`
+- From the API container in `docker-compose.yml`: `postgresql+psycopg://cf_user:cf_password@postgres:5432/cognitive_fingerprint`
+- From tools running on the host machine: `postgresql+psycopg://cf_user:cf_password@localhost:5432/cognitive_fingerprint`
 
 For real email delivery through Amazon SES, use `EMAIL_PROVIDER=ses`, set
 `EMAIL_FROM` to an SES-verified sender identity, set `EMAIL_AWS_REGION` to that
