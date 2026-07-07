@@ -34,5 +34,11 @@
     "uiohook-napi": "^1.5.5",
     "wink-eng-lite-web-model": "^1.8.1",
     "wink-nlp": "^2.4.0"
+  },
+  "allowScripts": {
+    "uiohook-napi@1.5.5": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.1": true,
+    "electron@43.0.0": true
   }
 }

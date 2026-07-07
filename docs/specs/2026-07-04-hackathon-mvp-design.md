@@ -36,6 +36,9 @@ Build a demoable vertical slice:
 - Local capture proves real input hooks work.
 - Classic NLP features are MVP default.
 - Optional semantic coherence uses a small local embedder if time permits.
+- User-facing dashboard presents typing rhythm, mouse steadiness, and routine
+  shape, with clearly labelled synthetic history until real multi-day aggregate
+  data is available.
 
 ### API
 
@@ -75,7 +78,6 @@ Initial implementation is expected to add:
 - `api/app/db/`
 - `api/app/notifications/`
 - `docker-compose.yml` or equivalent local development setup
-
 
 ## Rollout Notes
 
