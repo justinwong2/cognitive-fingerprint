@@ -1,8 +1,13 @@
-# Detection-engine configuration (Milestone 3, frozen by slice 6).
+# Detection-engine configuration (Milestone 3, frozen by the M3-rework
+# Checkpoint 3, 2026-07-07 — chosen detector: drift-detector-v2).
 #
-# Tuned values came from the 2026-07-06 M3 slice 6 tune-profile sweep recorded
-# in api/reports/eval_tune_drift-detector-v1_*.json, selecting the high-shrinkage
-# no-false-Tier-2 plateau around h_feature 85-90 and h_composite 250-300.
+# Tuned values came from the M3-rework Phase C tune-profile campaign
+# (tasks/m3-rework-tuning-campaign.md, 8 stages), selecting the best
+# false-alarm-gated drift-v2 config: whitened group-pooled evidence with
+# common-mode rejection, domain-AND tier gate with a 3-day sustain.
+# CUSUM thresholds live on drift-v2's standardized-innovation scale (an order
+# of magnitude below v1's raw-z scale; covariance_shrinkage is a v1-only knob
+# and is unused by drift-v2).
 # They are synthetic-harness thresholds, not clinical parameters or diagnostic
 # cutoffs. Tests inject fixture configs instead of reading this file.
 #
@@ -17,7 +22,7 @@ schema_version: "2026-07-07"
 # Frozen personal baseline. Later slices replace the slice-1 diagonal score with
 # shrinkage covariance using covariance_shrinkage as the alpha knob.
 baseline:
-  baseline_usable_days: 21
+  baseline_usable_days: 42
   sd_floor: 0.001
   covariance_shrinkage: 0.90
 
@@ -25,9 +30,9 @@ baseline:
 # CUSUM knobs. Slice 1 uses h_composite only as a placeholder composite-z gate;
 # slices 3-6 give these their final streaming meaning and tuned values.
 cusum:
-  allowance_k: 0.50
-  h_feature: 85.00
-  h_composite: 250.00
+  allowance_k: 0.60
+  h_feature: 12.00
+  h_composite: 12.00
 
 # source_tag: design-doc.
 # Usage remains visible to the composite score but cannot confirm Tier 2 on its
@@ -35,14 +40,16 @@ cusum:
 tiers:
   group_alarm_min_metrics: 2
   tier1_sustain_days: 1
-  tier2_min_groups: 2
-  tier2_sustain_days: 1
+  tier2_min_groups: 3
+  tier2_sustain_days: 3
 
 # source_tag: design-doc.
 # Recovery reset erases accumulated evidence only after sustained return to the
-# personal baseline band.
+# personal baseline band. The band lives on drift-v2's standardized composite
+# scale (daily |z| ~ 1 under the null): 1.5 makes a quiet week achievable for
+# recovered users while sustained drift (clipped z 2-4) never re-enters it.
 recovery:
-  recovery_band: 0.50
+  recovery_band: 1.50
   recovery_days: 7
 
 feature_groups:
@@ -54,8 +61,10 @@ feature_groups:
     counts_toward_multisignal: false
   # Writing clarity is an independent decline domain (design doc section 5,
   # Vizer & Sears combined-model gain), so it is eligible to confirm Tier 2.
-  # With three eligible groups, tier2_min_groups=2 means any two of
-  # keystroke/mouse/linguistic; re-swept in the M3 rework Phase C campaign.
+  # tier2_min_groups=3 (Checkpoint 3): keystroke AND mouse AND linguistic must
+  # all alarm — the domain-AND structure the oracle bound proved wins on this
+  # world. Groups excluded from multisignal (usage) double as drift-v2's
+  # common-mode rejection channel.
   linguistic:
     counts_toward_multisignal: true
 

@@ -6,7 +6,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 from app.config import Settings, get_settings
 from app.detection.config import DetectionConfig, load_detection_config
-from app.detection.detector import DriftDetector
+from app.detection.detector_v2 import DriftDetectorV2
 from app.detection.types import DetectionResult, Tier
 from app.notifications.alerting import schedule_tier2_alert_if_needed
 from app.notifications.caregivers import (
@@ -54,7 +54,9 @@ def _observe_demo_history(
     history: list[DailyFeatureVectorRequest],
     detection_config: DetectionConfig,
 ) -> list[DetectionResult]:
-    detector = DriftDetector(detection_config)
+    # Checkpoint 3 (M3 rework): drift-detector-v2 is the shipped detector; the
+    # packaged detection.yaml thresholds live on its evidence scale.
+    detector = DriftDetectorV2(detection_config)
     detector.start_user()
     return [detector.observe_day(day) for day in history]
 

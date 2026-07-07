@@ -17,12 +17,35 @@ Structural fixes over ``drift-detector-v1`` (M3 rework task C2, findings R3):
    the group CUSUM alarms (``cusum.h_feature`` is the group-evidence
    threshold).
 3. **Direction-corrected one-sided composite** - the overall composite is the
-   same pooled statistic across ALL configured metrics (benign improvement
-   subtracts evidence instead of adding it); the ill-conditioned
-   Mahalanobis-with-in-sample-reference construction is gone entirely.
+   same pooled statistic over the multisignal-eligible metrics (benign
+   improvement subtracts evidence instead of adding it); the ill-conditioned
+   Mahalanobis-with-in-sample-reference construction is gone entirely. Since
+   iteration 7 the composite is common-mode rejected exactly like the group
+   evidence (see point 6), so Tier 1 cannot be raised by a whole-person
+   low-energy stretch either.
 4. **Winsorization** - whitened z-scores are clipped at +/-4 before any
    pooling or accumulation, so rare whole-day outliers cannot punch large
    increments into the CUSUMs.
+5. **Regularized pooled reference SDs (v2.1 calibration fix)** - the pooled
+   reference SDs are estimated from only ``baseline_usable_days - 1``
+   innovation samples, so the naive in-sample estimate has heavy chi
+   sampling error: users whose estimate lands low run chronically hot and
+   cross any threshold given enough days (the M3-rework campaign's binding
+   false-positive constraint). v2.1 standardizes evidence against a one-sided
+   upper confidence bound on the reference SD (sample SD inflated by
+   ``sqrt(df / chi2_p(df))`` at ``p = 1 - REFERENCE_SD_CONFIDENCE``,
+   Wilson-Hilferty closed form), which removes the chronically-hot tail at
+   the cost of a uniform, threshold-absorbable deflation of everyone's
+   evidence scale.
+6. **Common-mode rejection (v2 iteration 6)** - groups excluded from the
+   multi-signal gate (usage: global-only, drift-blind by the product
+   hypothesis) form a common-mode reference channel. Each eligible group's
+   pooled evidence is regressed on that channel over the baseline window and
+   the detector accumulates the RESIDUAL, so the shared sticky "energy"
+   latent (tired weeks, illness) cancels out of domain evidence while
+   domain-structured drift - which never touches the reference channel -
+   passes through untouched. This is the detector-side mirror of the oracle's
+   winning per-domain AND rule.
 
 Everything else (baseline freeze length, tier state machine, group gates,
 recovery) reuses the existing config and tier machinery, so the same
@@ -51,6 +74,13 @@ WINSOR_LIMIT_Z = 4.0
 # AR(1) fit on ~21 baseline days is noisy (SE ~ 0.22); clamp to a stable range.
 MIN_AR_COEFFICIENT = 0.0
 MAX_AR_COEFFICIENT = 0.90
+# v2.1: pooled reference SDs use a one-sided upper confidence bound at this
+# level. Calibration robustness, not a tuned knob - sweeps tune thresholds.
+REFERENCE_SD_CONFIDENCE = 0.90
+_REFERENCE_TAIL_Z = -1.2815515655446004  # Phi^{-1}(1 - REFERENCE_SD_CONFIDENCE)
+# Common-mode regression coefficients are one 41-sample estimate per group;
+# clamp to a physical range (never negative, never more than 2x the channel).
+MAX_COMMON_MODE_BETA = 2.0
 
 
 class _WhitenedBaseline:
@@ -62,6 +92,8 @@ class _WhitenedBaseline:
         metric_keys: tuple[str, ...],
         corrected_sign: np.ndarray,
         group_indices: dict[str, list[int]],
+        common_mode_groups: frozenset[str],
+        common_mode_indices: list[int],
         rows: list[list[float]],
         sd_floor: float,
     ) -> None:
@@ -85,16 +117,80 @@ class _WhitenedBaseline:
         )
         innovations = np.clip(innovations, -WINSOR_LIMIT_Z, WINSOR_LIMIT_Z)
         corrected = innovations * corrected_sign
-        composite_series = corrected.mean(axis=1)
+
+        common_series: np.ndarray | None = None
+        common_variance = 0.0
+        if common_mode_indices:
+            common_series = corrected[:, common_mode_indices].mean(axis=1)
+            common_variance = float(common_series.var(ddof=0))
+
+        def fit_beta(series: np.ndarray) -> float:
+            if common_series is None or common_variance <= 1e-12:
+                return 0.0
+            centered_common = common_series - common_series.mean()
+            covariance = float(np.mean((series - series.mean()) * centered_common))
+            return min(max(covariance / common_variance, 0.0), MAX_COMMON_MODE_BETA)
+
+        def reject(series: np.ndarray, beta: float) -> np.ndarray:
+            if beta > 0.0 and common_series is not None:
+                return series - beta * common_series
+            return series
+
+        # Iteration 7: the composite pools multisignal-ELIGIBLE metrics only
+        # and is common-mode rejected like the groups, so a whole-person
+        # low-energy stretch cannot raise even Tier 1. With no common-mode
+        # channel configured this reduces to the all-metric unrejected pool.
+        composite_indices = [
+            index for index in range(len(metric_keys)) if index not in set(common_mode_indices)
+        ] or list(range(len(metric_keys)))
+        self.composite_indices = composite_indices
+        composite_series = corrected[:, composite_indices].mean(axis=1)
+        self.composite_beta = fit_beta(composite_series)
+        composite_series = reject(composite_series, self.composite_beta)
         self.composite_reference_mean = float(composite_series.mean())
-        self.composite_reference_sd = max(float(composite_series.std(ddof=0)), sd_floor)
+        self.composite_reference_sd = _regularized_reference_sd(composite_series, sd_floor)
+
+        self.common_mode_betas: dict[str, float] = {}
         self.group_reference: dict[str, tuple[float, float]] = {}
         for group, indices in group_indices.items():
             series = corrected[:, indices].mean(axis=1)
+            beta = 0.0 if group in common_mode_groups else fit_beta(series)
+            series = reject(series, beta)
+            self.common_mode_betas[group] = beta
             self.group_reference[group] = (
                 float(series.mean()),
-                max(float(series.std(ddof=0)), sd_floor),
+                _regularized_reference_sd(series, sd_floor),
             )
+
+
+def _chi_square_lower_quantile(df: float) -> float:
+    """Chi-square quantile at ``p = 1 - REFERENCE_SD_CONFIDENCE`` (Wilson-Hilferty).
+
+    Closed-form approximation (no scipy): accurate to <1% for df >= 3 and
+    conservatively small below that, which only inflates the SD bound further
+    on absurdly short baselines.
+    """
+    cube_root = 1.0 - 2.0 / (9.0 * df) + _REFERENCE_TAIL_Z * math.sqrt(2.0 / (9.0 * df))
+    return df * cube_root**3
+
+
+def _regularized_reference_sd(series: np.ndarray, sd_floor: float) -> float:
+    """One-sided upper confidence bound on the series SD (v2.1 calibration).
+
+    ``sd_up = s * sqrt(df / chi2_p(df))`` bounds the true SD from above with
+    ``REFERENCE_SD_CONFIDENCE`` probability, so at most ``1 - confidence`` of
+    users standardize evidence against an underestimated scale - the
+    chronically-hot-user tail the naive in-sample estimate produces.
+    """
+    n = series.shape[0]
+    if n < 2:
+        return sd_floor
+    df = float(n - 1)
+    quantile = _chi_square_lower_quantile(df)
+    if quantile <= 0.0 or not math.isfinite(quantile):
+        return sd_floor
+    sample_sd = float(series.std(ddof=1))
+    return max(sample_sd * math.sqrt(df / quantile), sd_floor)
 
 
 def _lag1_autocorrelation(series: np.ndarray) -> float:
@@ -130,6 +226,15 @@ class DriftDetectorV2:
         for index, key in enumerate(self._metric_keys):
             group = key.split(".", maxsplit=1)[0]
             self._group_indices.setdefault(group, []).append(index)
+        # Multisignal-excluded groups are the common-mode reference channel.
+        self._common_mode_groups = frozenset(
+            group
+            for group in self._group_indices
+            if not config.feature_groups[group].counts_toward_multisignal
+        )
+        self._common_mode_indices = [
+            index for group in self._common_mode_groups for index in self._group_indices[group]
+        ]
         self.start_user()
 
     def start_user(self) -> None:
@@ -166,6 +271,8 @@ class DriftDetectorV2:
                     metric_keys=self._metric_keys,
                     corrected_sign=self._corrected_sign,
                     group_indices=self._group_indices,
+                    common_mode_groups=self._common_mode_groups,
+                    common_mode_indices=self._common_mode_indices,
                     rows=self._baseline_rows,
                     sd_floor=self._config.baseline.sd_floor,
                 )
@@ -197,20 +304,28 @@ class DriftDetectorV2:
         corrected = innovations * self._corrected_sign
         # Standardized pooled statistics are clipped too: one messy day may
         # contribute at most WINSOR_LIMIT_Z to any accumulator.
+        common_level = (
+            float(corrected[self._common_mode_indices].mean()) if self._common_mode_indices else 0.0
+        )
+        composite_pooled = (
+            float(corrected[self._baseline.composite_indices].mean())
+            - self._baseline.composite_beta * common_level
+        )
         composite_z = float(
             np.clip(
-                (corrected.mean() - self._baseline.composite_reference_mean)
+                (composite_pooled - self._baseline.composite_reference_mean)
                 / self._baseline.composite_reference_sd,
                 -WINSOR_LIMIT_Z,
                 WINSOR_LIMIT_Z,
             )
         )
-
         for group, indices in self._group_indices.items():
             reference_mean, reference_sd = self._baseline.group_reference[group]
+            beta = self._baseline.common_mode_betas[group]
+            pooled = float(corrected[indices].mean()) - beta * common_level
             group_z = float(
                 np.clip(
-                    (corrected[indices].mean() - reference_mean) / reference_sd,
+                    (pooled - reference_mean) / reference_sd,
                     -WINSOR_LIMIT_Z,
                     WINSOR_LIMIT_Z,
                 )

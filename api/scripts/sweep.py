@@ -45,15 +45,17 @@ from app.synthetic.overrides import apply_evaluation_overrides
 # v2 group-pooled revision: h_feature gates the per-group pooled CUSUMs and
 # h_composite the all-metric pooled CUSUM; both statistics are standardized,
 # so thresholds live in single-digit/low-double-digit territory.
-# Calibration stage: the FP tail is small-sample reference-SD bias, so try a
-# doubled baseline window (drift onsets at day 75-95, so a 42-day baseline
-# still freezes long before onset).
+# v2 iteration-8 stage (final): probe the h_feature 12-16 frontier with
+# intermediate allowance k and a Tier-2 sustain requirement - noise
+# excursions recover in days while sustained drift holds its alarm state, so
+# sustain_days is a pure false-positive lever.
 GRID: dict[str, list[Any]] = {
     "detection.baseline.baseline_usable_days": [42],
-    "detection.cusum.allowance_k": [0.5, 0.75],
-    "detection.cusum.h_feature": [12, 16, 20, 28],
-    "detection.cusum.h_composite": [24, 48, 72],
+    "detection.cusum.allowance_k": [0.5, 0.6],
+    "detection.cusum.h_feature": [12, 14, 16],
+    "detection.cusum.h_composite": [12],
     "detection.tiers.tier2_min_groups": [3],
+    "detection.tiers.tier2_sustain_days": [1, 3],
 }
 
 # A cheap smoke-test grid so you can confirm the driver end-to-end fast.
