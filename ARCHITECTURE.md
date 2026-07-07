@@ -130,6 +130,15 @@ Hackathon target:
 - Postgres container or managed Postgres
 - Email provider
 
+Current AWS demo target:
+
+- Public Linux host running `deploy/docker-compose.aws.yml`
+- Nginx reverse proxy plus one FastAPI container
+- Amazon RDS PostgreSQL for aggregates, caregiver access, and alert state
+- Amazon SES for caregiver invites, Tier 2 alerts, and weekly digests
+- Windows Electron app configured with the public `API_BASE_URL`
+- Caregiver magic links configured from the same public `CAREGIVER_BASE_URL`
+
 Future target:
 
 - Stateless API replicas

@@ -9,6 +9,7 @@ This index defines the current source-of-truth docs for Cognitive Fingerprint an
 3. Condensed agent guardrails and review checklist: `AGENTS.md`
 4. Testing methodology and quality bar: `docs/TESTING.md`
 5. Runtime configuration source of truth: `docs/CONFIGURATION.md`
+6. AWS demo deployment runbook: `docs/deployment/aws-demo.md`
 
 ## Architecture And Contracts
 

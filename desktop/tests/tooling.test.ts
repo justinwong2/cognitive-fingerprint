@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Event, Menu, MenuItemConstructorOptions, Tray } from "electron";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { resolveLogoIconPath } from "../src/main/icon";
+import { registerAppTray, type TrayManagedWindow } from "../src/main/tray";
 import {
   createMainWindowOptions,
   desktopMainToolingStatus,
@@ -14,6 +19,12 @@ import { desktopRendererToolingStatus, getRuntimeStatusText } from "../src/rende
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const desktopRoot = path.resolve(path.dirname(currentFilePath), "..");
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(tempDirs.map((tempDir) => rmTempDir(tempDir)));
+  tempDirs.length = 0;
+});
 
 describe("desktop tooling scaffold", () => {
   it("imports typed desktop entry modules", () => {
@@ -57,4 +68,138 @@ describe("desktop tooling scaffold", () => {
     expect(packageJson.scripts?.build).toBe("node scripts/electron-vite.mjs build");
     expect(packageJson.scripts?.preview).toBe("node scripts/electron-vite.mjs preview");
   });
+
+  it("resolves the source logo while running from the repository", () => {
+    const mainOutDirectory = path.join(desktopRoot, "out", "main");
+
+    expect(resolveLogoIconPath(mainOutDirectory)).toBe(
+      path.join(desktopRoot, "src", "renderer", "assets", "logo.png"),
+    );
+  });
+
+  it("falls back to the built renderer logo when source assets are not present", async () => {
+    const tempDir = await makeTempDir();
+    const mainOutDirectory = path.join(tempDir, "out", "main");
+    const rendererAssetsDirectory = path.join(tempDir, "out", "renderer", "assets");
+    const builtLogoPath = path.join(rendererAssetsDirectory, "logo-testhash.png");
+    await mkdir(mainOutDirectory, { recursive: true });
+    await mkdir(rendererAssetsDirectory, { recursive: true });
+    await writeFile(builtLogoPath, "logo");
+
+    expect(resolveLogoIconPath(mainOutDirectory)).toBe(builtLogoPath);
+  });
 });
+
+describe("tray behavior", () => {
+  it("hides the main window when minimized or closed", () => {
+    const window = createFakeWindow();
+    const tray = createFakeTray();
+
+    registerAppTray({
+      mainWindow: window,
+      tray,
+      menu: createFakeMenu(),
+      quit: vi.fn(),
+    });
+
+    const minimizeEvent = createFakeEvent();
+    window.emitFake("minimize", minimizeEvent);
+    const closeEvent = createFakeEvent();
+    window.emitFake("close", closeEvent);
+
+    expect(minimizeEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(closeEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(window.hide).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows quit from the tray menu", () => {
+    const quit = vi.fn();
+    const window = createFakeWindow();
+    const tray = createFakeTray();
+    const menu = createFakeMenu();
+
+    const registration = registerAppTray({
+      mainWindow: window,
+      tray,
+      menu,
+      quit,
+    });
+    const quitItem = menu.lastTemplate.find((item) => item.label === "Quit");
+
+    const clickQuit = quitItem?.click as (() => void) | undefined;
+    clickQuit?.();
+
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(registration.isQuitting()).toBe(true);
+
+    const closeEvent = createFakeEvent();
+    window.emitFake("close", closeEvent);
+
+    expect(closeEvent.preventDefault).not.toHaveBeenCalled();
+  });
+});
+
+async function makeTempDir(): Promise<string> {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "cf-desktop-tooling-"));
+  tempDirs.push(tempDir);
+  return tempDir;
+}
+
+async function rmTempDir(tempDir: string): Promise<void> {
+  await rm(tempDir, { recursive: true, force: true });
+}
+
+function createFakeEvent(): Pick<Event, "preventDefault"> {
+  return { preventDefault: vi.fn() };
+}
+
+interface FakeWindow extends TrayManagedWindow {
+  emitFake: (event: string, payload: Pick<Event, "preventDefault">) => void;
+}
+
+function createFakeWindow(): FakeWindow {
+  const listeners = new Map<string, Array<(event: Event) => void>>();
+  const window = {
+    focus: vi.fn(),
+    hide: vi.fn(),
+    isDestroyed: vi.fn(() => false),
+    isMinimized: vi.fn(() => false),
+    on: vi.fn((event: string, listener: (event: Event) => void) => {
+      listeners.set(event, [...(listeners.get(event) ?? []), listener]);
+      return window;
+    }),
+    restore: vi.fn(),
+    show: vi.fn(),
+    emitFake(event: string, payload: Pick<Event, "preventDefault">) {
+      for (const listener of listeners.get(event) ?? []) {
+        listener(payload as Event);
+      }
+    },
+  };
+
+  return window;
+}
+
+function createFakeTray(): Tray {
+  return {
+    on: vi.fn(),
+    setContextMenu: vi.fn(),
+    setToolTip: vi.fn(),
+  } as unknown as Tray;
+}
+
+type FakeMenu = typeof Menu & {
+  lastTemplate: MenuItemConstructorOptions[];
+};
+
+function createFakeMenu(): FakeMenu {
+  const fakeMenu = {
+    lastTemplate: [] as MenuItemConstructorOptions[],
+    buildFromTemplate(template: MenuItemConstructorOptions[]) {
+      this.lastTemplate = template;
+      return {} as Menu;
+    },
+  };
+
+  return fakeMenu as unknown as FakeMenu;
+}

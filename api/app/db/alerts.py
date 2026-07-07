@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 import psycopg
 from psycopg.rows import dict_row
 
+from app.db.dsn import to_psycopg_dsn
 from app.notifications.publisher import AlertPublishRecord, Tier2AlertEvent
 from app.notifications.service import EmailSendResult
 
@@ -26,7 +27,7 @@ class PostgresAlertDedupRepository:
     """Postgres-backed alert dedup and send-state repository."""
 
     def __init__(self, database_url: str) -> None:
-        self._database_url = database_url
+        self._database_url = to_psycopg_dsn(database_url)
         self.ensure_schema()
 
     def ensure_schema(self) -> None:

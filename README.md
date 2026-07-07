@@ -33,6 +33,64 @@ npm run dev
 The backend stack reads the root `.env`; the desktop dev process reads
 `desktop/.env`. The local defaults use `local-dev-secret` for ingestion auth.
 
+## Environment Files
+
+None of the `.env` files are committed (they are gitignored). Copy the tracked
+`*.example` templates and fill them in locally. There are three, each with a
+different owner:
+
+| File | Copy from | Who needs it |
+|------|-----------|--------------|
+| `desktop/.env` | `desktop/env.aws.example` (hosted demo) or `desktop/.env.example` (local) | Everyone running the Electron app |
+| `.env` (repo root) | `.env.example` | Only people running the backend stack locally |
+| `deploy/.env.aws` | `deploy/env.api.aws.example` | Only whoever deploys to the AWS host |
+
+The one rule that trips people up: **`INGESTION_AUTH_SECRET` in `desktop/.env`
+must match the secret on whatever API you point at.** If it does not, uploads are
+rejected with `401`.
+
+### Point the desktop app at the hosted AWS demo
+
+If you just want to run the Windows app against the shared, already-deployed API,
+you do **not** need Docker, Postgres, or the backend `.env` at all — only
+`desktop/.env`:
+
+```powershell
+cd desktop
+Copy-Item env.aws.example .env
+notepad .env
+```
+
+Set:
+
+```dotenv
+APP_ENV=demo
+API_BASE_URL=http://3.0.79.164
+INGESTION_AUTH_SECRET=<ask the team for the shared demo secret>
+DEMO_MODE=true
+```
+
+Get the shared `INGESTION_AUTH_SECRET` from a teammate out-of-band (password
+manager or DM) — never paste it into the README, a commit, or a chat channel.
+Then run the app:
+
+```powershell
+npm ci
+npm run dev
+```
+
+Verify the host is reachable first:
+
+```powershell
+curl.exe http://3.0.79.164/health   # expect {"status":"ok"}
+```
+
+### Point at your own local backend instead
+
+Use the local defaults (`API_BASE_URL=http://localhost:8000` and
+`INGESTION_AUTH_SECRET=local-dev-secret`) in `desktop/.env`, and run the backend
+stack with `docker compose up --build` as shown above.
+
 If you are actively developing the API with hot reload instead of running the API
 container, start only Postgres in Docker and run Uvicorn locally:
 

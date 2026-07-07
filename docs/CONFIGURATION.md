@@ -116,6 +116,30 @@ Local database URLs:
 - From the API container in `docker-compose.yml`: `postgresql+psycopg://cf_user:cf_password@postgres:5432/cognitive_fingerprint`
 - From tools running on the host machine: `postgresql+psycopg://cf_user:cf_password@localhost:5432/cognitive_fingerprint`
 
+## AWS Demo Deployment
+
+The AWS demo deployment uses `deploy/docker-compose.aws.yml` on a public Linux
+host. That compose file runs only Nginx and the FastAPI container; Postgres is
+Amazon RDS via `DATABASE_URL`, and real email delivery is Amazon SES via
+`EMAIL_PROVIDER=ses`.
+
+Deployment templates:
+
+- `deploy/env.api.aws.example` — copy to `.env` on the AWS host and fill with
+  real RDS, SES, caregiver URL, and ingestion-secret values.
+- `desktop/env.aws.example` — copy to `desktop/.env` before running or building
+  the Windows demo app against the public AWS API.
+
+For hosted Postgres, include SSL mode in `DATABASE_URL`, for example:
+
+```text
+postgresql+psycopg://cf_app:<password>@<rds-endpoint>:5432/cognitive_fingerprint?sslmode=require
+```
+
+`CAREGIVER_BASE_URL` and desktop `API_BASE_URL` must point at the same public
+API origin so caregiver magic links and desktop uploads hit the deployed stack.
+See `docs/deployment/aws-demo.md` for the ordered runbook.
+
 For real email delivery through Amazon SES, use `EMAIL_PROVIDER=ses`, set
 `EMAIL_FROM` to an SES-verified sender identity, set `EMAIL_AWS_REGION` to that
 identity's SES region, and provide AWS credentials through the standard AWS SDK
