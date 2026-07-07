@@ -41,10 +41,10 @@ describe("JsonConsentStore", () => {
     });
 
     const written = await store.write("granted", {
-      display_name: " ppeixinn ",
+      display_name: " Alice ",
       age_range: "60_69",
       caregiver: {
-        display_name: " Mum ",
+        display_name: " Alice ",
         email: " caregiver@example.test ",
         relationship: " daughter ",
         sharing_consent: true,
@@ -55,7 +55,7 @@ describe("JsonConsentStore", () => {
       status: "granted",
       decided_at: "2026-07-07T10:00:00.000Z",
       setup_profile: {
-        display_name: "ppeixinn",
+        display_name: "Alice",
         age_range: "60_69",
         caregiver: {
           display_name: "Mum",

@@ -13,4 +13,5 @@ export const CONSENT_CHANNELS = {
   get: "consent:get",
   grant: "consent:grant",
   decline: "consent:decline",
+  sendCaregiverInvite: "consent:send-caregiver-invite",
 } as const;

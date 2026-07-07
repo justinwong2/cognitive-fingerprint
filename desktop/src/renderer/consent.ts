@@ -1,4 +1,4 @@
-import type { ConsentDecision } from "../main/consentIpc";
+import type { CaregiverInviteDecision, ConsentDecision } from "../main/consentIpc";
 import type { AgeRange, ConsentSetupProfile } from "../sync/consentStore";
 import logoUrl from "./assets/logo.png";
 
@@ -12,6 +12,7 @@ export interface ConsentBridge {
   getStatus: () => Promise<ConsentDecision>;
   grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
   decline: () => Promise<ConsentDecision>;
+  sendCaregiverInvite: () => Promise<CaregiverInviteDecision>;
 }
 
 // The five things the person must understand, per docs/DATA_GOVERNANCE.md
@@ -49,7 +50,7 @@ export function renderConsentMarkup(): string {
                 type="text"
                 maxlength="80"
                 autocomplete="given-name"
-                placeholder="e.g. ppeixinn"
+                placeholder="e.g. Alex"
                 required
               />
             </label>

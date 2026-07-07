@@ -27,6 +27,7 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 # Recent-weeks trend length (one dot per stored day).
 TREND_DAYS = 21
+KEY_SIGNAL_GROUPS = ("keystroke", "mouse", "linguistic")
 
 _STATUS_COPY: dict[Tier, tuple[str, str]] = {
     Tier.TIER_0: (
@@ -35,13 +36,13 @@ _STATUS_COPY: dict[Tier, tuple[str, str]] = {
     ),
     Tier.TIER_1: (
         "A small shift worth noting.",
-        "A few patterns have wobbled a little recently. Often this is nothing — "
+        "A few patterns have wobbled a little recently. Often this is nothing - "
         "worth a gentle check-in.",
     ),
     Tier.TIER_2: (
-        "A sustained change across a few signals.",
-        "Several patterns have stayed different from {name}'s usual baseline for a while. "
-        "This isn't a diagnosis, but it may be worth a caring conversation.",
+        "A sustained pattern is worth a conversation.",
+        "This view shows changes in patterns over time. Use it as a starting point "
+        "for open, supportive conversations.",
     ),
 }
 
@@ -56,6 +57,32 @@ def _run_detection(rows: list[DailyFeatureVectorRow]) -> tuple[DetectionResult, 
     results = [detector.observe_day(_to_request(row)) for row in rows]
     trend = [int(result.tier) for result in results[-TREND_DAYS:]]
     return results[-1], trend
+
+
+def _build_signal_cards(result: DetectionResult | None) -> list[dict[str, str]]:
+    cards: list[dict[str, str]] = []
+    for group in KEY_SIGNAL_GROUPS:
+        label = FEATURE_GROUP_LABELS[group]
+        is_watch = result is not None and result.feature_group_drift_status.get(group, False)
+        status = "Watch" if is_watch else "Steady" if result is not None else "Not enough data"
+        tone = "watch" if is_watch else "steady" if result is not None else "nodata"
+        cards.append(
+            {
+                "label": label,
+                "status": status,
+                "tone": tone,
+                "icon": _signal_icon(group),
+            }
+        )
+    return cards
+
+
+def _signal_icon(group: str) -> str:
+    return {
+        "keystroke": "kbd",
+        "mouse": "mouse",
+        "linguistic": "pen",
+    }.get(group, "dot")
 
 
 def _display_name(user_id: str, settings: Settings) -> str:
@@ -81,6 +108,7 @@ def _render_dashboard(user_id: str, settings: Settings, rows: list[DailyFeatureV
         status_headline=headline,
         status_detail=detail.format(name=name),
         drifting_labels=labels,
+        signal_cards=_build_signal_cards(result),
         trend=trend,
     )
 
@@ -113,6 +141,7 @@ def read_caregiver_dashboard(
             status_detail=f"Once {name} has used their device for a little while, "
             "their steadiness trend will appear here.",
             drifting_labels=[],
+            signal_cards=_build_signal_cards(None),
             trend=[],
         )
         return HTMLResponse(content=empty, status_code=200)

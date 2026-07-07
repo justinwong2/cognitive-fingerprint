@@ -42,7 +42,7 @@ export function createDailyFeatureClientFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): DailyFeatureClient {
   return createDailyFeatureClient({
-    apiBaseUrl: env.API_BASE_URL ?? "http://localhost:8000",
+    apiBaseUrl: env.API_BASE_URL ?? "https://cognitive-fingerprint.work.gd",
     ingestionSecret: env.INGESTION_AUTH_SECRET ?? "",
   });
 }

@@ -9,16 +9,16 @@ from sqlalchemy.orm import Session
 
 from app.api_errors import api_error
 from app.config import Settings
+from app.db.detection_results import get_latest_detection_result
+from app.db.models import DailyDetectionResult
 from app.db.models import DailyFeatureVector as DailyFeatureVectorRow
 from app.db.repositories import list_daily_feature_vectors
 from app.dependencies import get_db_session, get_settings
-from app.detection.config import load_detection_config
-from app.detection.detector import DriftDetector
-from app.detection.types import DetectionResult, Tier
+from app.detection.service import run_detection_stream
+from app.detection.types import DetectionEpisode, DetectionResult, Tier
 from app.notifications.alerting import build_tier2_alert_event
 from app.notifications.caregivers import get_caregiver_directory
 from app.notifications.publisher import get_alert_dedup_repository
-from app.routes.daily_features import DailyFeatureVectorRequest, serialize_daily_feature
 
 logger = logging.getLogger(__name__)
 
@@ -59,24 +59,46 @@ def _tier_name(tier: Tier) -> str:
     return f"tier_{int(tier)}"
 
 
-def _to_request(row: DailyFeatureVectorRow) -> DailyFeatureVectorRequest:
-    return DailyFeatureVectorRequest.model_validate(serialize_daily_feature(row))
+def _result_from_row(row: DailyDetectionResult) -> DetectionResult:
+    """Rehydrate a persisted verdict into the in-memory result the disclosure reads.
+
+    ``open_episode`` is reconstructed only to the extent the caregiver dedup key
+    needs (the episode id): ``started_on`` is approximated by the row date, which
+    the disclosure path does not use.
+    """
+    tier = Tier(row.tier)
+    episode: DetectionEpisode | None = None
+    if row.open_episode_id:
+        episode = DetectionEpisode(
+            episode_id=row.open_episode_id,
+            user_id=row.user_id,
+            started_on=row.date,
+            max_tier=tier,
+        )
+    return DetectionResult(
+        tier=tier,
+        composite_z=row.composite_z,
+        feature_group_drift_status=dict(row.feature_group_drift_status),
+        drifting_feature_groups=tuple(row.drifting_feature_groups),
+        per_feature_cusum_levels=dict(row.per_feature_cusum_levels),
+        open_episode=episode,
+        recovery_reset=row.recovery_reset,
+    )
 
 
 def _detect_latest(rows: list[DailyFeatureVectorRow]) -> DetectionResult:
-    detector = DriftDetector(load_detection_config())
-    result: DetectionResult | None = None
-    for row in rows:
-        result = detector.observe_day(_to_request(row))
-    assert result is not None  # caller guarantees a non-empty history
-    return result
+    """Fallback recompute via the shipped v2 detector for pre-persistence history."""
+
+    results = run_detection_stream(rows)
+    assert results  # caller guarantees a non-empty history
+    return results[-1][1]
 
 
 def _resolve_disclosure(
     *,
     result: DetectionResult,
     user_id: str,
-    observed_on: DailyFeatureVectorRow,
+    observed_on: DailyDetectionResult | DailyFeatureVectorRow,
     settings: Settings,
 ) -> CaregiverDisclosure:
     """Tell the user whether a caregiver was actually notified for this episode.
@@ -122,23 +144,29 @@ def read_self_status(
 ) -> SelfStatusResponse:
     """Return the user's own drift tier and any caregiver-sharing disclosure.
 
-    Recomputes the personal detection stream from stored daily vectors on demand
-    (no detection-results persistence exists yet), so the desktop self-view and the
-    Tier 2 desktop notification have a source of truth without an M4 dependency.
+    Reads the latest verdict persisted at ingest time (``daily_detection_results``).
+    Falls back to recomputing the personal stream via the shipped v2 detector for
+    any history ingested before detection persistence existed.
     """
-    rows = list_daily_feature_vectors(session, user_id)
-    if not rows:
-        raise api_error(
-            status.HTTP_404_NOT_FOUND,
-            "not_found",
-            "No daily feature history was found for this user.",
-        )
+    latest = get_latest_detection_result(session, user_id)
+    if latest is not None:
+        result = _result_from_row(latest)
+        observed_on: DailyDetectionResult | DailyFeatureVectorRow = latest
+    else:
+        rows = list_daily_feature_vectors(session, user_id)
+        if not rows:
+            raise api_error(
+                status.HTTP_404_NOT_FOUND,
+                "not_found",
+                "No daily feature history was found for this user.",
+            )
+        result = _detect_latest(rows)
+        observed_on = rows[-1]
 
-    result = _detect_latest(rows)
     disclosure = _resolve_disclosure(
         result=result,
         user_id=user_id,
-        observed_on=rows[-1],
+        observed_on=observed_on,
         settings=settings,
     )
     return SelfStatusResponse(

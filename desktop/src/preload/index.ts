@@ -6,7 +6,7 @@ import {
   LIVE_STATS_CHANNELS,
 } from "../shared/ipcChannels";
 import type { LiveInputStats } from "../features/capture";
-import type { ConsentDecision } from "../main/consentIpc";
+import type { CaregiverInviteDecision, ConsentDecision } from "../main/consentIpc";
 import type { ConsentSetupProfile } from "../sync/consentStore";
 import type { DailyFeatureReadback, IngestDailyFeatureResponse } from "../sync/dailyFeatureClient";
 
@@ -16,6 +16,7 @@ export interface CognitiveFingerprintRuntimeApi {
     getStatus: () => Promise<ConsentDecision>;
     grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
     decline: () => Promise<ConsentDecision>;
+    sendCaregiverInvite: () => Promise<CaregiverInviteDecision>;
   };
   profile: {
     displayName: string;
@@ -38,6 +39,8 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
     grant: (setupProfile) =>
       ipcRenderer.invoke(CONSENT_CHANNELS.grant, setupProfile) as Promise<ConsentDecision>,
     decline: () => ipcRenderer.invoke(CONSENT_CHANNELS.decline) as Promise<ConsentDecision>,
+    sendCaregiverInvite: () =>
+      ipcRenderer.invoke(CONSENT_CHANNELS.sendCaregiverInvite) as Promise<CaregiverInviteDecision>,
   },
   profile: {
     displayName: getSandboxSafeDisplayName(),

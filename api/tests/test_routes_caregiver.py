@@ -108,9 +108,13 @@ def test_caregiver_dashboard_renders_after_invite_and_drift(client: TestClient) 
     body = response.text
     assert "Mum" in body
     assert "not a diagnosis" in body.lower()
-    # Sustained drift → the Tier 2 headline and at least one plain-language signal label.
-    assert "sustained change" in body.lower()
+    # Sustained drift -> conversation-oriented copy and at least one plain-language signal label.
+    assert "worth a conversation" in body.lower()
     assert "Typing rhythm" in body or "Mouse steadiness" in body
+    assert "Shared steadiness check-in" in body
+    assert "Read-only view" in body
+    assert "Your privacy is protected" in body
+    assert "You're in control" in body
 
 
 @pytest.mark.api
@@ -135,6 +139,7 @@ def test_caregiver_dashboard_shows_no_data_state_without_history(client: TestCli
 
     assert response.status_code == 200
     assert "No patterns to show yet" in response.text
+    assert "Not enough data" in response.text
 
 
 @pytest.mark.security
@@ -160,9 +165,14 @@ def test_unknown_token_returns_inactive_page(client: TestClient) -> None:
 
 
 @pytest.mark.api
-def test_demo_invite_and_revoke_404_when_demo_disabled() -> None:
-    app = create_app(settings=Settings(app_env="local", demo_mode=False))
-    app.dependency_overrides[config_get_settings] = lambda: Settings(demo_mode=False)
+def test_demo_invite_and_revoke_404_when_demo_disabled(tmp_path: Path) -> None:
+    settings = Settings(
+        app_env="local",
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'demo-disabled.db'}",
+        demo_mode=False,
+    )
+    app = create_app(settings=settings)
+    app.dependency_overrides[config_get_settings] = lambda: settings
     with TestClient(app) as client:
         assert (
             client.post(

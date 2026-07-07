@@ -68,6 +68,7 @@ export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promis
 export interface DailyFeatureClientConfig {
   apiBaseUrl: string;
   ingestionSecret: string;
+  userId?: string;
   fetchImpl?: FetchLike;
   now?: () => Date;
 }
@@ -129,6 +130,8 @@ export function createCannedDailyFeatureVector(now = new Date()): DailyFeatureVe
 
 export function createDailyFeatureClient(config: DailyFeatureClientConfig): DailyFeatureClient {
   const baseUrl = config.apiBaseUrl.replace(/\/+$/, "");
+  const userId = config.userId?.trim() || DEMO_USER_ID;
+  const encodedUserId = encodeURIComponent(userId);
   const fetchImpl = config.fetchImpl ?? globalThis.fetch.bind(globalThis);
   const now = config.now ?? (() => new Date());
 
@@ -161,7 +164,7 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
     async fetchLatestDailyFeature(): Promise<DailyFeatureReadback> {
       const response = await fetchApi(
         fetchImpl,
-        `${baseUrl}/v1/users/${DEMO_USER_ID}/daily-features/latest`,
+        `${baseUrl}/v1/users/${encodedUserId}/daily-features/latest`,
         { method: "GET" },
       );
 
@@ -171,7 +174,7 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
     async fetchSelfStatus(): Promise<SelfStatusReadback> {
       const response = await fetchApi(
         fetchImpl,
-        `${baseUrl}/v1/users/${DEMO_USER_ID}/self-status`,
+        `${baseUrl}/v1/users/${encodedUserId}/self-status`,
         {
           method: "GET",
         },
@@ -187,7 +190,7 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          user_id: payload.user_id ?? DEMO_USER_ID,
+          user_id: payload.user_id ?? userId,
           caregiver_email: payload.caregiver_email,
           display_name: payload.display_name,
         }),
