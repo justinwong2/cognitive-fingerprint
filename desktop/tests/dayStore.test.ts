@@ -9,6 +9,7 @@ import {
   JsonDayStateStore,
   buildDailyFeatureVectorFromSessions,
   loadOrCreateDeviceId,
+  loadOrCreateMonitoredUserId,
   localDateForTimestamp,
 } from "../src/sync/dayStore";
 import { hasProhibitedRawFields } from "../src/sync/dailyFeatureClient";
@@ -82,13 +83,14 @@ describe("day-state store and rollup", () => {
     });
 
     const vector = buildDailyFeatureVectorFromSessions({
+      userId: "usr_real_001",
       localDate: "2026-07-04",
       deviceId: "dev_real_001",
       sessions: [firstSession, secondSession],
     });
 
     expect(vector).toMatchObject({
-      user_id: "usr_demo_001",
+      user_id: "usr_real_001",
       device_id: "dev_real_001",
       date: "2026-07-04",
       feature_groups: {
@@ -127,6 +129,7 @@ describe("day-state store and rollup", () => {
 
   it("pools linguistic sufficient statistics into the canonical linguistic group", () => {
     const vector = buildDailyFeatureVectorFromSessions({
+      userId: "usr_real_001",
       localDate: "2026-07-07",
       deviceId: "dev_real_001",
       sessions: [
@@ -196,6 +199,7 @@ describe("day-state store and rollup", () => {
     expect(reloaded.sessions).toEqual([session]);
 
     const vector = buildDailyFeatureVectorFromSessions({
+      userId: "usr_real_001",
       localDate,
       deviceId: "dev_real_001",
       sessions: reloaded.sessions,
@@ -225,6 +229,25 @@ describe("day-state store and rollup", () => {
     expect(second).toBe(first);
     await expect(
       readFile(path.join(userDataPath, "identity", "device-id.json"), "utf8"),
+    ).resolves.toContain(first);
+  });
+
+  it("creates a monitored user id once in userData and reuses it across runs", async () => {
+    const userDataPath = await makeTempDir();
+
+    const first = await loadOrCreateMonitoredUserId({
+      userDataPath,
+      randomUUID: () => "11111111-2222-4333-8444-555555555555",
+    });
+    const second = await loadOrCreateMonitoredUserId({
+      userDataPath,
+      randomUUID: () => "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+    });
+
+    expect(first).toBe("usr_11111111-2222-4333-8444-555555555555");
+    expect(second).toBe(first);
+    await expect(
+      readFile(path.join(userDataPath, "identity", "monitored-user-id.json"), "utf8"),
     ).resolves.toContain(first);
   });
 

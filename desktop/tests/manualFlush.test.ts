@@ -61,6 +61,7 @@ describe("manual daily feature flush", () => {
       userDataPath,
       now,
       loadDeviceId: () => Promise.resolve("dev_real_001"),
+      loadMonitoredUserId: () => Promise.resolve("usr_real_001"),
       forceCloseCurrentSession: () => recorder.forceCloseCurrentSession(),
     });
 
@@ -104,7 +105,7 @@ describe("manual daily feature flush", () => {
 
       const body = JSON.parse(call.init.body) as unknown;
       expect(body).toMatchObject({
-        user_id: "usr_demo_001",
+        user_id: "usr_real_001",
         device_id: "dev_real_001",
         date: "2026-07-05",
         feature_groups: {

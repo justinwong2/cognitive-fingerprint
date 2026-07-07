@@ -1,7 +1,12 @@
 import { app, ipcMain } from "electron";
 
 import { DAILY_FEATURE_CHANNELS } from "../shared/ipcChannels";
-import { JsonDayStateStore, loadOrCreateDeviceId, localDateForTimestamp } from "../sync/dayStore";
+import {
+  JsonDayStateStore,
+  loadOrCreateDeviceId,
+  loadOrCreateMonitoredUserId,
+  localDateForTimestamp,
+} from "../sync/dayStore";
 import {
   createDailyFeatureClient,
   type DailyFeatureClient,
@@ -25,6 +30,7 @@ export interface DailyFeatureRuntimeOptions {
   userDataPath?: string;
   now?: () => Date;
   loadDeviceId?: () => Promise<string>;
+  loadMonitoredUserId?: () => Promise<string>;
   forceCloseCurrentSession?: () => Promise<unknown> | void;
 }
 
@@ -40,21 +46,24 @@ export interface PeriodicDailyFeatureFlushOptions {
 
 export function createDailyFeatureClientFromEnv(
   env: NodeJS.ProcessEnv = process.env,
+  userId?: string,
 ): DailyFeatureClient {
   return createDailyFeatureClient({
     apiBaseUrl: env.API_BASE_URL ?? "https://cognitive-fingerprint.work.gd",
     ingestionSecret: env.INGESTION_AUTH_SECRET ?? "",
+    ...(userId ? { userId } : {}),
   });
 }
 
 export function createDailyFeatureRuntime(
   options: DailyFeatureRuntimeOptions = {},
 ): DailyFeatureRuntime {
-  const client = options.client ?? createDailyFeatureClientFromEnv();
   const now = options.now ?? (() => new Date());
   const userDataPath = options.userDataPath ?? app.getPath("userData");
   const dayStateStore = options.dayStateStore ?? new JsonDayStateStore({ userDataPath, now });
   let deviceIdPromise: Promise<string> | undefined;
+  let monitoredUserIdPromise: Promise<string> | undefined;
+  let clientPromise: Promise<DailyFeatureClient> | undefined;
   const getDeviceId = (): Promise<string> => {
     deviceIdPromise ??=
       options.loadDeviceId?.() ??
@@ -64,11 +73,33 @@ export function createDailyFeatureRuntime(
       });
     return deviceIdPromise;
   };
+  const getMonitoredUserId = (): Promise<string> => {
+    monitoredUserIdPromise ??=
+      options.loadMonitoredUserId?.() ??
+      loadOrCreateMonitoredUserId({
+        userDataPath,
+        now,
+      });
+    return monitoredUserIdPromise;
+  };
+  const getClient = (): Promise<DailyFeatureClient> => {
+    if (options.client) {
+      return Promise.resolve(options.client);
+    }
+    clientPromise ??= getMonitoredUserId().then((userId) =>
+      createDailyFeatureClientFromEnv(process.env, userId),
+    );
+    return clientPromise;
+  };
 
   const uploadRolledDailyFeature = async (): Promise<IngestDailyFeatureResponse> => {
-    const deviceId = await getDeviceId();
+    const [deviceId, userId, client] = await Promise.all([
+      getDeviceId(),
+      getMonitoredUserId(),
+      getClient(),
+    ]);
     const localDate = localDateForTimestamp(now().getTime());
-    const payload = await dayStateStore.buildDailyFeatureVector(localDate, deviceId);
+    const payload = await dayStateStore.buildDailyFeatureVector(localDate, deviceId, userId);
     return client.sendDailyFeature(payload);
   };
 
@@ -81,9 +112,9 @@ export function createDailyFeatureRuntime(
     dayStateStore,
     flushNow,
     uploadTodayDailyFeature: flushNow,
-    fetchLatestDailyFeature: () => client.fetchLatestDailyFeature(),
-    fetchSelfStatus: () => client.fetchSelfStatus(),
-    inviteCaregiver: (payload) => client.inviteCaregiver(payload),
+    fetchLatestDailyFeature: async () => (await getClient()).fetchLatestDailyFeature(),
+    fetchSelfStatus: async () => (await getClient()).fetchSelfStatus(),
+    inviteCaregiver: async (payload) => (await getClient()).inviteCaregiver(payload),
   };
 }
 

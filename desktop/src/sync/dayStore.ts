@@ -4,15 +4,12 @@ import path from "node:path";
 
 import type { SessionLinguisticStats } from "../features/linguistic";
 import type { SessionFeatureRecord } from "../features/session";
-import {
-  DAILY_FEATURE_SCHEMA_VERSION,
-  DEMO_USER_ID,
-  type DailyFeatureVector,
-} from "./dailyFeatureClient";
+import { DAILY_FEATURE_SCHEMA_VERSION, type DailyFeatureVector } from "./dailyFeatureClient";
 
 const DAY_STATE_DIR = "day-state";
 const IDENTITY_DIR = "identity";
 const DEVICE_ID_FILE = "device-id.json";
+const MONITORED_USER_ID_FILE = "monitored-user-id.json";
 const CAPTURED_LOCAL_SOURCE = "captured_local";
 
 export interface DayState {
@@ -27,6 +24,7 @@ export interface JsonDayStateStoreOptions {
 }
 
 export interface BuildDailyFeatureVectorOptions {
+  userId: string;
   localDate: string;
   deviceId: string;
   sessions: SessionFeatureRecord[];
@@ -37,6 +35,8 @@ export interface LoadOrCreateDeviceIdOptions {
   randomUUID?: () => string;
   now?: () => Date;
 }
+
+export type LoadOrCreateMonitoredUserIdOptions = LoadOrCreateDeviceIdOptions;
 
 export class JsonDayStateStore {
   private readonly userDataPath: string;
@@ -78,9 +78,14 @@ export class JsonDayStateStore {
     }
   }
 
-  async buildDailyFeatureVector(localDate: string, deviceId: string): Promise<DailyFeatureVector> {
+  async buildDailyFeatureVector(
+    localDate: string,
+    deviceId: string,
+    userId: string,
+  ): Promise<DailyFeatureVector> {
     const state = await this.loadDayState(localDate);
     return buildDailyFeatureVectorFromSessions({
+      userId,
       localDate,
       deviceId,
       sessions: state.sessions,
@@ -121,7 +126,7 @@ export function buildDailyFeatureVectorFromSessions(
   const linguisticGroup = buildLinguisticFeatureGroup(sessions);
 
   return {
-    user_id: DEMO_USER_ID,
+    user_id: options.userId,
     device_id: options.deviceId,
     date: options.localDate,
     schema_version: DAILY_FEATURE_SCHEMA_VERSION,
@@ -193,15 +198,30 @@ function buildLinguisticFeatureGroup(
 }
 
 export async function loadOrCreateDeviceId(options: LoadOrCreateDeviceIdOptions): Promise<string> {
+  return loadOrCreateIdentityId(options, DEVICE_ID_FILE, "dev");
+}
+
+export async function loadOrCreateMonitoredUserId(
+  options: LoadOrCreateMonitoredUserIdOptions,
+): Promise<string> {
+  return loadOrCreateIdentityId(options, MONITORED_USER_ID_FILE, "usr");
+}
+
+async function loadOrCreateIdentityId(
+  options: LoadOrCreateDeviceIdOptions,
+  fileName: string,
+  prefix: "dev" | "usr",
+): Promise<string> {
   const identityDir = path.join(options.userDataPath, IDENTITY_DIR);
-  const identityPath = path.join(identityDir, DEVICE_ID_FILE);
+  const identityPath = path.join(identityDir, fileName);
+  const propertyName = prefix === "dev" ? "device_id" : "user_id";
 
   try {
     const contents = await readFile(identityPath, "utf8");
     const parsed = JSON.parse(contents) as unknown;
-    const storedDeviceId = readStringProperty(parsed, "device_id");
-    if (storedDeviceId) {
-      return storedDeviceId;
+    const storedId = readStringProperty(parsed, propertyName);
+    if (storedId) {
+      return storedId;
     }
   } catch (error) {
     if (!isMissingFileError(error)) {
@@ -211,13 +231,13 @@ export async function loadOrCreateDeviceId(options: LoadOrCreateDeviceIdOptions)
 
   const randomUUID = options.randomUUID ?? createRandomUUID;
   const now = options.now ?? (() => new Date());
-  const deviceId = `dev_${randomUUID()}`;
+  const id = `${prefix}_${randomUUID()}`;
   await mkdir(identityDir, { recursive: true });
   await writeFile(
     identityPath,
-    `${JSON.stringify({ device_id: deviceId, created_at: now().toISOString() }, null, 2)}\n`,
+    `${JSON.stringify({ [propertyName]: id, created_at: now().toISOString() }, null, 2)}\n`,
   );
-  return deviceId;
+  return id;
 }
 
 export function localDateForTimestamp(timestamp: number): string {

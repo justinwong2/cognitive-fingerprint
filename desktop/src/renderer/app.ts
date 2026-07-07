@@ -62,159 +62,13 @@ const EMPTY_LIVE_STATS: LiveStatsSnapshot = {
   captureStatus: "starting",
 };
 
-const HISTORY_VECTORS: readonly DailyFeatureVector[] = [
-  createHistoryVector("2026-06-24", 118, 42, 82, 22, 410, 108, 0.74, 20, 840, 3.1, 468, 92, 4, 23),
-  createHistoryVector("2026-06-25", 116, 39, 81, 23, 426, 112, 0.75, 19, 810, 3.4, 492, 96, 4, 24),
-  createHistoryVector(
-    "2026-06-26",
-    121,
-    44,
-    84,
-    21,
-    418,
-    115,
-    0.73,
-    21,
-    850,
-    3.2,
-    475,
-    88,
-    3,
-    29.333,
-  ),
-  createHistoryVector(
-    "2026-06-27",
-    119,
-    41,
-    80,
-    24,
-    432,
-    109,
-    0.76,
-    18,
-    790,
-    3.6,
-    505,
-    101,
-    5,
-    20.2,
-  ),
-  createHistoryVector(
-    "2026-06-28",
-    124,
-    46,
-    83,
-    20,
-    405,
-    121,
-    0.72,
-    24,
-    910,
-    2.9,
-    444,
-    79,
-    3,
-    26.333,
-  ),
-  createHistoryVector("2026-06-29", 126, 48, 85, 19, 398, 126, 0.71, 26, 940, 2.8, 430, 75, 3, 25),
-  createHistoryVector("2026-06-30", 122, 43, 82, 21, 414, 118, 0.73, 23, 875, 3, 461, 84, 4, 21),
-  createHistoryVector(
-    "2026-07-01",
-    117,
-    40,
-    80,
-    24,
-    436,
-    110,
-    0.76,
-    18,
-    805,
-    3.5,
-    512,
-    104,
-    5,
-    20.8,
-  ),
-  createHistoryVector(
-    "2026-07-02",
-    118,
-    41,
-    79,
-    23,
-    429,
-    108,
-    0.75,
-    19,
-    820,
-    3.4,
-    498,
-    98,
-    4,
-    24.5,
-  ),
-  createHistoryVector(
-    "2026-07-03",
-    120,
-    44,
-    81,
-    22,
-    416,
-    114,
-    0.74,
-    21,
-    860,
-    3.2,
-    482,
-    93,
-    4,
-    23.25,
-  ),
-  createHistoryVector(
-    "2026-07-04",
-    123,
-    45,
-    83,
-    20,
-    408,
-    119,
-    0.72,
-    23,
-    895,
-    3,
-    455,
-    86,
-    3,
-    28.667,
-  ),
-  createHistoryVector(
-    "2026-07-05",
-    119,
-    42,
-    82,
-    22,
-    421,
-    113,
-    0.74,
-    20,
-    845,
-    3.3,
-    486,
-    94,
-    4,
-    23.5,
-  ),
-] as const;
+const HISTORY_VECTORS: readonly DailyFeatureVector[] = [] as const;
 
 const NAV_ITEMS: readonly { view: ViewMode; label: string; group: string }[] = [
   { view: "dashboard", label: "User view", group: "Observe" },
   { view: "history", label: "History", group: "Measure" },
   { view: "rules", label: "Detection rules", group: "Inspect" },
   { view: "developer", label: "Developer data", group: "Inspect" },
-] as const;
-
-const USER_STEADINESS_POINTS = [
-  48, 54, 58, 47, 53, 50, 57, 45, 52, 49, 51, 46, 44, 48, 50, 52, 47, 49, 45, 46, 42, 44, 40, 43,
-  47, 42, 44, 48, 51, 53, 49,
 ] as const;
 
 const DETECTION_CONFIG_REFERENCE = "api/config/detection.yaml";
@@ -290,62 +144,6 @@ const HISTORY_GRAPH_FIELDS = [
   "usage.routine_variability",
 ] as const;
 
-function createHistoryVector(
-  date: string,
-  flightTimeMedianMs: number,
-  flightTimeIqrMs: number,
-  holdTimeMedianMs: number,
-  typingSpeedKeysPerMin: number,
-  movementSpeedMean: number,
-  movementSpeedVariability: number,
-  pathEfficiency: number,
-  pauseCount: number,
-  pauseDurationMeanMs: number,
-  clickRatePerMin: number,
-  movementCount: number,
-  activeMinutes: number,
-  sessionCount: number,
-  sessionLengthMeanMinutes: number,
-): DailyFeatureVector {
-  return {
-    user_id: "usr_local_history_001",
-    device_id: "dev_local_history_001",
-    date,
-    schema_version: "2026-07-04",
-    feature_groups: {
-      keystroke: {
-        flight_time_median_ms: flightTimeMedianMs,
-        flight_time_iqr_ms: flightTimeIqrMs,
-        hold_time_median_ms: holdTimeMedianMs,
-        hold_time_iqr_ms: 20,
-        typing_speed_keys_per_min: typingSpeedKeysPerMin,
-        backspace_rate_per_100_keys: 4.5,
-        pause_rate_per_100_keys: 3,
-      },
-      mouse: {
-        movement_speed_mean: movementSpeedMean,
-        movement_speed_variability: movementSpeedVariability,
-        path_efficiency: pathEfficiency,
-        pause_count: pauseCount,
-        pause_duration_mean_ms: pauseDurationMeanMs,
-        click_rate_per_min: clickRatePerMin,
-        movement_count: movementCount,
-      },
-      usage: {
-        active_minutes: activeMinutes,
-        session_count: sessionCount,
-        session_length_mean_minutes: sessionLengthMeanMinutes,
-        routine_variability: 0,
-      },
-    },
-    quality: {
-      usable_day: true,
-      session_count: sessionCount,
-      source: "local_history",
-    },
-  };
-}
-
 export function getRuntimeStatusText(): string {
   return "Tracking locally";
 }
@@ -402,6 +200,10 @@ export function renderUserDashboardMarkup(
   stats: LiveStatsSnapshot,
   displayName = "there",
 ): string {
+  const hasKeystroke = Boolean(vector?.feature_groups.keystroke);
+  const hasMouse = Boolean(vector?.feature_groups.mouse);
+  const hasUsage = Boolean(vector?.feature_groups.usage);
+
   return `
     <section class="user-view" aria-labelledby="dashboard-title">
       <p class="sr-only">User view for ${escapeHtml(displayName)}</p>
@@ -413,21 +215,24 @@ export function renderUserDashboardMarkup(
         <div class="steady-heading">
           <div>
             <p class="eyebrow">Overall steadiness</p>
-            <h1 id="dashboard-title">Within usual range</h1>
-            <p>Your patterns look steady compared to your own baseline.</p>
+            <h1 id="dashboard-title">${vector ? "Saved aggregate ready" : "No saved data yet"}</h1>
+            <p>${
+              vector
+                ? "Your latest saved summary is available. Steadiness trends appear after enough personal baseline days are collected."
+                : "New users start with no historical data. Your first saved daily summary appears after local activity is captured and uploaded."
+            }</p>
           </div>
           <div class="updated-block">
             <span>Last updated</span>
             <strong>${vector ? escapeHtml(formatReadableDate(vector.date)) : "Waiting for saved data"}</strong>
           </div>
         </div>
-        ${renderSteadinessChart(USER_STEADINESS_POINTS, "Composite steadiness over the last 60 days", ["High", "Usual range", "Low"])}
       </section>
 
       <section class="signal-card-grid" aria-label="Key pattern signals">
-        ${renderSignalCard("typing", "Typing rhythm", "Steady", "Your typing cadence is within your usual range.", "good")}
-        ${renderSignalCard("mouse", "Mouse steadiness", "Steady", "Your mouse patterns look consistent with your baseline.", "good")}
-        ${renderSignalCard("calendar", "Routine shape", "Watch", "Your daily routine shows some variation lately.", "watch")}
+        ${renderSignalCard("typing", "Typing rhythm", hasKeystroke ? "Data saved" : "Waiting", hasKeystroke ? "A typing-rhythm aggregate is saved for the latest day." : "No typing-rhythm aggregate is saved yet.", hasKeystroke ? "good" : "waiting")}
+        ${renderSignalCard("mouse", "Mouse steadiness", hasMouse ? "Data saved" : "Waiting", hasMouse ? "A mouse-steadiness aggregate is saved for the latest day." : "No mouse-steadiness aggregate is saved yet.", hasMouse ? "good" : "waiting")}
+        ${renderSignalCard("calendar", "Routine shape", hasUsage ? "Data saved" : "Waiting", hasUsage ? "A routine-shape aggregate is saved for the latest day." : "No routine-shape aggregate is saved yet.", hasUsage ? "good" : "waiting")}
       </section>
 
       <section class="sharing-panel">
@@ -444,20 +249,24 @@ export function renderUserDashboardMarkup(
       </section>
 
       <div class="dashboard-content" data-dashboard-content>
-        ${vector ? renderDailyFeatureMarkup(vector) : renderEmptyState("No stored vector loaded")}
+        ${vector ? renderDailyFeatureMarkup(vector) : renderEmptyState("No saved daily summary yet")}
       </div>
 
       <section class="calibration-panel">
         <div class="success-mark">✓</div>
         <div>
           <p>Calibration progress</p>
-          <h2>21 usable baseline days complete</h2>
-          <span>Keep going. A stronger baseline improves steadiness detection.</span>
+          <h2>${vector ? "Baseline is collecting" : "0 saved baseline days"}</h2>
+          <span>${
+            vector
+              ? "Saved daily summaries are accumulating toward your personal baseline."
+              : "There is no baseline or trend data for this user yet."
+          }</span>
         </div>
-        <div class="progress-track" aria-label="21 of 28 baseline days complete">
-          <span style="width: 75%"></span>
+        <div class="progress-track" aria-label="${vector ? "Baseline collection started" : "0 saved baseline days"}">
+          <span style="width: ${vector ? "4%" : "0%"}"></span>
         </div>
-        <strong>21 / 28 days</strong>
+        <strong>${vector ? "Collecting" : "0 days"}</strong>
       </section>
     </section>
   `;
@@ -622,16 +431,17 @@ function renderSidebarNav(activeView: ViewMode): string {
 
 function renderActiveView(state: DashboardState): string {
   if (state.currentView === "history") {
+    const historyVectors = state.latestVector ? [state.latestVector] : HISTORY_VECTORS;
     return `
       <section class="panel history-panel" aria-labelledby="history-raw-title">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Local history</p>
+            <p class="eyebrow">Saved history</p>
             <h2 id="history-raw-title">History raw data</h2>
           </div>
-          <p class="panel-note">Local sample daily vectors, not database values</p>
+          <p class="panel-note">Stored aggregate data for this user</p>
         </div>
-        ${renderHistoryRawData(HISTORY_VECTORS)}
+        ${historyVectors.length > 0 ? renderHistoryRawData(historyVectors) : renderEmptyState("No saved history yet")}
       </section>
     `;
   }
@@ -1140,7 +950,7 @@ function renderSignalCard(
   title: string,
   status: string,
   description: string,
-  tone: "good" | "watch",
+  tone: "good" | "watch" | "waiting",
 ): string {
   return `
     <article class="signal-card signal-card-${tone}">
@@ -1155,7 +965,11 @@ function renderSignalCard(
   `;
 }
 
-function renderSparkline(tone: "good" | "watch"): string {
+function renderSparkline(tone: "good" | "watch" | "waiting"): string {
+  if (tone === "waiting") {
+    return "";
+  }
+
   const values =
     tone === "good" ? [44, 45, 43, 44, 42, 45, 43, 44] : [42, 43, 41, 42, 39, 40, 44, 46];
   const points = values.map((value, index) => `${index * 14},${58 - value}`).join(" ");
@@ -1164,48 +978,6 @@ function renderSparkline(tone: "good" | "watch"): string {
     <svg class="sparkline" viewBox="0 0 98 24" aria-hidden="true">
       <polyline points="${points}"></polyline>
     </svg>
-  `;
-}
-
-function renderSteadinessChart(
-  values: readonly number[],
-  label: string,
-  axisLabels: readonly [string, string, string],
-): string {
-  const width = 720;
-  const height = 190;
-  const paddingLeft = 62;
-  const paddingRight = 20;
-  const paddingTop = 28;
-  const paddingBottom = 34;
-  const chartWidth = width - paddingLeft - paddingRight;
-  const chartHeight = height - paddingTop - paddingBottom;
-  const minValue = 20;
-  const maxValue = 80;
-  const xForIndex = (index: number): number =>
-    paddingLeft + (chartWidth * index) / Math.max(1, values.length - 1);
-  const yForValue = (value: number): number =>
-    paddingTop + chartHeight * (1 - (value - minValue) / (maxValue - minValue));
-  const linePoints = values
-    .map((value, index) => `${xForIndex(index)},${yForValue(value)}`)
-    .join(" ");
-
-  return `
-    <figure class="steadiness-chart">
-      <figcaption>${escapeHtml(label)}</figcaption>
-      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">
-        <line class="chart-band" x1="${paddingLeft}" x2="${width - paddingRight}" y1="${yForValue(60)}" y2="${yForValue(60)}"></line>
-        <line class="chart-band" x1="${paddingLeft}" x2="${width - paddingRight}" y1="${yForValue(40)}" y2="${yForValue(40)}"></line>
-        <text x="8" y="${yForValue(72)}">${escapeHtml(axisLabels[0])}</text>
-        <text x="8" y="${yForValue(50)}">${escapeHtml(axisLabels[1])}</text>
-        <text x="8" y="${yForValue(28)}">${escapeHtml(axisLabels[2])}</text>
-        <polyline class="steadiness-line" points="${linePoints}"></polyline>
-        <text class="date-label" x="${paddingLeft}" y="${height - 8}">Mar 20</text>
-        <text class="date-label" x="${paddingLeft + chartWidth * 0.28}" y="${height - 8}">Apr 9</text>
-        <text class="date-label" x="${paddingLeft + chartWidth * 0.58}" y="${height - 8}">Apr 29</text>
-        <text class="date-label" x="${width - paddingRight}" y="${height - 8}" text-anchor="end">May 18</text>
-      </svg>
-    </figure>
   `;
 }
 

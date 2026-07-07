@@ -36,6 +36,7 @@ describe("linguistic daily vector integration", () => {
 
     expect(persisted).toHaveLength(1);
     const vector = buildDailyFeatureVectorFromSessions({
+      userId: "usr_real_001",
       localDate: "2026-07-07",
       deviceId: "dev_test_001",
       sessions: persisted,
@@ -85,6 +86,7 @@ describe("linguistic daily vector integration", () => {
     recorder.stop();
 
     const vector = buildDailyFeatureVectorFromSessions({
+      userId: "usr_real_001",
       localDate: "2026-07-07",
       deviceId: "dev_test_001",
       sessions: persisted,

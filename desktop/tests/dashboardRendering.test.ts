@@ -93,16 +93,17 @@ describe("daily feature dashboard rendering", () => {
       "Hsuen",
     );
 
-    expect(markup).toContain("Within usual range");
-    expect(markup).toContain("Your patterns look steady compared to your own baseline.");
+    expect(markup).toContain("Saved aggregate ready");
+    expect(markup).toContain("Steadiness trends appear after enough personal baseline days");
     expect(markup).toContain("Typing rhythm");
     expect(markup).toContain("Mouse steadiness");
     expect(markup).toContain("Routine shape");
+    expect(markup).toContain("Data saved");
     expect(markup).toContain("Caregiver sharing");
     expect(markup).toContain("Current session");
     expect(markup).toContain("Live aggregate stats");
     expect(markup).toContain("Calibration progress");
-    expect(markup).toContain("21 usable baseline days complete");
+    expect(markup).toContain("Baseline is collecting");
     expect(markup).toContain("Magic-link access");
     expect(markup).toContain("Caregivers open the hosted read-only website");
     expect(markup).toContain("Send email");
@@ -139,6 +140,29 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain('data-view="caregiver"');
   });
 
+  it("renders a fresh user dashboard without static history or baseline claims", () => {
+    const markup = renderUserDashboardMarkup(undefined, {
+      keystrokeCount: 0,
+      flightTimeMedianMs: null,
+      mouseMovementCount: 0,
+      mouseSpeedMean: null,
+      mousePauseCount: 0,
+      clickRatePerMin: 0,
+      updatedAt: null,
+    });
+
+    expect(markup).toContain("No saved data yet");
+    expect(markup).toContain("New users start with no historical data");
+    expect(markup).toContain("0 saved baseline days");
+    expect(markup).toContain("There is no baseline or trend data for this user yet.");
+    expect(markup).toContain("No saved daily summary yet");
+    expect(markup).toContain("Waiting");
+    expect(markup).not.toContain("Within usual range");
+    expect(markup).not.toContain("21 usable baseline days complete");
+    expect(markup).not.toContain("Composite steadiness over the last 60 days");
+    expect(markup).not.toContain("Stored daily vector");
+  });
+
   it("renders configured detection and alert rules", () => {
     const shell = renderAppShellForTest({ currentView: "rules" });
     const markup = renderDetectionRulesView();
@@ -167,6 +191,7 @@ describe("daily feature dashboard rendering", () => {
 
   it("renders all stored aggregate fields for the latest captured daily vector", () => {
     const vector = buildDailyFeatureVectorFromSessions({
+      userId: "usr_real_001",
       localDate: "2026-07-04",
       deviceId: "dev_real_001",
       sessions: [
