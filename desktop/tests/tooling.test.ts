@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Event, Menu, MenuItemConstructorOptions, Tray } from "electron";
+import type { Event, Input, Menu, MenuItemConstructorOptions, Tray } from "electron";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +14,7 @@ import {
   desktopMainToolingStatus,
   getRendererDevServerUrl,
   mainWindowOptions,
+  registerFullscreenShortcuts,
 } from "../src/main/window";
 import {
   desktopRendererToolingStatus,
@@ -101,7 +102,7 @@ describe("desktop tooling scaffold", () => {
 });
 
 describe("tray behavior", () => {
-  it("hides the main window when minimized or closed", () => {
+  it("leaves minimize to the operating system and hides only on close", () => {
     const window = createFakeWindow();
     const tray = createFakeTray();
 
@@ -112,14 +113,12 @@ describe("tray behavior", () => {
       quit: vi.fn(),
     });
 
-    const minimizeEvent = createFakeEvent();
-    window.emitFake("minimize", minimizeEvent);
     const closeEvent = createFakeEvent();
     window.emitFake("close", closeEvent);
 
-    expect(minimizeEvent.preventDefault).toHaveBeenCalledTimes(1);
     expect(closeEvent.preventDefault).toHaveBeenCalledTimes(1);
-    expect(window.hide).toHaveBeenCalledTimes(2);
+    expect(window.hide).toHaveBeenCalledTimes(1);
+    expect(window.on).not.toHaveBeenCalledWith("minimize", expect.any(Function));
   });
 
   it("allows quit from the tray menu", () => {
@@ -148,6 +147,132 @@ describe("tray behavior", () => {
     expect(closeEvent.preventDefault).not.toHaveBeenCalled();
   });
 });
+
+describe("window shortcuts", () => {
+  it("exits fullscreen without hiding the window when Escape is pressed", () => {
+    const listeners: Array<(event: Event, input: Input) => void> = [];
+    const escapeEvent = createFakeEvent();
+    const window = {
+      hide: vi.fn(),
+      isDestroyed: vi.fn(() => false),
+      isFullScreen: vi.fn(() => true),
+      setFullScreen: vi.fn(),
+      webContents: {
+        on: vi.fn(
+          (eventName: "before-input-event", listener: (event: Event, input: Input) => void) => {
+            if (eventName === "before-input-event") {
+              listeners.push(listener);
+            }
+          },
+        ),
+      },
+    };
+
+    registerFullscreenShortcuts(window);
+    listeners[0]?.(escapeEvent as Event, createInput("keyDown", "Escape", "Escape"));
+
+    expect(escapeEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(window.setFullScreen).toHaveBeenCalledWith(false);
+    expect(window.hide).not.toHaveBeenCalled();
+  });
+
+  it("toggles fullscreen when F11 is pressed", () => {
+    const listeners: Array<(event: Event, input: Input) => void> = [];
+    const f11Event = createFakeEvent();
+    const window = {
+      hide: vi.fn(),
+      isDestroyed: vi.fn(() => false),
+      isFullScreen: vi.fn(() => true),
+      setFullScreen: vi.fn(),
+      webContents: {
+        on: vi.fn(
+          (eventName: "before-input-event", listener: (event: Event, input: Input) => void) => {
+            if (eventName === "before-input-event") {
+              listeners.push(listener);
+            }
+          },
+        ),
+      },
+    };
+
+    registerFullscreenShortcuts(window);
+    listeners[0]?.(f11Event as Event, createInput("keyDown", "F11", "F11"));
+
+    expect(f11Event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(window.setFullScreen).toHaveBeenCalledWith(false);
+    expect(window.hide).not.toHaveBeenCalled();
+  });
+
+  it("enters fullscreen when F11 is pressed from a windowed state", () => {
+    const listeners: Array<(event: Event, input: Input) => void> = [];
+    const f11Event = createFakeEvent();
+    const window = {
+      hide: vi.fn(),
+      isDestroyed: vi.fn(() => false),
+      isFullScreen: vi.fn(() => false),
+      setFullScreen: vi.fn(),
+      webContents: {
+        on: vi.fn(
+          (eventName: "before-input-event", listener: (event: Event, input: Input) => void) => {
+            if (eventName === "before-input-event") {
+              listeners.push(listener);
+            }
+          },
+        ),
+      },
+    };
+
+    registerFullscreenShortcuts(window);
+    listeners[0]?.(f11Event as Event, createInput("keyDown", "F11", "F11"));
+
+    expect(f11Event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(window.setFullScreen).toHaveBeenCalledWith(true);
+    expect(window.hide).not.toHaveBeenCalled();
+  });
+
+  it("leaves Escape alone when the window is not fullscreen", () => {
+    const listeners: Array<(event: Event, input: Input) => void> = [];
+    const escapeEvent = createFakeEvent();
+    const window = {
+      hide: vi.fn(),
+      isDestroyed: vi.fn(() => false),
+      isFullScreen: vi.fn(() => false),
+      setFullScreen: vi.fn(),
+      webContents: {
+        on: vi.fn(
+          (eventName: "before-input-event", listener: (event: Event, input: Input) => void) => {
+            if (eventName === "before-input-event") {
+              listeners.push(listener);
+            }
+          },
+        ),
+      },
+    };
+
+    registerFullscreenShortcuts(window);
+    listeners[0]?.(escapeEvent as Event, createInput("keyDown", "Escape", "Escape"));
+
+    expect(escapeEvent.preventDefault).not.toHaveBeenCalled();
+    expect(window.setFullScreen).not.toHaveBeenCalled();
+    expect(window.hide).not.toHaveBeenCalled();
+  });
+});
+
+function createInput(type: string, key: string, code: string): Input {
+  return {
+    alt: false,
+    code,
+    control: false,
+    isAutoRepeat: false,
+    isComposing: false,
+    key,
+    location: 0,
+    meta: false,
+    modifiers: [],
+    shift: false,
+    type,
+  };
+}
 
 async function makeTempDir(): Promise<string> {
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "cf-desktop-tooling-"));

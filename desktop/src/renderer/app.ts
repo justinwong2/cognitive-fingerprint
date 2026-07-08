@@ -61,6 +61,7 @@ interface DashboardState {
   dashboardWeekRangeWeeks: number;
   dashboardMonthRangeMonths: number;
   liveStats: LiveStatsSnapshot;
+  liveWidgetMinimized: boolean;
   liveWidgetPosition?: LiveWidgetPosition;
   operationStatus: string;
   // A caregiver invited from the Settings form this session, so the caregiver board
@@ -99,6 +100,56 @@ const MAX_DASHBOARD_WEEK_RANGE_WEEKS = 12;
 const DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS = 3;
 const MIN_DASHBOARD_MONTH_RANGE_MONTHS = 1;
 const MAX_DASHBOARD_MONTH_RANGE_MONTHS = 6;
+
+const FEATURE_GROUP_LABELS: Record<string, string> = {
+  keystroke: "Typing rhythm",
+  linguistic: "Writing clarity",
+  mouse: "Mouse steadiness",
+  usage: "Daily routine",
+};
+
+const FEATURE_FIELD_LABELS: Record<string, string> = {
+  active_minutes: "Active time",
+  backspace_rate_per_100_keys: "Backspace rhythm",
+  click_rate_per_min: "Click pace",
+  flight_time_iqr_ms: "Typing rhythm range",
+  flight_time_median_ms: "Time between keys",
+  hold_time_iqr_ms: "Key hold range",
+  hold_time_median_ms: "Key hold time",
+  idea_density_per_10_words: "Idea density",
+  mattr: "Word variety",
+  mean_sentence_length_words: "Sentence length",
+  movement_count: "Mouse movement",
+  movement_speed_mean: "Mouse speed",
+  movement_speed_variability: "Mouse speed range",
+  path_efficiency: "Pointer directness",
+  pause_count: "Mouse pauses",
+  pause_duration_mean_ms: "Pause length",
+  pause_rate_per_100_keys: "Typing pauses",
+  pronoun_noun_ratio: "Pronoun balance",
+  routine_variability: "Routine variability",
+  self_correction_rate: "Self-corrections",
+  self_correction_rate_per_100_words: "Self-corrections",
+  session_count: "Work sessions",
+  session_length_mean_minutes: "Typical session length",
+  typing_speed_keys_per_min: "Typing pace",
+};
+
+const FEATURE_FIELD_UNITS: Record<string, string> = {
+  active_minutes: "min",
+  click_rate_per_min: "/min",
+  flight_time_iqr_ms: "ms",
+  flight_time_median_ms: "ms",
+  hold_time_iqr_ms: "ms",
+  hold_time_median_ms: "ms",
+  idea_density_per_10_words: "/10 words",
+  mean_sentence_length_words: "words",
+  movement_speed_mean: "px/ms",
+  movement_speed_variability: "px/ms",
+  pause_duration_mean_ms: "ms",
+  session_length_mean_minutes: "min",
+  typing_speed_keys_per_min: "keys/min",
+};
 
 const NAV_ITEMS: readonly { view: ViewMode; labelKey: TranslationKey; groupKey: TranslationKey }[] =
   [
@@ -526,6 +577,7 @@ export function renderUserDashboardMarkup(
   setupProfile?: ConsentSetupProfile,
   invitedCaregiverName?: string,
   theme: ThemeMode = "light",
+  liveWidgetMinimized = false,
 ): string {
   return `
     <section class="user-view" aria-labelledby="dashboard-title">
@@ -548,12 +600,21 @@ export function renderUserDashboardMarkup(
 
       ${dashboard ? "" : renderPlaceholderCalibrationMarkup()}
       <section
-        class="live-stats user-live-stats"
+        class="live-stats user-live-stats${liveWidgetMinimized ? " live-stats-minimized" : ""}"
         aria-labelledby="live-stats-title"
+        aria-expanded="${liveWidgetMinimized ? "false" : "true"}"
         data-live-stats-panel
         data-live-widget
         ${renderLiveWidgetPositionStyle(liveWidgetPosition)}
       >
+        <button
+          class="live-minimize-button"
+          type="button"
+          aria-label="${liveWidgetMinimized ? "Restore live session monitor" : "Minimize live session monitor"}"
+          data-live-stats-minimize
+        >
+          <span aria-hidden="true">${liveWidgetMinimized ? "+" : "_"}</span>
+        </button>
         <button class="live-drag-handle" type="button" aria-label="Move live session monitor" data-live-stats-drag-handle>
           <span aria-hidden="true">::</span>
         </button>
@@ -820,7 +881,7 @@ function renderDailySteadinessBarChart(vector: DailyFeatureVector | undefined): 
     <figure class="daily-steadiness-chart">
       <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Today by daily aggregate feature group">
         <rect class="daily-normal-band" x="24" y="46" width="672" height="64"></rect>
-        <text class="daily-normal-label" x="32" y="60">normal range</text>
+        <text class="daily-normal-label" x="32" y="38">normal range</text>
         ${metrics
           .map((metric, index) => {
             const x = xForIndex(index);
@@ -1047,6 +1108,7 @@ export function renderAppShellForTest(overrides: Partial<DashboardState> = {}): 
     dashboardMonthRangeMonths: DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS,
     language: "en",
     liveStats: EMPTY_LIVE_STATS,
+    liveWidgetMinimized: false,
     operationStatus: "Waiting for API data",
     ...overrides,
   });
@@ -1113,6 +1175,7 @@ export function renderDashboard(
     dashboardWeekRangeWeeks: DEFAULT_DASHBOARD_WEEK_RANGE_WEEKS,
     dashboardMonthRangeMonths: DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS,
     liveStats: EMPTY_LIVE_STATS,
+    liveWidgetMinimized: false,
     operationStatus: "Waiting for API data",
   };
 
@@ -1298,6 +1361,7 @@ function renderActiveView(state: DashboardState): string {
     state.setupProfile,
     state.settingsCaregiver?.name,
     state.theme,
+    state.liveWidgetMinimized,
   );
 }
 
@@ -1577,7 +1641,7 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
     render();
   });
 
-  bindLiveStatsDrag(root, state);
+  bindLiveStatsDrag(root, state, render);
 }
 
 function updateDynamicPanels(root: HTMLElement, state: DashboardState): void {
@@ -1591,12 +1655,30 @@ function updateDynamicPanels(root: HTMLElement, state: DashboardState): void {
   }
 }
 
-function bindLiveStatsDrag(root: HTMLElement, state: DashboardState): void {
+function bindLiveStatsDrag(root: HTMLElement, state: DashboardState, render: () => void): void {
   const widget = root.querySelector<HTMLElement>("[data-live-widget]");
   const handle = root.querySelector<HTMLElement>("[data-live-stats-drag-handle]");
+  const minimizeButton = root.querySelector<HTMLButtonElement>("[data-live-stats-minimize]");
   if (!widget || !handle) {
     return;
   }
+
+  minimizeButton?.addEventListener("click", () => {
+    state.liveWidgetMinimized = !state.liveWidgetMinimized;
+    render();
+  });
+
+  widget.addEventListener("click", (event) => {
+    if (
+      !state.liveWidgetMinimized ||
+      (event.target instanceof Element && event.target.closest("button"))
+    ) {
+      return;
+    }
+
+    state.liveWidgetMinimized = false;
+    render();
+  });
 
   handle.addEventListener("pointerdown", (event) => {
     if (window.getComputedStyle(widget).position !== "fixed") {
@@ -1784,14 +1866,17 @@ function renderFeatureGroups(vector: DailyFeatureVector): string {
   }
 
   return `
-    <div class="raw-group-grid">
+    <div class="summary-dropdown-list">
       ${groups
         .map(
           ([groupName, values]) => `
-            <article class="raw-card raw-signal-card">
-              <h3>${escapeHtml(groupName)}</h3>
-              ${renderRawRows(values)}
-            </article>
+            <details class="summary-dropdown">
+              <summary>
+                <span>${escapeHtml(getFeatureGroupLabel(groupName))}</span>
+                <small>${Object.keys(values).length} signals</small>
+              </summary>
+              ${renderSignalRows(values)}
+            </details>
           `,
         )
         .join("")}
@@ -1799,26 +1884,48 @@ function renderFeatureGroups(vector: DailyFeatureVector): string {
   `;
 }
 
-function renderRawRows(values: Record<string, number>): string {
+function renderSignalRows(values: Record<string, number>): string {
   const rows = Object.entries(values);
   if (rows.length === 0) {
-    return `<p class="empty-inline">No fields</p>`;
+    return `<p class="empty-inline">No signals yet</p>`;
   }
 
   return `
-    <dl class="raw-list">
+    <dl class="signal-list">
       ${rows
         .map(
           ([key, value]) => `
-            <div class="raw-row">
-              <dt>${escapeHtml(key)}</dt>
-              <dd>${formatRawNumber(value)}</dd>
+            <div class="signal-row">
+              <dt>${escapeHtml(getFeatureFieldLabel(key))}</dt>
+              <dd>${escapeHtml(formatSignalValue(key, value))}</dd>
             </div>
           `,
         )
         .join("")}
     </dl>
   `;
+}
+
+function getFeatureGroupLabel(groupName: string): string {
+  return FEATURE_GROUP_LABELS[groupName] ?? toTitleLabel(groupName);
+}
+
+function getFeatureFieldLabel(fieldName: string): string {
+  return FEATURE_FIELD_LABELS[fieldName] ?? toTitleLabel(fieldName);
+}
+
+function formatSignalValue(fieldName: string, value: number): string {
+  const formatted = formatRawNumber(value);
+  const unit = FEATURE_FIELD_UNITS[fieldName];
+  return unit ? `${formatted} ${unit}` : formatted;
+}
+
+function toTitleLabel(value: string): string {
+  return value
+    .split("_")
+    .filter(Boolean)
+    .map((word) => `${word.slice(0, 1).toUpperCase()}${word.slice(1)}`)
+    .join(" ");
 }
 
 export function renderDetectionRulesView(): string {

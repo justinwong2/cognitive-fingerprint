@@ -58,11 +58,6 @@ export function registerAppTray({
   tray.setContextMenu(menu.buildFromTemplate(contextMenuTemplate));
   tray.on("click", showWindow);
 
-  mainWindow.on("minimize", (event: Event) => {
-    event.preventDefault();
-    mainWindow.hide();
-  });
-
   mainWindow.on("close", (event: Event) => {
     if (isQuitting) {
       return;

@@ -18,7 +18,11 @@ import {
 } from "./selfStatusPoll";
 import { resolveLogoIconPath } from "./icon";
 import { registerAppTray, type AppTrayRegistration, type TrayManagedWindow } from "./tray";
-import { createMainWindowOptions, getRendererDevServerUrl } from "./window";
+import {
+  createMainWindowOptions,
+  getRendererDevServerUrl,
+  registerFullscreenShortcuts,
+} from "./window";
 import { JsonConsentStore } from "../sync/consentStore";
 
 // A broken stdout/stderr pipe (e.g. the launching terminal or parent process
@@ -50,6 +54,7 @@ export async function createMainWindow(): Promise<BrowserWindow> {
   const preloadPath = path.join(currentDirectory, "../preload/index.cjs");
   const iconPath = resolveLogoIconPath(currentDirectory);
   const createdWindow = new BrowserWindow(createMainWindowOptions(preloadPath, iconPath));
+  registerFullscreenShortcuts(createdWindow);
   const rendererDevServerUrl = getRendererDevServerUrl(process.env);
 
   if (rendererDevServerUrl) {
