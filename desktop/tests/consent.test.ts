@@ -16,6 +16,7 @@ describe("consent screen markup", () => {
   it("offers explicit opt-in and opt-out controls", () => {
     const markup = renderConsentMarkup();
 
+    expect(markup).toContain('class="app-shell"');
     expect(markup).toContain("Before we begin, here's exactly how this works.");
     expect(markup).toContain("not a medical test");
     expect(markup).toContain("data-consent-grant");

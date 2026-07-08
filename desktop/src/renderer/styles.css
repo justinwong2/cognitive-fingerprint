@@ -1389,6 +1389,15 @@ dd {
 
 /* Consent gate and brand lockup (from M5 consent flow) */
 
+.app-shell {
+  width: 100vw;
+  height: 100vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fbfaf6;
+  padding: 18px 0;
+}
+
 .brand-lockup,
 .consent-hero {
   display: flex;
@@ -1428,6 +1437,7 @@ dd {
 .consent-screen {
   width: 100%;
   max-width: 674px;
+  min-height: min-content;
   margin: 0 auto;
   border: 0;
   border-radius: 0;
@@ -1614,6 +1624,7 @@ dd {
 .field-label select {
   width: 100%;
   min-height: 38px;
+  -webkit-user-select: text;
   border: 1px solid #ded5c7;
   border-radius: 8px;
   background: #ffffff;
@@ -1621,7 +1632,9 @@ dd {
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
+  pointer-events: auto;
   padding: 8px 12px;
+  user-select: text;
 }
 
 .field-label input:focus,
