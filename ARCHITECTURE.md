@@ -2,7 +2,7 @@
 
 ## System Overview
 
-Cognitive Fingerprint is a privacy-first, non-diagnostic early-signal system. The desktop app observes normal computer use, extracts aggregate behavioral features on-device, and sends only anonymous numeric feature vectors to the cloud. The cloud service stores aggregates, maintains personal baselines, runs drift detection, and sends opt-in caregiver alerts when sustained multi-signal drift crosses the high-confidence tier.
+Cognitive Fingerprint is a privacy-first, non-diagnostic early-signal system. The desktop app observes normal computer use, extracts aggregate behavioral features on-device, and sends only anonymous numeric feature vectors to the cloud. The React Native phone clone explores app-local finger/touch rhythm as local-only aggregate summaries until a mobile API contract exists. The cloud service stores aggregates, maintains personal baselines, runs drift detection, and sends opt-in caregiver alerts when sustained multi-signal drift crosses the high-confidence tier.
 
 ## High-Level Architecture
 
@@ -16,6 +16,14 @@ flowchart TB
         Capture --> Features
         Features --> LocalDash
         Features --> Buffer
+    end
+
+    subgraph Mobile["React Native Phone Clone"]
+        TouchCapture["In-app touch capture"]
+        FingerFeatures["Local finger/touch aggregates"]
+        MobileDash["Phone dashboard"]
+        TouchCapture --> FingerFeatures
+        FingerFeatures --> MobileDash
     end
 
     subgraph Cloud["Single Host Hackathon Backend"]
@@ -56,6 +64,15 @@ Primary feature groups:
 - Mouse features: movement speed, variability, path efficiency, pause count/duration, click rate, movement count (discrete movement episodes bounded by pauses, not raw hardware samples).
 - Low-weight usage features: active minutes, session count, session length distribution, routine shape.
 
+## Mobile Architecture
+
+The phone clone is an Expo React Native application:
+
+- App shell: first-run consent, self-dashboard, live activity view, measurement guide, and settings.
+- Local processing: app-local touch events are reduced to aggregate finger/touch summaries in memory.
+- Privacy boundary: raw touch coordinates and raw touch paths are ephemeral and are not uploaded.
+- API boundary: mobile feature vectors stay local until `docs/API.md` and `docs/SCHEMAS.md` define a supported mobile ingestion schema.
+
 ## Backend Architecture
 
 The hackathon backend is a FastAPI modular monolith:
@@ -77,6 +94,8 @@ The important boundary is alert publishing. Detection should call a narrow publi
 6. Detection updates or compares against the person's baseline using Mahalanobis distance and CUSUM-style persistence.
 7. Tier state is exposed to the dashboard.
 8. Tier 2 events are deduped and sent to the opt-in caregiver.
+
+Mobile clone data flow is local-only: after consent, the React Native app observes in-app touch events, computes aggregate finger/touch summaries, discards raw touch positions, and renders the phone dashboard without uploading those summaries.
 
 ## Detection Model
 
@@ -110,7 +129,7 @@ Planned persistence is Postgres. Store only approved aggregate data:
 - Alert dedup/cooldown records
 - Operational metadata required for reliability
 
-Do not persist raw text, raw key events, raw mouse coordinates, or sensitive field content.
+Do not persist raw text, raw key events, raw mouse coordinates, raw touch paths, or sensitive field content.
 
 ## External Integrations
 

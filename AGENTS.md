@@ -6,7 +6,7 @@ This file guides coding agents doing reviews or feature development in this repo
 
 ## Project Summary
 
-Cognitive Fingerprint is a hackathon-stage, non-diagnostic early-signal product. The planned system is an Electron desktop app that computes behavioral features on-device and a FastAPI service that stores anonymous aggregates, runs drift detection, and sends opt-in caregiver alerts.
+Cognitive Fingerprint is a hackathon-stage, non-diagnostic early-signal product. The planned system is an Electron desktop app that computes behavioral features on-device, a React Native phone clone that explores aggregate finger/touch behavior locally, and a FastAPI service that stores anonymous aggregates, runs drift detection, and sends opt-in caregiver alerts.
 
 ## Deployment Context
 
@@ -21,7 +21,7 @@ The MVP target is a single-host deployment:
 
 - Do not describe the product as diagnosing dementia or cognitive impairment.
 - Compare each person only against their own baseline.
-- Never send raw keystrokes, raw mouse coordinates, or text content to the API.
+- Never send raw keystrokes, raw mouse/touch coordinates, raw touch paths, or text content to the API.
 - Treat absence or low usage as missing data, not decline.
 - Keep family alerts opt-in, confidence-gated, deduped, and non-alarming.
 - Preserve the detection-to-alert-publishing boundary.
@@ -30,6 +30,7 @@ The MVP target is a single-host deployment:
 
 ```text
 desktop/              Electron desktop app scaffold
+mobile/               React Native phone clone scaffold
 api/                  FastAPI service scaffold
 docs/                 Canonical documentation
 tasks/                Working plans and handovers
@@ -63,6 +64,14 @@ npm ci
 npm run check
 ```
 
+Mobile:
+
+```bash
+cd mobile
+npm ci
+npm run check
+```
+
 Pre-commit hooks:
 
 ```bash
@@ -74,7 +83,7 @@ uvx pre-commit run --all-files
 
 - On-device only: raw events, text content, local NLP, optional embedding computation.
 - Cloud allowed: anonymous numeric feature vectors, baseline statistics, alert events, caregiver mapping, operational metadata approved in `docs/DATA_GOVERNANCE.md`.
-- Prohibited by default: raw text, key sequences, raw coordinates, private window titles, secrets, and sensitive logs.
+- Prohibited by default: raw text, key sequences, raw mouse/touch coordinates, raw touch paths, private window titles, secrets, and sensitive logs.
 
 ## Code Review Checklist
 
@@ -89,7 +98,7 @@ uvx pre-commit run --all-files
 
 ## Feature Development Guidance
 
-Prefer small vertical slices. Keep desktop capture, feature extraction, API ingestion, detection, notifications, and dashboard behavior behind clear boundaries. If a change crosses a privacy or trust boundary, update `docs/DATA_GOVERNANCE.md` in the same change.
+Prefer small vertical slices. Keep desktop capture, mobile touch capture, feature extraction, API ingestion, detection, notifications, and dashboard behavior behind clear boundaries. If a change crosses a privacy or trust boundary, update `docs/DATA_GOVERNANCE.md` in the same change.
 
 ## References
 

@@ -79,13 +79,14 @@ Contract tests should assert that prohibited raw fields are rejected or ignored 
 
 ### Boundary And Privacy Tests
 
-Boundary tests are first-class in this repository. Any behavior that crosses from desktop to API, API to persistence, persistence to dashboard, or detection to notification should have tests for what may cross and what must not cross.
+Boundary tests are first-class in this repository. Any behavior that crosses from desktop to API, mobile touch capture to local aggregates, API to persistence, persistence to dashboard, or detection to notification should have tests for what may cross and what must not cross.
 
 Protect these boundaries:
 
 - Raw desktop events and text stay on-device.
+- Raw mobile touch coordinates and touch paths stay inside the app-local calculation boundary.
 - Upload payloads contain anonymous numeric aggregates only.
-- API persistence excludes raw keystrokes, raw mouse coordinates, raw text, private titles, document names, secrets, and sensitive logs.
+- API persistence excludes raw keystrokes, raw mouse coordinates, raw touch coordinates, raw text, private titles, document names, secrets, and sensitive logs.
 - Logs include coarse operational facts, not payload dumps.
 - Caregiver alerts include only approved, non-alarming summaries.
 - Demo-only controls and endpoints are unavailable outside local or demo modes.
@@ -97,6 +98,8 @@ Use sentinel values for sensitive input when helpful, and assert they are absent
 API route tests should use in-process FastAPI clients and dependency overrides. They should assert HTTP behavior: status code, canonical response body, validation shape, auth behavior, and absence of forbidden data.
 
 Desktop service tests should exercise API client behavior, upload-buffer validation, retry classification, URL construction, auth headers, and malformed server responses without making real network calls.
+
+Mobile service tests should exercise the aggregate-only touch/finger boundary without launching a simulator. Keep raw coordinates confined to the pure extractor input and assert snapshots/vectors expose no raw points or paths.
 
 Route and service tests should not retest every pure edge case. They should trust lower-level domain tests and focus on boundary contracts.
 
@@ -223,6 +226,17 @@ Desktop tests should make the local privacy boundary concrete:
 
 Keep OS hooks and Electron APIs behind small adapters so most behavior can be tested without launching Electron or depending on a particular Windows desktop state.
 
+## Mobile Methodology
+
+Mobile tests live under `mobile/tests/`. Pure TypeScript logic should run in Node; React Native UI behavior can be added later with a dedicated renderer test harness if the app grows past the current Expo prototype.
+
+Mobile tests should make the phone privacy boundary concrete:
+
+- Touch extractors may receive transient local positions, but snapshots and vectors must expose aggregate numbers only.
+- The mobile signal group is `finger`; phone code should not present it as desktop typing behavior.
+- Mobile aggregate vectors are local-only until the API and schema docs define a mobile contract.
+- Low activity should remain incomplete context, not evidence of decline.
+
 ## Error Handling And Redaction
 
 Error handling tests should cover both presence and absence.
@@ -287,6 +301,13 @@ Desktop:
 
 ```bash
 cd desktop
+npm run test
+```
+
+Mobile:
+
+```bash
+cd mobile
 npm run test
 ```
 

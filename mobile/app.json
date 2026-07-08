@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Cognitive Fingerprint",
+    "slug": "cognitive-fingerprint-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android", "web"],
+    "splash": {
+      "backgroundColor": "#f3f6f4"
+    }
+  }
+}

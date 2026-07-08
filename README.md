@@ -11,7 +11,7 @@ This repository is currently being bootstrapped from the design documents:
 - `cognitive-fingerprint-design-doc.md`
 - `cognitive-fingerprint-architecture-hackathon.md`
 
-Quality tooling, the API notification path, aggregate ingestion, personal-baseline drift detection, dashboard summaries, and the local reverse-proxy stack have landed. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
+Quality tooling, the API notification path, aggregate ingestion, personal-baseline drift detection, dashboard summaries, a React Native phone clone, and the local reverse-proxy stack have landed. The intended MVP is an Electron desktop app plus a Python/FastAPI API, with synthetic longitudinal data for the demo and a real local capture prototype.
 
 ## Quick Start
 
@@ -234,6 +234,17 @@ npm ci
 npm run dev
 npm run check
 ```
+
+Run the phone clone:
+
+```bash
+cd mobile
+npm ci
+npm run start
+npm run check
+```
+
+The phone clone is Expo React Native. It mirrors the self-dashboard locally and uses aggregate finger/touch rhythm inside the app instead of desktop typing rhythm. It does not upload mobile vectors until the API schema supports a mobile feature contract.
 
 From the repo root, run the combined quality gate:
 
@@ -476,6 +487,7 @@ the template change.
   ARCHITECTURE.md                   Stable system architecture
   cognitive-fingerprint-*.md        Original design and hackathon architecture notes
   desktop/                          Planned Electron desktop app
+  mobile/                           Expo React Native phone clone
   api/                              FastAPI service
   nginx.conf                        Hosted reverse-proxy configuration
   scripts/check.sh                  Local quality gate runner

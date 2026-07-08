@@ -22,6 +22,10 @@ This document is the source of truth for public API models, persistence shapes, 
 | `usage`      | Routine shape        |
 | `composite`  | Overall steadiness   |
 
+Mobile clone note: `mobile/` currently uses local-only `finger` and `touch`
+groups for the phone dashboard. Those groups are not part of the public API
+contract until this document and `docs/API.md` define a mobile ingestion schema.
+
 ## DailyFeatureVector
 
 Uploaded by the desktop app to the API. Must contain aggregate numeric values only.

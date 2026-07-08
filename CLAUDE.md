@@ -4,7 +4,7 @@ This file provides implementation guidance for coding agents working in this rep
 
 ## Project Overview
 
-Cognitive Fingerprint is a passive, privacy-first desktop app for early cognitive-change signals. It learns a user's personal baseline across typing rhythm, mouse steadiness, writing clarity, and light usage patterns, then detects sustained drift using unsupervised per-person statistics.
+Cognitive Fingerprint is a passive, privacy-first app family for early cognitive-change signals. The desktop app learns a user's personal baseline across typing rhythm, mouse steadiness, writing clarity, and light usage patterns; the phone clone explores app-local finger/touch rhythm. Detection remains unsupervised per-person sustained drift.
 
 The product stance is important: this is not a diagnostic, not a supervised classifier, and not a cross-person cognitive score. It is a non-diagnostic early signal that can support a human conversation.
 
@@ -20,7 +20,7 @@ Implementation folders contain package/tooling scaffolds plus the first API slic
 ## Read Order For Implementation
 
 1. `CLAUDE.md`
-2. Relevant subproject guide, such as `desktop/CLAUDE.md` or `api/CLAUDE.md`
+2. Relevant subproject guide, such as `desktop/CLAUDE.md`, `mobile/CLAUDE.md`, or `api/CLAUDE.md`
 3. `docs/README.md`
 4. Topic docs affected by the change, especially `docs/DATA_GOVERNANCE.md`, `docs/API.md`, and `docs/SCHEMAS.md`
 5. Relevant spec, ADR, or task plan
@@ -66,6 +66,17 @@ npm run build
 npm run check
 ```
 
+Mobile commands:
+
+```bash
+cd mobile
+npm ci
+npm run start
+npm run typecheck
+npm run test
+npm run check
+```
+
 Install and run root pre-commit hooks:
 
 ```bash
@@ -94,6 +105,7 @@ The intended MVP uses:
 
 - Electron main process for Windows-first keyboard/mouse capture and local feature extraction.
 - Electron renderer for the self-dashboard and demo views.
+- Expo React Native for the phone clone, with local-only finger/touch aggregate exploration.
 - Python/FastAPI for ingestion, detection, dashboard API, and caregiver notifications.
 - Postgres for feature aggregates, baselines, caregiver mappings, alert history, and dedup state.
 - Transactional email for Tier 2 caregiver alerts.
@@ -104,6 +116,7 @@ See `ARCHITECTURE.md` for the stable architecture reference.
 
 ```text
 desktop/              Planned Electron app
+mobile/               React Native phone clone
 api/                  Planned FastAPI app
 api/emails/           Build-time-only Node workspace: MJML email source compiled to static HTML
 docs/                 Canonical project docs
@@ -121,6 +134,8 @@ Core runtime paths:
 - Desktop renderer entry point: `desktop/src/renderer/`
 - Desktop feature extraction: `desktop/src/features/`
 - Desktop upload buffer: `desktop/src/sync/`
+- Mobile app entry point: `mobile/App.tsx`
+- Mobile finger/touch feature extraction: `mobile/src/features/`
 - API entry point: `api/app/main.py`
 - API routes: `api/app/routes/`
 - Detection logic: `api/app/detection/`
@@ -183,9 +198,10 @@ Never log, upload, persist, email, or display:
 - Passwords or sensitive field content
 - Raw key sequences
 - Raw mouse coordinates
+- Raw touch coordinates or raw touch paths
 - Per-window titles or full foreground app names if they could expose private content
 
-Use plain-language UI labels such as "typing rhythm", "writing clarity", "mouse steadiness", and "overall steadiness" instead of raw statistical names.
+Use plain-language UI labels such as "typing rhythm" for desktop, "finger rhythm" for mobile, "writing clarity", "mouse steadiness", "touch steadiness", and "overall steadiness" instead of raw statistical names.
 
 ## Testing Expectations
 

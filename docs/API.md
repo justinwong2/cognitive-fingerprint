@@ -8,7 +8,8 @@ This document is the source of truth for API contracts.
 - Payloads use JSON.
 - Timestamps use ISO 8601 UTC strings.
 - Public responses use plain, non-diagnostic language.
-- API routes must not accept raw text, raw key sequences, or raw mouse coordinates.
+- API routes must not accept raw text, raw key sequences, raw mouse coordinates, raw touch coordinates, or raw touch paths.
+- The React Native phone clone is local-only for now; the API does not accept mobile `finger`/`touch` feature vectors until a mobile ingestion schema is added.
 
 ## Authentication
 
@@ -157,7 +158,7 @@ Response:
 
 ## `POST /v1/ingest/daily-features`
 
-Accepts one daily aggregate feature vector. The payload must contain only numeric aggregates and pseudonymous identifiers.
+Accepts one daily aggregate feature vector. The payload must contain only numeric aggregates and pseudonymous identifiers. The implemented contract is the desktop daily vector in `docs/SCHEMAS.md`; mobile `finger`/`touch` vectors are not accepted yet.
 
 Request schema owner: `docs/SCHEMAS.md#dailyfeaturevector`.
 

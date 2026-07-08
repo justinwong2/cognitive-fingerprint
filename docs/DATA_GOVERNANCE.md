@@ -6,9 +6,9 @@ This document is the source of truth for privacy, consent, storage, logging, ret
 
 | Class | Examples | Allowed Location | Notes |
 |-------|----------|------------------|-------|
-| Raw input events | Key down/up events, mouse movement coordinates, click coordinates | Desktop memory only | Ephemeral; never uploaded |
+| Raw input events | Key down/up events, mouse movement coordinates, click coordinates, touch coordinates, touch paths | Device memory only | Ephemeral; never uploaded |
 | Text content | Typed words, sentences, documents, field values | Desktop memory only | Process locally, then discard |
-| Local derived features | Per-session timing, linguistic, mouse, and usage features before upload | Desktop local storage if needed for buffering | Must contain no recoverable raw text or key sequence |
+| Local derived features | Per-session timing, linguistic, mouse, usage, finger, and touch features before upload | Device local storage if needed for buffering | Must contain no recoverable raw text, key sequence, or raw touch path |
 | Cloud feature vectors | Daily anonymous numeric aggregates | API/Postgres | Allowed cloud payload |
 | Baseline statistics | Means, standard deviations, covariance, CUSUM state | API/Postgres | Allowed if tied to pseudonymous user/device id |
 | Alert events | Tier, timestamp, evidence summary, dedup state | API/Postgres, email summary | Avoid diagnostic wording |
@@ -24,6 +24,11 @@ This document is the source of truth for privacy, consent, storage, logging, ret
 4. Desktop uploads only anonymous numeric feature vectors and alert events.
 5. API stores aggregates, baselines, consent/caregiver mappings, and alert dedup state.
 6. API sends high-confidence opt-in caregiver alerts through email.
+
+Mobile clone note: the React Native app captures only in-app touch interactions
+after consent, derives aggregate finger/touch summaries locally, and does not
+upload mobile feature vectors until the API schema explicitly supports them.
+Raw touch coordinates and raw touch paths are ephemeral calculation inputs only.
 
 M1 live-stats note: the Electron main process may normalize transient keycodes,
 buttons, coordinates, and timestamps in memory so local feature subscribers can
@@ -47,6 +52,12 @@ Desktop may persist:
 - Local model assets
 - Non-sensitive operational logs
 
+Mobile may persist:
+
+- Local app settings
+- Aggregate numeric finger/touch summaries for local demo display
+- Non-sensitive operational logs
+
 Cloud may persist:
 
 - Pseudonymous user/device identifiers
@@ -68,6 +79,7 @@ Do not persist, upload, log, email, or expose:
 - Raw key sequences
 - Raw key timing traces that could reconstruct text
 - Raw mouse coordinate streams
+- Raw touch coordinate streams or raw touch paths
 - Full foreground window titles or document names
 - Secrets, API keys, database URLs, or auth tokens
 - Raw passwords or raw bearer session tokens
@@ -92,6 +104,7 @@ Logs must not include:
 - Caregiver email addresses outside secure audit logs
 - Secrets or tokens
 - Stack traces returned to clients
+- Raw touch coordinates or paths
 
 Client-facing errors should be generic and actionable. Internal errors should carry a correlation id for debugging.
 

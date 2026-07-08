@@ -35,7 +35,8 @@ The original design docs are retained as high-context source material. When impl
 ## Subproject Docs
 
 1. Desktop app guide: `desktop/CLAUDE.md`
-2. API service guide: `api/CLAUDE.md`
+2. Mobile app guide: `mobile/CLAUDE.md`
+3. API service guide: `api/CLAUDE.md`
 
 Add new subproject guides when a directory has its own package manager, runtime, deployment target, test suite, or sensitive boundary.
 
@@ -52,6 +53,7 @@ Add new subproject guides when a directory has its own package manager, runtime,
    - Detector selection: `uv run python -m app.synthetic evaluate --detector drift|stub`
    - Sweep overrides: repeat `--set world...` or `--set detection...`
 4. Desktop runtime package: `desktop/src/`
+5. Mobile runtime package: `mobile/`
 
 ## Working Notes
 
@@ -81,7 +83,7 @@ Update:
 - `docs/API.md`
 - `docs/SCHEMAS.md` if request or response models are new
 - `CLAUDE.md` endpoint summary
-- Relevant subproject guide, usually `desktop/CLAUDE.md`
+- Relevant subproject guide, usually `desktop/CLAUDE.md`, `mobile/CLAUDE.md`, or `api/CLAUDE.md`
 - `docs/DATA_GOVERNANCE.md` if data crosses a trust boundary
 - Tests for auth, validation, error shape, and client behavior
 

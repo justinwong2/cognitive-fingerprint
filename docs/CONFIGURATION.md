@@ -105,6 +105,18 @@ npm run build
 npm run check
 ```
 
+Mobile commands:
+
+```bash
+cd mobile
+npm ci
+npm run start
+npm run check
+```
+
+The mobile clone currently has no runtime environment variables. It keeps
+finger/touch summaries local until a mobile API contract is added.
+
 Combined quality gate:
 
 ```bash

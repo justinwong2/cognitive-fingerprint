@@ -38,3 +38,9 @@ if [ "$SKIP_INSTALL" = false ]; then
   run_step "Desktop install" npm ci
 fi
 run_step "Desktop quality gate" npm run check
+
+cd "$ROOT_DIR/mobile"
+if [ "$SKIP_INSTALL" = false ]; then
+  run_step "Mobile install" npm ci
+fi
+run_step "Mobile quality gate" npm run check
