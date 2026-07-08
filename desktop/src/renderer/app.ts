@@ -1067,13 +1067,19 @@ function renderPlaceholderSteadinessMarkup(
           dashboardWeekRangeWeeks,
           dashboardMonthRangeMonths,
         )}
-        ${renderDashboardSteadinessVisualization(
-          dashboardRange,
-          buildPlaceholderSteadinessPoints(),
-          vector,
-          dashboardWeekRangeWeeks,
-          dashboardMonthRangeMonths,
-        )}
+        ${
+          dashboardRange === "day"
+            ? renderDashboardSteadinessVisualization(
+                dashboardRange,
+                [],
+                vector,
+                dashboardWeekRangeWeeks,
+                dashboardMonthRangeMonths,
+              )
+            : renderEmptyState(
+                "No history data yet. Your weekly and monthly steadiness trend appears once enough daily summaries are saved.",
+              )
+        }
       </section>
 
       ${renderDomainCardGridMarkup(placeholderGroups, historyVectors)}
@@ -1777,7 +1783,7 @@ function renderSharingCard(
         }</p>
       </div>
       <div class="sharing-actions">
-        <button class="secondary-action" type="button" data-send-caregiver-invite>Send invite</button>
+        <button class="secondary-action" type="button" data-send-caregiver-invite>Send Email</button>
       </div>
     </section>
   `;
@@ -2249,8 +2255,6 @@ function renderSteadinessTrendMarkup(
           width - paddingRight - xForIndex(firstWatch.index),
         )}" height="${chartHeight}"></rect>`
       : "";
-  const recoveredDip = scoredPoints.at(Math.max(0, Math.floor(scoredPoints.length * 0.54)));
-
   return `
     <svg class="steadiness-trend" viewBox="0 0 ${width} ${height}" role="img" aria-label="Overall steadiness: distance from your usual pattern over time">
       <rect class="steadiness-band" x="${paddingLeft}" y="${bandTop}" width="${chartWidth}" height="${bandHeight}"></rect>
@@ -2266,12 +2270,6 @@ function renderSteadinessTrendMarkup(
         )
         .join("")}
       ${dots}
-      ${
-        recoveredDip
-          ? `<circle class="steadiness-recovered-dot" cx="${xForIndex(recoveredDip.index)}" cy="${yForValue(recoveredDip.point.composite_z)}" r="5"></circle>
-             <text class="steadiness-annotation" x="${xForIndex(recoveredDip.index) - 48}" y="${yForValue(recoveredDip.point.composite_z) + 20}">trip · recovered</text>`
-          : ""
-      }
       ${projection}
       ${
         projection
@@ -2749,21 +2747,6 @@ function displayProfileName(displayName: string): string {
 
 function displayInitial(displayName: string): string {
   return displayProfileName(displayName).trim().charAt(0).toUpperCase() || "T";
-}
-
-function buildPlaceholderSteadinessPoints(): SteadinessPoint[] {
-  const values = [
-    0.12, 0.28, 0.04, 0.33, 0.18, 0.41, 0.07, 0.2, -0.02, 0.26, 0.14, 0.38, 0.1, 0.2, 0.34, 0.3,
-    0.12, 0.32, 0.08, 0.24, 0.1, 0.34, 0.22, 0.44, 0.18, 0.3, 0.14, 0.26, 0.2, 0.1, -1.05, 0.54,
-    0.32, 0.18, 0.28, 0.22, 0.58, 0.48, 0.72, 0.62, 0.84, 0.92, 1.02, 1.1, 1.22, 1.3, 1.42, 1.34,
-    1.5, 1.58, 1.72, 1.64, 1.82, 1.94, 2.04, 2.18, 2.28, 2.42, 2.55, 2.66,
-  ];
-  const start = Date.parse("2026-04-06T00:00:00Z");
-  return values.map((value, index) => ({
-    date: new Date(start + index * 86_400_000).toISOString().slice(0, 10),
-    composite_z: value,
-    tier: index >= 38 ? 1 : 0,
-  }));
 }
 
 function getLiveStatsStatusText(stats: LiveStatsSnapshot, language: LanguageCode = "en"): string {

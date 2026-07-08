@@ -542,7 +542,7 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("Who can see this");
     expect(markup).toContain("No caregiver invited yet");
     expect(markup).toContain("Only you can see this");
-    expect(markup).toContain("Send invite");
+    expect(markup).toContain("Send Email");
     expect(markup).toContain("data-send-caregiver-invite");
     expect(markup).toContain("Refresh");
     expect(markup).not.toContain("Saved summary");
@@ -600,7 +600,6 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("Monthly trend proxy");
     expect(markup).toContain("24 scored days");
     expect(markup).toContain("Routine shape is used as context");
-    expect(markup).toContain("trip · recovered");
     expect(markup).toContain("if this continues");
     expect(markup).not.toContain("daily-steadiness-chart");
   });

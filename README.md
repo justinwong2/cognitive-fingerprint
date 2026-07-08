@@ -1,143 +1,153 @@
-# Cognitive Fingerprint
+# Cognitive Fingerprint by 404: Disease Not Found
 
-Passive, privacy-first desktop app for early cognitive-change signals.
+**Passive, privacy-first early-signal monitoring for cognitive change.**
 
-Cognitive Fingerprint learns a person's normal typing rhythm, mouse steadiness, writing clarity, and usage patterns, then flags sustained drift from that person's own baseline. It is explicitly non-diagnostic: it surfaces an early signal that may be worth a human conversation or a check-up, and it never produces a clinical score.
+Cognitive Fingerprint is a desktop app that quietly learns a person's *own* normal
+patterns — typing rhythm, mouse steadiness, writing clarity, and usage routine —
+and flags a **sustained drift from that personal baseline**. It is explicitly
+**non-diagnostic**: it surfaces an early signal that may be worth a human
+conversation or a check-up, and can gently notify an opted-in caregiver.
 
-## How It Works
+Raw keystrokes, mouse coordinates, and typed text **never leave the device**.
+Only anonymous numeric feature summaries are sent to the backend.
+
+---
+
+## Startup Guide
+
+### Prerequisites
+
+- **Docker Desktop** (backend stack: API, Postgres, Mailpit, Nginx)
+- **Node.js 22.14.0+** (Electron desktop app)
+- **[uv](https://docs.astral.sh/uv/)** (Python runner, used to seed synthetic data)
+
+One-time setup — copy the local env templates:
+
+```powershell
+Copy-Item .env.example .env                 # repo root (backend stack)
+Copy-Item desktop\.env.example desktop\.env # desktop app
+```
+
+The local defaults use `INGESTION_AUTH_SECRET=local-dev-secret` and
+`API_BASE_URL=http://localhost:8000`.
+
+### 1. Run the backend (Docker)
+
+From the repo root:
+
+```powershell
+docker compose up -d --build
+```
+
+This starts the API, Postgres, Mailpit (local email inbox at
+`http://localhost:8025`), and the Nginx proxy. Verify it's up:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing http://localhost:8000/health   # -> {"status":"ok"}
+```
+
+### 2. Wipe all data (start fresh)
+
+Run before every demo so the app opens as a brand-new user with **empty
+overview / weekly / monthly graphs**:
+
+```powershell
+pwsh ./scripts/demo-reset.ps1
+```
+
+or
+
+```
+# 1. Wipe all backend data (local Postgres)
+docker compose exec -T postgres psql -U cf_user -d cognitive_fingerprint -c "TRUNCATE TABLE daily_feature_vectors, daily_detection_results, alert_events, caregiver_mappings, app_users, auth_sessions, caregiver_access_tokens RESTART IDENTITY CASCADE;"
+
+# 2. Wipe the desktop's local state so the consent/sign-up screen shows fresh
+$userData = Join-Path $env:APPDATA "cognitive-fingerprint-desktop"
+Remove-Item -LiteralPath (Join-Path $userData "consent")   -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $userData "day-state")  -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $userData "identity")   -Recurse -Force -ErrorAction SilentlyContinue
+```
+
+This truncates the local database **and** clears the desktop's local state
+(consent, saved summaries, device id), so the first-run consent/sign-up screen
+appears again.
+
+### 3. Start the desktop app
+
+```powershell
+cd desktop
+npm ci
+npm run dev
+```
+
+On first launch you'll see the consent/sign-up screen. Capture and upload begin
+only after consent is granted. Optionally invite a caregiver during sign-up —
+their invite email lands in Mailpit (`http://localhost:8025`).
+
+### 4. Generate synthetic history
+
+The graphs stay empty until you explicitly seed a longitudinal history. This
+loads 120 days of synthetic daily summaries through the real ingestion API:
+
+```powershell
+cd api
+$env:API_BASE_URL = "http://localhost:8000"
+$env:INGESTION_AUTH_SECRET = "local-dev-secret"
+uv run python -m app.synthetic seed-demo --scenario drift --user-id usr_demo_001 --device-id dev_demo_001
+```
+
+Scenarios: `drift` (sustained decline → caregiver alert), `holiday-dip`
+(temporary recovered dip → no alarm), `stable` (steady baseline). Reload the
+dashboard to see the seeded trend.
+
+---
+
+## Architecture
 
 ```text
-Electron desktop app (Windows)
-  keyboard/mouse capture -> on-device feature extraction -> local dashboard + upload buffer
-      |
-      | anonymous numeric feature vectors only (no raw keys, text, or coordinates)
+Electron desktop app
+  capture -> on-device feature extraction -> upload buffer
+      |  (anonymous numeric feature vectors + alert events only)
       v
-Nginx -> FastAPI service
-  ingestion -> personal-baseline drift detection -> tiered alerts -> caregiver email
+FastAPI service (behind Nginx)
+  ingestion -> personal-baseline drift detection -> caregiver alerts -> email
       |
       v
 Postgres
 ```
 
-1. The desktop app captures raw input locally, segments it into sessions, and computes aggregate numeric features. Raw events and text are discarded on-device and never uploaded.
-2. Once a day, the app uploads an anonymous numeric feature vector to the API.
-3. The detection engine compares each user against their own frozen baseline using whitened Mahalanobis-style scoring and CUSUM persistence, with common-mode rejection so travel, holidays, and low-usage weeks are not mistaken for decline.
-4. Sustained multi-signal drift escalates through tiers: Tier 0 is a quiet self-view trend; Tier 2 sends one deduplicated email to an opted-in caregiver with a read-only magic-link dashboard.
+## Tech Stack, Models & Data
 
-Nothing here is a diagnosis. Detection is per-person drift, not population scoring.
-
-## Quick Start (Local)
-
-Prerequisites: Docker Desktop, Node 22.14+, and [uv](https://docs.astral.sh/uv/) (for seeding demo data). The desktop app is Windows-first.
-
-### 1. Start the backend stack
-
-From the repo root:
-
-```powershell
-Copy-Item .env.example .env
-docker compose up -d --build
-```
-
-This starts Nginx (port 8000), the FastAPI service, Postgres, and Mailpit (a local email inbox at http://localhost:8025). Verify:
-
-```powershell
-Invoke-WebRequest -UseBasicParsing http://localhost:8000/health
-```
-
-Expected response includes `"status":"ok"`.
-
-### 2. Start the desktop app
-
-In a second terminal:
-
-```powershell
-cd desktop
-Copy-Item .env.example .env
-npm ci
-npm run dev
-```
-
-The first screen is the consent setup; capture, upload, and status polling start only after consent is granted. After that, the dashboard shows live local stats and the personal-baseline trend.
-
-The only pairing rule: `INGESTION_AUTH_SECRET` in `desktop/.env` must match the API's secret (both default to `local-dev-secret` locally), or uploads are rejected with `401`.
-
-### 3. Seed demo history (recommended for judging)
-
-A new install has no history, so seed a synthetic timeline through the real ingestion endpoint:
-
-```powershell
-cd api
-uv sync --extra dev
-$env:API_BASE_URL="http://localhost:8000"
-$env:INGESTION_AUTH_SECRET="local-dev-secret"
-uv run python -m app.synthetic seed-demo --scenario drift
-```
-
-Scenarios: `stable` (healthy baseline), `holiday-dip` (temporary dip that recovers without alarming anyone — the false-positive story), and `drift` (sustained multi-signal drift that escalates).
-
-### 4. See the caregiver alert path
-
-With the root `.env` defaults (`DEMO_MODE=true`, Mailpit), send a demo caregiver invite and Tier 2 alert:
-
-```powershell
-$body = @{ caregiver_email = "caregiver@example.test"; display_name = "Mum" } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri "http://localhost:8000/v1/demo/invite-caregiver" -ContentType "application/json" -Body $body
-```
-
-Open http://localhost:8025 to read the emails, and follow the magic link to the read-only caregiver dashboard. Demo endpoints exist only when demo flags are on and are kept out of production paths.
-
-For hosted setup, resetting local data, backend verification, and the full manual-testing script, see `docs/LOCAL_DEVELOPMENT.md`.
-
-### Optional: phone clone
-
-An Expo React Native clone of the self-dashboard lives in `mobile/`. It uses aggregate touch rhythm inside the app instead of desktop typing rhythm and does not upload mobile vectors yet:
-
-```bash
-cd mobile
-npm ci
-npm run start
-```
-
-## Running Checks
-
-```bash
-bash ./scripts/check.sh              # full quality gate (lint, typecheck, tests for api + desktop)
-bash ./scripts/check.sh --skip-install
-```
-
-## Project Layout
-
-```text
-desktop/            Electron app: capture, feature extraction, dashboard, upload buffer
-mobile/             Expo React Native phone clone of the self-dashboard
-api/                FastAPI service: ingestion, detection, alerts, caregiver views
-api/app/detection/  Personal-baseline drift detector (whitened scoring, CUSUM, tiers)
-api/app/synthetic/  Synthetic world generator, evaluation harness, demo seeding
-docs/               Source-of-truth documentation
-docker-compose.yml  Local stack: Nginx, API, Postgres, Mailpit
-scripts/check.sh    Combined quality gate
-tasks/              Working plans and notes (not canonical)
-```
-
-## Documentation
-
-- `ARCHITECTURE.md` — system shape, data flow, and trust boundaries
-- `docs/README.md` — documentation index
-- `docs/API.md` — API contract
-- `docs/DATA_GOVERNANCE.md` — privacy, consent, and data-boundary rules
-- `docs/LOCAL_DEVELOPMENT.md` — detailed setup, verification, and manual testing
-- `CLAUDE.md` / `AGENTS.md` — implementation guides for coding agents
+| Area | What we used |
+|------|--------------|
+| Desktop | Electron + TypeScript (Vite); `uiohook-napi` for capture, `wink-nlp` for on-device linguistic stats |
+| Backend | Python / FastAPI, SQLAlchemy, Postgres |
+| Detection | **Unsupervised per-person statistics** — whitened z-scores + CUSUM drift accumulation with tiered, hysteresis-gated alerts. No trained ML model and no cross-person scoring. |
+| Data | **Fully synthetic** longitudinal data from an in-repo multi-latent generator (`api/app/synthetic/`). No real user data or external dataset. |
+| Email | Transactional email (Amazon SES in the hosted demo; Mailpit locally) |
+| Infra | Docker Compose, Nginx reverse proxy |
 
 ## Core Invariants
 
-- Early-signal wellness product, not a diagnostic or clinical classifier.
-- Detection is per-person drift from baseline, not population scoring.
+- Early-signal wellness product — **not** a diagnostic or clinical classifier.
+- Detection is **per-person drift from baseline**, never population scoring.
 - Raw keystrokes, mouse coordinates, and text never leave the device.
-- Only anonymous numeric feature vectors and alert events cross to the cloud.
-- Absence of usage is missing data, not evidence of decline.
-- Family alerts are opt-in, confidence-gated, and deduplicated per episode.
+- Only anonymous numeric features and alert events cross to the cloud.
+- Absence of usage (travel, holiday, illness) is missing data, not decline.
+- Caregiver alerts are opt-in, confidence-gated, and avoid alarming language.
 
-## License / Ownership
+## Team
 
-TBD.
+<!-- Fill in before submission -->
+- _LEE PEI XIN_
+- _CHENG YI HSUEN_
+- _JUSTIN WONG DAO YAN_
+- _TIM HU_
+- _HAO MING_
+
+## Declarations
+
+- **AI assistance:** AI coding assistants (Codex) were used to help write and
+  review code during development.
+- **Data:** all data shown in the demo is synthetically generated; no real
+  personal or clinical data is used.
