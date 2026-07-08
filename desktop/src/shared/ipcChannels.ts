@@ -12,6 +12,12 @@ export const LIVE_STATS_CHANNELS = {
   updated: "live-stats:updated",
 } as const;
 
+export const UI_CHANNELS = {
+  // Native confirmation via dialog.showMessageBox: window.confirm breaks renderer
+  // keyboard focus in Electron until the window is blurred and refocused.
+  confirm: "ui:confirm",
+} as const;
+
 export const CONSENT_CHANNELS = {
   get: "consent:get",
   grant: "consent:grant",

@@ -47,6 +47,10 @@ interface LiveStatsBridge {
   onLiveStatsUpdate: (listener: (stats: LiveStatsSnapshot) => void) => () => void;
 }
 
+interface UiBridge {
+  confirm: (message: string) => Promise<boolean>;
+}
+
 interface DashboardState {
   displayName: string;
   setupProfile?: ConsentSetupProfile;
@@ -79,6 +83,7 @@ declare global {
       };
       dailyFeatures: DailyFeatureBridge;
       liveStats: LiveStatsBridge;
+      ui?: UiBridge;
     };
   }
 }
@@ -1581,20 +1586,21 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   });
 
   resetApplicationButton?.addEventListener("click", () => {
-    const confirmed = window.confirm(
-      "Reset Cognitive Fingerprint on this device? This clears local summaries, this device identity, and saved consent. The consent page will show again next time.",
-    );
-    if (!confirmed) {
-      return;
-    }
-
     void (async () => {
+      const confirmed = await confirmWithUser(
+        "Reset Cognitive Fingerprint on this device? This clears local summaries, this device identity, and saved consent. The consent page will show again next time.",
+      );
+      if (!confirmed) {
+        return;
+      }
+
       state.operationStatus = "Resetting application";
       render();
       try {
         await consentBridge?.resetApplication();
         window.localStorage.removeItem("cognitive-fingerprint-theme");
         window.localStorage.removeItem("cognitive-fingerprint-language");
+        stopLiveStatsPanel();
         renderApp(root);
       } catch (error) {
         state.operationStatus = formatOperationError("Reset unavailable", error);
@@ -2653,11 +2659,25 @@ function getDailyFeatureBridge(): DailyFeatureBridge | undefined {
   return window.cognitiveFingerprint?.dailyFeatures;
 }
 
+let activeLiveStatsPoll: { intervalId: number; unsubscribe: () => void } | undefined;
+
+function stopLiveStatsPanel(): void {
+  if (activeLiveStatsPoll) {
+    window.clearInterval(activeLiveStatsPoll.intervalId);
+    activeLiveStatsPoll.unsubscribe();
+    activeLiveStatsPoll = undefined;
+  }
+}
+
 function bindLiveStatsPanel(listener: (stats: LiveStatsSnapshot) => void): void {
   const bridge = getLiveStatsBridge();
   if (!bridge) {
     return;
   }
+
+  // Re-renders (and application reset) must not stack polls: the previous interval
+  // would keep invoking a main-process handler that may already be unregistered.
+  stopLiveStatsPanel();
 
   const fetchSnapshot = (): void => {
     void bridge
@@ -2667,8 +2687,10 @@ function bindLiveStatsPanel(listener: (stats: LiveStatsSnapshot) => void): void 
   };
 
   fetchSnapshot();
-  window.setInterval(fetchSnapshot, 1_000);
-  bridge.onLiveStatsUpdate(listener);
+  activeLiveStatsPoll = {
+    intervalId: window.setInterval(fetchSnapshot, 1_000),
+    unsubscribe: bridge.onLiveStatsUpdate(listener),
+  };
 }
 
 function getLiveStatsBridge(): LiveStatsBridge | undefined {
@@ -2677,6 +2699,20 @@ function getLiveStatsBridge(): LiveStatsBridge | undefined {
   }
 
   return window.cognitiveFingerprint?.liveStats;
+}
+
+/**
+ * Confirms via the main-process dialog: window.confirm leaves renderer keyboard
+ * input broken in Electron until the window is blurred and refocused. The native
+ * fallback only serves preload-less dev harnesses.
+ */
+async function confirmWithUser(message: string): Promise<boolean> {
+  const bridge = typeof window === "undefined" ? undefined : window.cognitiveFingerprint?.ui;
+  if (bridge) {
+    return bridge.confirm(message);
+  }
+
+  return window.confirm(message);
 }
 
 function isViewMode(view: string | undefined): view is ViewMode {

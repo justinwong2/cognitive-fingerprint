@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeImage, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Tray } from "electron";
 import type { Event } from "electron";
 import { rm } from "node:fs/promises";
 import path from "node:path";
@@ -23,6 +23,7 @@ import {
   getRendererDevServerUrl,
   registerFullscreenShortcuts,
 } from "./window";
+import { UI_CHANNELS } from "../shared/ipcChannels";
 import { JsonConsentStore } from "../sync/consentStore";
 
 // A broken stdout/stderr pipe (e.g. the launching terminal or parent process
@@ -160,6 +161,7 @@ void app.whenReady().then(async () => {
       }),
   });
   registerConsentIpc(consentController);
+  registerConfirmDialogIpc();
   await consentController.initialize();
 
   openMainWindow();
@@ -168,6 +170,27 @@ void app.whenReady().then(async () => {
     openMainWindow();
   });
 });
+
+function registerConfirmDialogIpc(): void {
+  ipcMain.handle(UI_CHANNELS.confirm, async (event, message: unknown) => {
+    if (typeof message !== "string" || !message) {
+      return false;
+    }
+
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    const dialogOptions = {
+      type: "question" as const,
+      buttons: ["Cancel", "Confirm"],
+      defaultId: 1,
+      cancelId: 0,
+      message,
+    };
+    const { response } = parentWindow
+      ? await dialog.showMessageBox(parentWindow, dialogOptions)
+      : await dialog.showMessageBox(dialogOptions);
+    return response === 1;
+  });
+}
 
 async function clearLocalApplicationData(userDataPath: string): Promise<void> {
   await Promise.all(

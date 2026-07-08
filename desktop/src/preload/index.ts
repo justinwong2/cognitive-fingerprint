@@ -4,6 +4,7 @@ import {
   CONSENT_CHANNELS,
   DAILY_FEATURE_CHANNELS,
   LIVE_STATS_CHANNELS,
+  UI_CHANNELS,
 } from "../shared/ipcChannels";
 import type { LiveInputStats } from "../features/capture";
 import type {
@@ -44,6 +45,9 @@ export interface CognitiveFingerprintRuntimeApi {
   liveStats: {
     fetchCurrentLiveStats: () => Promise<LiveInputStats>;
     onLiveStatsUpdate: (listener: (stats: LiveInputStats) => void) => () => void;
+  };
+  ui: {
+    confirm: (message: string) => Promise<boolean>;
   };
 }
 
@@ -95,6 +99,9 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
         ipcRenderer.removeListener(LIVE_STATS_CHANNELS.updated, handler);
       };
     },
+  },
+  ui: {
+    confirm: (message) => ipcRenderer.invoke(UI_CHANNELS.confirm, message) as Promise<boolean>,
   },
 };
 
