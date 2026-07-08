@@ -2333,12 +2333,6 @@ dd {
   fill: #c96a44;
 }
 
-.steadiness-recovered-dot {
-  fill: #ecfff4;
-  stroke: #519c7b;
-  stroke-width: 2;
-}
-
 .steadiness-projection-label {
   fill: #b95f42;
 }
@@ -3164,12 +3158,6 @@ dd {
 .app-main-dashboard .steadiness-dot.tier-1,
 .app-main-dashboard .steadiness-dot.tier-2 {
   fill: #c96a44;
-}
-
-.app-main-dashboard .steadiness-recovered-dot {
-  fill: #ecfff4;
-  stroke: #519c7b;
-  stroke-width: 2;
 }
 
 .app-main-dashboard .steadiness-projection-label {
