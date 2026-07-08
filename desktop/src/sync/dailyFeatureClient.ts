@@ -110,7 +110,11 @@ export interface DashboardModel {
 export interface InviteCaregiverRequest {
   user_id?: string;
   caregiver_email: string;
+  // The monitored person's own name (used in the invite email and as the shared
+  // dashboard owner label).
   display_name: string;
+  // The caregiver's own name, shown as the "viewing as" label on the shared dashboard.
+  caregiver_name?: string;
 }
 
 export interface InviteCaregiverResponse {
@@ -269,6 +273,7 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
           user_id: payload.user_id ?? userId,
           caregiver_email: payload.caregiver_email,
           display_name: payload.display_name,
+          caregiver_name: payload.caregiver_name ?? "",
         }),
       });
 

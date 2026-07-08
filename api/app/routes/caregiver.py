@@ -108,7 +108,7 @@ def _share_context(user_id: str, settings: Settings) -> ShareContext:
 
     return ShareContext(
         owner_name=_owner_display_name(user_id, mapping, settings),
-        viewer_name=_viewer_name_from_email(mapping.caregiver_email),
+        viewer_name=_viewer_name(mapping),
     )
 
 
@@ -126,6 +126,17 @@ def _owner_display_name(
     if mapping is not None and mapping.display_name.strip():
         return mapping.display_name.strip()
     return "your person"
+
+
+def _viewer_name(mapping: CaregiverMapping) -> str:
+    """The caregiver's own name for the "viewing as" label.
+
+    Prefer the caregiver's saved name; fall back to a friendly form of the email
+    local part only when no name was captured.
+    """
+    if mapping.caregiver_name.strip():
+        return mapping.caregiver_name.strip()
+    return _viewer_name_from_email(mapping.caregiver_email)
 
 
 def _viewer_name_from_email(email: str) -> str:

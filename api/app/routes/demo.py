@@ -392,6 +392,7 @@ class InviteCaregiverRequest(BaseModel):
     user_id: str = Field(default="usr_demo_001", max_length=100)
     caregiver_email: EmailStr
     display_name: str = Field(default="Mum", max_length=100)
+    caregiver_name: str = Field(default="", max_length=100)
 
 
 class InviteCaregiverResponse(BaseModel):
@@ -438,6 +439,7 @@ def invite_caregiver_demo(
             display_name=payload.display_name,
             consent=True,
             dashboard_url=magic_link_url,
+            caregiver_name=payload.caregiver_name.strip(),
         )
     )
     background_tasks.add_task(

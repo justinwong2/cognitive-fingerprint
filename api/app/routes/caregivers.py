@@ -28,7 +28,11 @@ router = APIRouter(prefix="/v1/caregivers", tags=["caregivers"])
 
 class InviteCaregiverRequest(BaseModel):
     caregiver_email: EmailStr
+    # ``display_name`` is the monitored person's name (used in the invite email and
+    # as the dashboard owner label). ``caregiver_name`` is the caregiver's own name,
+    # shown as the "viewing as" label on the shared dashboard.
     display_name: str = Field(min_length=1, max_length=100)
+    caregiver_name: str = Field(default="", max_length=100)
 
 
 class InviteCaregiverResponse(BaseModel):
@@ -71,6 +75,7 @@ def invite_caregiver(
             display_name=payload.display_name,
             consent=True,
             dashboard_url=magic_link_url,
+            caregiver_name=payload.caregiver_name.strip(),
         )
     )
     background_tasks.add_task(

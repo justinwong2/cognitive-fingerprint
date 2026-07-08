@@ -382,12 +382,15 @@ The authenticated user's `user_id` is used; the client cannot write consent for 
 arbitrary user. The route mints a hashed-at-rest magic-link token, grants caregiver sharing
 consent for that user, and emails the link through the configured provider.
 
-Request:
+Request (`display_name` is the monitored person's name used in the invite email; the
+optional `caregiver_name` is the caregiver's own name, shown as the "viewing as" label on
+the shared dashboard):
 
 ```json
 {
   "caregiver_email": "caregiver@example.com",
-  "display_name": "Mum"
+  "display_name": "Mum",
+  "caregiver_name": "Alex"
 }
 ```
 
@@ -586,13 +589,15 @@ SHA-256 hash. The link's lifetime is `CAREGIVER_TOKEN_TTL_DAYS` (default 30; `0`
 The invite also sets the caregiver mapping's `dashboard_url` to the magic link, so the Tier 2
 alert email's "view dashboard" button points at the same read-only view.
 
-Request body (only `caregiver_email` is required):
+Request body (only `caregiver_email` is required; the optional `caregiver_name` is the
+caregiver's own name, shown as the "viewing as" label on the shared dashboard):
 
 ```json
 {
   "user_id": "usr_demo_001",
   "caregiver_email": "caregiver@example.com",
-  "display_name": "Mum"
+  "display_name": "Mum",
+  "caregiver_name": "Alex"
 }
 ```
 

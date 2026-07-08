@@ -15,9 +15,12 @@ CREATE TABLE IF NOT EXISTS caregiver_mappings (
     display_name TEXT NOT NULL,
     consent BOOLEAN NOT NULL DEFAULT FALSE,
     dashboard_url TEXT NOT NULL,
+    caregiver_name TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE caregiver_mappings
+    ADD COLUMN IF NOT EXISTS caregiver_name TEXT NOT NULL DEFAULT '';
 """
 
 
@@ -37,7 +40,7 @@ class PostgresCaregiverDirectory:
             row = connection.execute(
                 """
                 SELECT user_id, caregiver_email, display_name, consent,
-                       dashboard_url, created_at, updated_at
+                       dashboard_url, caregiver_name, created_at, updated_at
                 FROM caregiver_mappings
                 WHERE user_id = %s
                 """,
@@ -53,6 +56,7 @@ class PostgresCaregiverDirectory:
             display_name=str(row["display_name"]),
             consent=bool(row["consent"]),
             dashboard_url=str(row["dashboard_url"]),
+            caregiver_name=str(row["caregiver_name"] or ""),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
@@ -64,17 +68,18 @@ class PostgresCaregiverDirectory:
                 """
                 INSERT INTO caregiver_mappings (
                     user_id, caregiver_email, display_name, consent,
-                    dashboard_url, created_at, updated_at
+                    dashboard_url, caregiver_name, created_at, updated_at
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (user_id) DO UPDATE
                 SET caregiver_email = EXCLUDED.caregiver_email,
                     display_name = EXCLUDED.display_name,
                     consent = EXCLUDED.consent,
                     dashboard_url = EXCLUDED.dashboard_url,
+                    caregiver_name = EXCLUDED.caregiver_name,
                     updated_at = EXCLUDED.updated_at
                 RETURNING user_id, caregiver_email, display_name, consent,
-                          dashboard_url, created_at, updated_at
+                          dashboard_url, caregiver_name, created_at, updated_at
                 """,
                 (
                     mapping.user_id,
@@ -82,6 +87,7 @@ class PostgresCaregiverDirectory:
                     mapping.display_name,
                     mapping.consent,
                     mapping.dashboard_url,
+                    mapping.caregiver_name,
                     now,
                     now,
                 ),
@@ -94,6 +100,7 @@ class PostgresCaregiverDirectory:
             display_name=str(row["display_name"]),
             consent=bool(row["consent"]),
             dashboard_url=str(row["dashboard_url"]),
+            caregiver_name=str(row["caregiver_name"] or ""),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )

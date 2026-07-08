@@ -143,6 +143,7 @@ function normalizeInviteCaregiverPayload(payload: unknown): InviteCaregiverReque
   const record = payload as Record<string, unknown>;
   const caregiverEmail = normalizeText(record.caregiver_email, 120);
   const displayName = normalizeText(record.display_name, 80);
+  const caregiverName = normalizeText(record.caregiver_name, 80);
   const userId = normalizeText(record.user_id, 80);
   if (!caregiverEmail) {
     throw new Error("Caregiver email is required.");
@@ -150,7 +151,8 @@ function normalizeInviteCaregiverPayload(payload: unknown): InviteCaregiverReque
 
   return {
     caregiver_email: caregiverEmail,
-    display_name: displayName || "Family member",
+    display_name: displayName || "Your person",
+    ...(caregiverName ? { caregiver_name: caregiverName } : {}),
     ...(userId ? { user_id: userId } : {}),
   };
 }

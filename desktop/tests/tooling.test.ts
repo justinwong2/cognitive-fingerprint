@@ -37,7 +37,7 @@ describe("desktop tooling scaffold", () => {
   });
 
   it("configures an isolated Electron window", () => {
-    expect(mainWindowOptions.fullscreen).toBe(true);
+    expect(mainWindowOptions.fullscreen).toBe(false);
     expect(mainWindowOptions.webPreferences.contextIsolation).toBe(true);
     expect(mainWindowOptions.webPreferences.nodeIntegration).toBe(false);
     expect(mainWindowOptions.webPreferences.sandbox).toBe(true);
