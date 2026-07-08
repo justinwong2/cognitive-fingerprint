@@ -98,4 +98,16 @@ describe("JsonConsentStore", () => {
 
     expect(await store.read()).toBeUndefined();
   });
+
+  it("clears the stored consent decision for a fresh start", async () => {
+    const store = new JsonConsentStore({ userDataPath });
+    await store.write("granted", {
+      display_name: "Alice",
+      age_range: "60_69",
+    });
+
+    await store.clear();
+
+    expect(await store.read()).toBeUndefined();
+  });
 });

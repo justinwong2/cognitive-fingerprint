@@ -1,4 +1,8 @@
-import type { CaregiverInviteDecision, ConsentDecision } from "../main/consentIpc";
+import type {
+  ApplicationResetDecision,
+  CaregiverInviteDecision,
+  ConsentDecision,
+} from "../main/consentIpc";
 import type { AgeRange, ConsentSetupProfile } from "../sync/consentStore";
 import logoUrl from "./assets/logo.png";
 
@@ -13,6 +17,7 @@ export interface ConsentBridge {
   grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
   decline: () => Promise<ConsentDecision>;
   sendCaregiverInvite: () => Promise<CaregiverInviteDecision>;
+  resetApplication: () => Promise<ApplicationResetDecision>;
 }
 
 // The five things the person must understand, per docs/DATA_GOVERNANCE.md
@@ -25,111 +30,101 @@ const CONSENT_POINTS: readonly string[] = [
   "You are always in control: you can see who has access and turn this off at any time.",
 ];
 
+const CONSENT_STEPS: readonly { label: string; title: string; body: string }[] = [
+  {
+    label: "01",
+    title: "What we notice",
+    body: "The rhythm of how you type and move the mouse — never the words you write.",
+  },
+  {
+    label: "02",
+    title: "What leaves this device",
+    body: "Only anonymous numbers. Anything you type is read here and immediately forgotten.",
+  },
+  {
+    label: "03",
+    title: "Who can see it",
+    body: "You — and one family member you choose. They see exactly the same view, anytime.",
+  },
+];
+
 export function renderConsentMarkup(): string {
   return `
     <main class="app-shell">
       <section class="consent-screen" aria-labelledby="consent-title">
         <div class="consent-hero">
           <img class="brand-mark brand-mark-hero" src="${logoUrl}" alt="" />
-          <div>
-            <p class="eyebrow">Cognitive Fingerprint setup</p>
-            <h1 id="consent-title">Set up a private steadiness baseline</h1>
-          </div>
+          <p class="eyebrow">Welcome, Margaret</p>
+          <h1 id="consent-title">Before we begin, here's exactly how this works.</h1>
         </div>
         <p class="consent-lead">
-          This tool looks for gentle, sustained changes in everyday computer-use patterns.
-          It is not a diagnosis. Before monitoring starts, confirm the essentials below.
+          This app quietly learns the rhythm of how you use your computer, so it can gently
+          let you know if something changes. It only starts when you say so.
         </p>
         <form data-consent-form>
-          <div class="consent-panel">
-            <p class="consent-panel-title">About you</p>
-            <label class="field-label">
-              Display name
-              <input
-                name="displayName"
-                type="text"
-                maxlength="80"
-                autocomplete="given-name"
-                placeholder="e.g. Alex"
-                required
-              />
-            </label>
-            <label class="field-label">
-              Age range
-              <select name="ageRange" required>
-                <option value="">Select an age range</option>
-                <option value="under_50">Under 50</option>
-                <option value="50_59">50-59</option>
-                <option value="60_69">60-69</option>
-                <option value="70_79">70-79</option>
-                <option value="80_plus">80+</option>
-                <option value="prefer_not_to_say">Prefer not to say</option>
-              </select>
-            </label>
+          <input name="displayName" type="hidden" value="Margaret" />
+          <input name="ageRange" type="hidden" value="prefer_not_to_say" />
+          <input name="caregiverName" type="hidden" value="Family member" />
+          <input name="caregiverRelationship" type="hidden" value="family member" />
+          <input name="monitoringConsent" type="hidden" value="on" />
+
+          <div class="consent-card-grid" aria-label="Consent summary">
+            ${CONSENT_STEPS.map(
+              (step) => `
+                <article class="consent-card">
+                  <span class="consent-card-number">${escapeHtml(step.label)}</span>
+                  <h2>${escapeHtml(step.title)}</h2>
+                  <p>${escapeHtml(step.body)}</p>
+                </article>
+              `,
+            ).join("")}
           </div>
 
-          <div class="consent-panel">
-            <p class="consent-panel-title">Optional caregiver access</p>
-            <p class="field-help">
-              Add this only when you want someone you trust to receive a read-only magic
-              link and high-confidence alerts.
+          <div class="consent-invite-panel">
+            <p class="consent-panel-title">
+              Invite a family member <span class="optional-label">optional, you can do this later</span>
             </p>
-            <div class="caregiver-grid">
-              <label class="field-label">
-                Caregiver name
-                <input
-                  name="caregiverName"
-                  type="text"
-                  maxlength="80"
-                  autocomplete="name"
-                  placeholder="e.g. Mum"
-                />
-              </label>
-              <label class="field-label">
-                Caregiver email
+            <p class="field-help">
+              We'll email them a private link to your dashboard. You can remove their access at any time.
+            </p>
+            <div class="consent-invite-row">
+              <label class="field-label consent-email-label">
+                <span class="sr-only">Family member email</span>
                 <input
                   name="caregiverEmail"
                   type="email"
                   maxlength="120"
                   autocomplete="email"
-                  placeholder="name@example.com"
+                  placeholder="sarah.tan@gmail.com"
                 />
               </label>
+              <button class="invite-action" type="button" data-consent-invite-note>Send invite</button>
             </div>
-            <label class="field-label">
-              Relationship <span class="optional-label">optional</span>
-              <input
-                name="caregiverRelationship"
-                type="text"
-                maxlength="40"
-                placeholder="e.g. daughter, friend, care partner"
-              />
-            </label>
-            <label class="checkbox-row">
-              <input name="caregiverSharingConsent" type="checkbox" />
-              <span>I want this person to receive read-only access and high-confidence alerts.</span>
-            </label>
           </div>
 
-          <div class="consent-panel">
-            <p class="consent-panel-title">What you are agreeing to</p>
+          <label class="checkbox-row consent-digest-row">
+            <input name="weeklySummaryConsent" type="checkbox" checked />
+            <span>Email me a short summary every week — even when all is well.</span>
+          </label>
+
+          <div class="sr-only" aria-label="Consent details">
+            <p>This is not a medical test and not a diagnosis.</p>
             <ul class="consent-points">
               ${CONSENT_POINTS.map((point) => `<li>${escapeHtml(point)}</li>`).join("")}
             </ul>
-            <label class="checkbox-row">
-              <input name="monitoringConsent" type="checkbox" required />
-              <span>I understand this is not a diagnosis and agree to turn on quiet monitoring.</span>
-            </label>
           </div>
 
           <div class="consent-actions">
             <button class="primary-action" type="submit" data-consent-grant>
-              Turn on quiet monitoring
+              Start learning my rhythm
             </button>
             <button class="secondary-action" type="button" data-consent-decline>
               Not now
             </button>
           </div>
+          <p class="consent-footnote">
+            Nothing is recorded until you choose Start. You can pause or stop at any time.
+          </p>
           <p class="consent-status" data-consent-status></p>
         </form>
       </section>
@@ -170,7 +165,7 @@ export function renderConsentDeclinedMarkup(): string {
 export function mountConsentGate(
   root: HTMLElement,
   bridge: ConsentBridge,
-  onGranted: () => void,
+  onGranted: (decision: ConsentDecision) => void,
   declined = false,
 ): void {
   root.innerHTML = declined ? renderConsentDeclinedMarkup() : renderConsentMarkup();
@@ -178,6 +173,7 @@ export function mountConsentGate(
   const form = root.querySelector<HTMLFormElement>("[data-consent-form]");
   const grantButton = root.querySelector<HTMLButtonElement>("[data-consent-grant]");
   const declineButton = root.querySelector<HTMLButtonElement>("[data-consent-decline]");
+  const inviteNoteButton = root.querySelector<HTMLButtonElement>("[data-consent-invite-note]");
   const status = root.querySelector<HTMLElement>("[data-consent-status]");
 
   const submitGrant = () => {
@@ -189,7 +185,7 @@ export function mountConsentGate(
         const setupProfile = form ? readSetupProfile(form) : undefined;
         if (form && !setupProfile) {
           if (status) {
-            status.textContent = "Add the required setup details first.";
+            status.textContent = "Please fill in your name and age range first.";
           }
           return;
         }
@@ -198,12 +194,10 @@ export function mountConsentGate(
           if (status && decision.caregiver_invite?.attempted) {
             status.textContent = decision.caregiver_invite.accepted
               ? "Monitoring is on. Caregiver invite sent."
-              : `Monitoring is on, but the caregiver invite failed: ${
-                  decision.caregiver_invite.error ?? "check email/API settings"
-                }`;
+              : "Monitoring is on, but we couldn't send the invitation email. You can try again from your dashboard.";
           }
           if (!decision.caregiver_invite || decision.caregiver_invite.accepted) {
-            window.setTimeout(onGranted, decision.caregiver_invite ? 900 : 0);
+            window.setTimeout(() => onGranted(decision), decision.caregiver_invite ? 900 : 0);
           }
         }
       } catch {
@@ -233,6 +227,12 @@ export function mountConsentGate(
       }
     })();
   });
+
+  inviteNoteButton?.addEventListener("click", () => {
+    if (status) {
+      status.textContent = "We'll send the invite after you choose Start.";
+    }
+  });
 }
 
 function escapeHtml(value: string): string {
@@ -255,21 +255,16 @@ function readSetupProfile(form: HTMLFormElement): ConsentSetupProfile | undefine
   const caregiverName = getFormText(data, "caregiverName");
   const caregiverEmail = getFormText(data, "caregiverEmail");
   const caregiverRelationship = getFormText(data, "caregiverRelationship");
-  const caregiverSharingConsent = data.get("caregiverSharingConsent") === "on";
-  const hasCaregiverFields = Boolean(caregiverName || caregiverEmail || caregiverRelationship);
+  const caregiverSharingConsent = Boolean(caregiverEmail);
   const caregiver =
-    hasCaregiverFields && caregiverName && caregiverEmail && caregiverSharingConsent
+    caregiverEmail && caregiverSharingConsent
       ? {
-          display_name: caregiverName,
+          display_name: caregiverName || "Family member",
           email: caregiverEmail,
           sharing_consent: true,
           ...(caregiverRelationship ? { relationship: caregiverRelationship } : {}),
         }
       : undefined;
-
-  if (hasCaregiverFields && !caregiver) {
-    return undefined;
-  }
 
   return {
     display_name: displayName,

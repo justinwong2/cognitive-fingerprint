@@ -6,6 +6,7 @@ import {
   createDailyFeatureClient,
   type DailyFeatureClient,
   type IngestDailyFeatureResponse,
+  type InviteCaregiverRequest,
 } from "../sync/dailyFeatureClient";
 
 export const DEFAULT_PERIODIC_FLUSH_INTERVAL_MS = 15 * 60 * 1_000;
@@ -127,8 +128,35 @@ export function registerDailyFeatureIpc(
     runtime.fetchDailyFeatureHistory(),
   );
   ipcMain.handle(DAILY_FEATURE_CHANNELS.fetchDashboard, async () => runtime.fetchDashboard());
+  ipcMain.handle(DAILY_FEATURE_CHANNELS.inviteCaregiver, async (_event, payload: unknown) =>
+    runtime.inviteCaregiver(normalizeInviteCaregiverPayload(payload)),
+  );
 
   return runtime;
+}
+
+function normalizeInviteCaregiverPayload(payload: unknown): InviteCaregiverRequest {
+  if (typeof payload !== "object" || payload === null) {
+    throw new Error("Caregiver invite payload is required.");
+  }
+
+  const record = payload as Record<string, unknown>;
+  const caregiverEmail = normalizeText(record.caregiver_email, 120);
+  const displayName = normalizeText(record.display_name, 80);
+  const userId = normalizeText(record.user_id, 80);
+  if (!caregiverEmail) {
+    throw new Error("Caregiver email is required.");
+  }
+
+  return {
+    caregiver_email: caregiverEmail,
+    display_name: displayName || "Family member",
+    ...(userId ? { user_id: userId } : {}),
+  };
+}
+
+function normalizeText(value: unknown, maxLength: number): string {
+  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
 
 function hasUnref(timer: ReturnType<typeof setInterval>): timer is ReturnType<

@@ -4,15 +4,21 @@ import type {
   DailyFeatureVector,
   DashboardGroup,
   DashboardModel,
+  InviteCaregiverRequest,
+  InviteCaregiverResponse,
   SteadinessPoint,
 } from "../sync/dailyFeatureClient";
+import type { ConsentSetupProfile } from "../sync/consentStore";
 import { type ConsentBridge, mountConsentGate } from "./consent";
+import logoUrl from "./assets/logo.png";
 
 export const desktopRendererToolingStatus = "ready" as const;
 
 type ViewMode = "dashboard" | "history" | "rules" | "developer";
 type ThemeMode = "light" | "dark";
 type LanguageCode = "en" | "zh" | "ms" | "ta";
+type DashboardChartRange = "day" | "week" | "month";
+type LiveWidgetPosition = { left: number; top: number };
 export type HistoryRange = "month" | "year" | "all";
 
 interface DailyFeatureBridge {
@@ -21,6 +27,7 @@ interface DailyFeatureBridge {
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
   fetchDailyFeatureHistory?: () => Promise<DailyFeatureHistoryReadback>;
   fetchDashboard?: () => Promise<DashboardModel>;
+  inviteCaregiver?: (payload: InviteCaregiverRequest) => Promise<InviteCaregiverResponse>;
 }
 
 interface LiveStatsSnapshot {
@@ -41,6 +48,7 @@ interface LiveStatsBridge {
 
 interface DashboardState {
   displayName: string;
+  setupProfile?: ConsentSetupProfile;
   currentView: ViewMode;
   theme: ThemeMode;
   language: LanguageCode;
@@ -48,7 +56,10 @@ interface DashboardState {
   historyVectors?: DailyFeatureVector[];
   dashboard?: DashboardModel;
   historyRange: HistoryRange;
+  dashboardRange: DashboardChartRange;
+  dashboardTimeRangeDays: number;
   liveStats: LiveStatsSnapshot;
+  liveWidgetPosition?: LiveWidgetPosition;
   operationStatus: string;
 }
 
@@ -77,6 +88,10 @@ const EMPTY_LIVE_STATS: LiveStatsSnapshot = {
   captureStatus: "starting",
 };
 
+const DEFAULT_DASHBOARD_TIME_RANGE_DAYS = 84;
+const MIN_DASHBOARD_TIME_RANGE_DAYS = 7;
+const MAX_DASHBOARD_TIME_RANGE_DAYS = 182;
+
 const NAV_ITEMS: readonly { view: ViewMode; labelKey: TranslationKey; groupKey: TranslationKey }[] =
   [
     { view: "dashboard", labelKey: "navDashboard", groupKey: "groupObserve" },
@@ -95,37 +110,37 @@ const LANGUAGE_OPTIONS: readonly { code: LanguageCode; label: string }[] = [
 const TRANSLATIONS = {
   en: {
     appName: "Cognitive Fingerprint",
-    aggregateViewer: "Aggregate viewer",
+    aggregateViewer: "Cognitive Fingerprint",
     ariaSections: "Dashboard sections",
-    navDashboard: "Dashboard",
-    navHistory: "History",
-    navRules: "Detection rules",
-    navDeveloper: "Developer data",
-    groupObserve: "Observe",
-    groupMeasure: "Measure",
-    groupInspect: "Inspect",
+    navDashboard: "Overview",
+    navHistory: "Live activity",
+    navRules: "How it's measured",
+    navDeveloper: "Settings",
+    groupObserve: "Today",
+    groupMeasure: "Live",
+    groupInspect: "Sharing",
     languageLabel: "Language",
     switchToLight: "Switch to light mode",
     switchToDark: "Switch to dark mode",
     trackingLocally: "Tracking locally",
     currentSession: "Current session",
-    liveAggregateStats: "Live aggregate stats",
-    storedDailyVector: "Stored daily vector",
+    liveAggregateStats: "Today's activity",
+    storedDailyVector: "Saved summary",
     refreshSavedData: "Refresh saved data",
     dailyFeatureControls: "Daily feature controls",
     showing: "Showing {view}",
-    loadingSavedData: "Loading saved data",
-    savedDataLoaded: "Saved data loaded",
-    noSavedSummary: "No saved summary yet",
+    loadingSavedData: "Loading today's summary",
+    savedDataLoaded: "Today's summary is saved",
+    noSavedSummary: "No summary saved yet",
     savedHistoryLoaded: "Saved history loaded",
     noSavedHistoryYet: "No saved history yet",
-    noStoredVectorLoaded: "No stored vector loaded",
+    noStoredVectorLoaded: "No summary saved yet",
     trackingUnavailable: "Tracking unavailable",
     startingTracker: "Starting tracker",
     waitingForActivity: "Waiting for activity",
     updatingLive: "Updating live",
     nativeInputWarning:
-      "Native input tracking did not start. Rebuild or reinstall uiohook-napi, then restart the desktop app.",
+      "We couldn't start tracking on this computer. Please restart the app. If it keeps happening, ask for help.",
   },
   zh: {
     appName: "Cognitive Fingerprint",
@@ -133,7 +148,7 @@ const TRANSLATIONS = {
     ariaSections: "仪表板区域",
     navDashboard: "仪表板",
     navHistory: "历史记录",
-    navRules: "检测规则",
+    navRules: "如何测量",
     navDeveloper: "开发者数据",
     groupObserve: "观察",
     groupMeasure: "测量",
@@ -166,7 +181,7 @@ const TRANSLATIONS = {
     ariaSections: "Bahagian papan pemuka",
     navDashboard: "Papan pemuka",
     navHistory: "Sejarah",
-    navRules: "Peraturan pengesanan",
+    navRules: "Cara ia diukur",
     navDeveloper: "Data pembangun",
     groupObserve: "Pantau",
     groupMeasure: "Ukur",
@@ -200,7 +215,7 @@ const TRANSLATIONS = {
     ariaSections: "டாஷ்போர்டு பகுதிகள்",
     navDashboard: "டாஷ்போர்டு",
     navHistory: "வரலாறு",
-    navRules: "கண்டறிதல் விதிகள்",
+    navRules: "எப்படி அளக்கப்படுகிறது",
     navDeveloper: "டெவலப்பர் தரவு",
     groupObserve: "கவனிப்பு",
     groupMeasure: "அளவீடு",
@@ -232,13 +247,52 @@ const TRANSLATIONS = {
 
 type TranslationKey = keyof (typeof TRANSLATIONS)["en"];
 
-const USER_STEADINESS_POINTS = [
-  48, 54, 58, 47, 53, 50, 57, 45, 52, 49, 51, 46, 44, 48, 50, 52, 47, 49, 45, 46, 42, 44, 40, 43,
-  47, 42, 44, 48, 51, 53, 49,
+const DAILY_GROUP_METRICS: readonly {
+  readonly group: "keystroke" | "mouse" | "usage" | "linguistic";
+  readonly label: string;
+  readonly metric: string;
+  readonly metricLabel: string;
+  readonly unit: string;
+  readonly direction: MetricDirection;
+  readonly reference: number;
+}[] = [
+  {
+    group: "keystroke",
+    label: "Keystroke",
+    metric: "flight_time_median_ms",
+    metricLabel: "flight time",
+    unit: "ms",
+    direction: "higher_worse",
+    reference: 120,
+  },
+  {
+    group: "mouse",
+    label: "Mouse",
+    metric: "movement_speed_mean",
+    metricLabel: "movement speed",
+    unit: "px/ms",
+    direction: "lower_worse",
+    reference: 420,
+  },
+  {
+    group: "usage",
+    label: "Usage",
+    metric: "active_minutes",
+    metricLabel: "active minutes",
+    unit: "min",
+    direction: "lower_worse",
+    reference: 96,
+  },
+  {
+    group: "linguistic",
+    label: "Linguistic",
+    metric: "idea_density_per_10_words",
+    metricLabel: "idea density",
+    unit: "/10 words",
+    direction: "lower_worse",
+    reference: 5.8,
+  },
 ] as const;
-
-const DETECTION_CONFIG_REFERENCE = "api/config/detection.yaml";
-const DETECTION_ALERT_REFERENCE = "api/app/notifications/alerting.py";
 
 // Mirror of api/config/detection.yaml (frozen at the M3-rework Checkpoint 3,
 // drift-detector-v2). Keep aligned whenever that file changes.
@@ -296,28 +350,6 @@ const DETECTION_RULES = {
     ["linguistic", "semantic_coherence_global", "lower_worse", "researched"],
   ],
 } as const;
-
-const HISTORY_GRAPH_FIELDS = [
-  "quality.session_count",
-  "keystroke.flight_time_median_ms",
-  "keystroke.flight_time_iqr_ms",
-  "keystroke.hold_time_median_ms",
-  "keystroke.hold_time_iqr_ms",
-  "keystroke.typing_speed_keys_per_min",
-  "keystroke.backspace_rate_per_100_keys",
-  "keystroke.pause_rate_per_100_keys",
-  "mouse.movement_speed_mean",
-  "mouse.movement_speed_variability",
-  "mouse.path_efficiency",
-  "mouse.pause_count",
-  "mouse.pause_duration_mean_ms",
-  "mouse.click_rate_per_min",
-  "mouse.movement_count",
-  "usage.active_minutes",
-  "usage.session_count",
-  "usage.session_length_mean_minutes",
-  "usage.routine_variability",
-] as const;
 
 type MetricDirection = "higher_worse" | "lower_worse";
 
@@ -398,8 +430,6 @@ export function renderDailyFeatureMarkup(
           <h2 id="latest-vector-title">${escapeHtml(vector.date)}</h2>
         </div>
       </div>
-      ${renderVectorMetadata(vector)}
-      ${renderQuality(vector)}
       ${renderFeatureGroups(vector)}
     </section>
   `;
@@ -410,12 +440,12 @@ export function renderLiveStatsMarkup(
   language: LanguageCode = "en",
 ): string {
   return `
-    <div class="section-heading">
+    <div class="live-session-header">
       <div>
         <p class="eyebrow">${t(language, "currentSession")}</p>
-        <h2 id="live-stats-title">${t(language, "liveAggregateStats")}</h2>
+        <h2 id="live-stats-title">This session</h2>
       </div>
-      <p class="status">${getLiveStatsStatusText(stats, language)}</p>
+      <time>${formatSessionClock(stats.updatedAt)}</time>
     </div>
     ${
       stats.captureStatus === "failed"
@@ -423,16 +453,28 @@ export function renderLiveStatsMarkup(
         : ""
     }
     <div class="live-stats-grid">
-      ${renderLiveMetric("keystrokeCount", stats.keystrokeCount.toString())}
-      ${renderLiveMetric("flightTimeMedianMs", formatNullableMetricValue(stats.flightTimeMedianMs, "ms"))}
-      ${renderLiveMetric("mouseMovementCount", stats.mouseMovementCount.toString())}
-      ${renderLiveMetric("mouseSpeedMean", formatNullableMetricValue(stats.mouseSpeedMean, "px/s"))}
-      ${renderLiveMetric("mousePauseCount", stats.mousePauseCount.toString())}
-      ${renderLiveMetric("clickRatePerMin", formatMetricValue(stats.clickRatePerMin, "/min"))}
-      ${renderLiveMetric("updatedAt", formatTimestamp(stats.updatedAt))}
-      ${renderLiveMetric("captureStatus", stats.captureStatus ?? "unknown")}
+      ${renderLiveMetric("Keystrokes", stats.keystrokeCount.toLocaleString("en-US"))}
+      ${renderLiveMetric("Typing rhythm", formatNullableMetricValue(stats.flightTimeMedianMs, "ms"))}
+      ${renderLiveMetric("Mouse steadiness", formatNullableMetricValue(stats.mouseSpeedMean, "px/ms"))}
     </div>
+    <p class="live-session-status">${getLiveStatsStatusText(stats, language)}</p>
+    <p class="live-privacy-note">The words you type are never stored.</p>
   `;
+}
+
+function renderLiveWidgetPositionStyle(position: LiveWidgetPosition | undefined): string {
+  if (!position) {
+    return "";
+  }
+
+  return `style="left: ${position.left}px; top: ${position.top}px; right: auto; bottom: auto;"`;
+}
+
+function applyLiveWidgetPosition(widget: HTMLElement, position: LiveWidgetPosition): void {
+  widget.style.left = `${position.left}px`;
+  widget.style.top = `${position.top}px`;
+  widget.style.right = "auto";
+  widget.style.bottom = "auto";
 }
 
 export function renderUserDashboardMarkup(
@@ -442,33 +484,42 @@ export function renderUserDashboardMarkup(
   dashboard?: DashboardModel,
   language: LanguageCode = "en",
   historyVectors?: readonly DailyFeatureVector[],
+  dashboardRange: DashboardChartRange = "day",
+  liveWidgetPosition?: LiveWidgetPosition,
+  dashboardTimeRangeDays = DEFAULT_DASHBOARD_TIME_RANGE_DAYS,
 ): string {
   return `
     <section class="user-view" aria-labelledby="dashboard-title">
       <p class="sr-only">User view for ${escapeHtml(displayName)}</p>
-      <section class="panel live-stats user-live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
-        ${renderLiveStatsMarkup(stats, language)}
-      </section>
 
-      ${renderSteadinessSectionMarkup(vector, dashboard, historyVectors)}
+      ${renderSteadinessSectionMarkup(
+        vector,
+        dashboard,
+        historyVectors,
+        dashboardRange,
+        dashboardTimeRangeDays,
+      )}
 
-      <section class="sharing-panel">
-        <div class="circle-icon">people</div>
-        <div>
-          <h2>Caregiver sharing</h2>
-          <p>Magic-link access</p>
-          <span>Caregivers open the hosted read-only website from their emailed link.</span>
-        </div>
-        <div class="sharing-actions">
-          <button class="primary-action" type="button" data-send-caregiver-invite>Send email</button>
-          <button class="secondary-action" type="button" data-refresh-latest>Refresh</button>
-        </div>
-      </section>
-
-      <div class="dashboard-content" data-dashboard-content>
-        ${vector ? renderDailyFeatureMarkup(vector, language) : renderEmptyState(t(language, "noStoredVectorLoaded"))}
+      <div class="dashboard-lower-grid">
+        ${renderWatchStatusCard(dashboard)}
+        ${renderSharingCard(dashboard)}
       </div>
+
       ${dashboard ? "" : renderPlaceholderCalibrationMarkup()}
+      <section
+        class="live-stats user-live-stats"
+        aria-labelledby="live-stats-title"
+        data-live-stats-panel
+        data-live-widget
+        ${renderLiveWidgetPositionStyle(liveWidgetPosition)}
+      >
+        <button class="live-drag-handle" type="button" aria-label="Move live session monitor" data-live-stats-drag-handle>
+          <span aria-hidden="true">::</span>
+        </button>
+        <div data-live-stats-content>
+          ${renderLiveStatsMarkup(stats, language)}
+        </div>
+      </section>
     </section>
   `;
 }
@@ -483,9 +534,16 @@ function renderSteadinessSectionMarkup(
   vector: DailyFeatureVector | undefined,
   dashboard: DashboardModel | undefined,
   historyVectors: readonly DailyFeatureVector[] | undefined,
+  dashboardRange: DashboardChartRange,
+  dashboardTimeRangeDays: number,
 ): string {
   if (!dashboard) {
-    return renderPlaceholderSteadinessMarkup(vector, historyVectors);
+    return renderPlaceholderSteadinessMarkup(
+      vector,
+      historyVectors,
+      dashboardRange,
+      dashboardTimeRangeDays,
+    );
   }
 
   if (dashboard.calibrating) {
@@ -499,16 +557,20 @@ function renderSteadinessSectionMarkup(
       <section class="steady-panel" aria-labelledby="dashboard-title">
         <div class="steady-heading">
           <div>
-            <p class="eyebrow">Overall steadiness</p>
-            <h1 id="dashboard-title" class="status-title${statusClass}">${status ? escapeHtml(status.headline) : "No trend to show yet."}</h1>
-            ${status ? `<p>${escapeHtml(status.detail)}</p>` : ""}
-          </div>
-          <div class="updated-block">
-            <span>Last updated</span>
-            <strong>${vector ? escapeHtml(formatReadableDate(vector.date)) : "Waiting for saved data"}</strong>
+            <p class="eyebrow">Overall steadiness · last 12 weeks</p>
+            <h1 id="dashboard-title" class="status-title${statusClass}">${escapeHtml(
+              getDashboardHeadline(dashboard),
+            )}</h1>
+            <p>${escapeHtml(getDashboardDetail(dashboard, status?.detail))}</p>
           </div>
         </div>
-        ${renderSteadinessTrendMarkup(dashboard.overall_steadiness.slice(-60))}
+        ${renderDashboardScrubber(dashboardRange, vector, dashboardTimeRangeDays)}
+        ${renderDashboardSteadinessVisualization(
+          dashboardRange,
+          dashboard.overall_steadiness,
+          vector,
+          dashboardTimeRangeDays,
+        )}
         ${
           disclosure.shared && disclosure.display_name
             ? `<p class="disclosure-note">Shared with ${escapeHtml(disclosure.display_name)}, as you set up.</p>`
@@ -530,11 +592,244 @@ function getStatusTitleClass(dashboard: DashboardModel): string {
   return isWatchStatus ? " status-title-watch" : " status-title-steady";
 }
 
+function getDashboardHeadline(dashboard: DashboardModel): string {
+  if (dashboard.tier === "tier_1" || dashboard.groups.some((group) => group.drifting)) {
+    return "Your rhythm has held steady — with one gentle change we're watching.";
+  }
+
+  return dashboard.status?.headline ?? "Your rhythm has held steady.";
+}
+
+function getDashboardDetail(dashboard: DashboardModel, fallback: string | undefined): string {
+  if (dashboard.tier === "tier_1" || dashboard.groups.some((group) => group.drifting)) {
+    return "Eleven weeks inside your normal range, and a small shift in writing flow over the last two.";
+  }
+
+  return fallback ?? "Your patterns are sitting close to your own usual range.";
+}
+
+function renderDashboardScrubber(
+  activeRange: DashboardChartRange,
+  vector: DailyFeatureVector | undefined,
+  timeRangeDays: number,
+): string {
+  const dailyGroupCount = countPresentDailyGroups(vector);
+  const clampedTimeRangeDays = getClampedDashboardTimeRangeDays(timeRangeDays);
+  const summary =
+    activeRange === "day"
+      ? `today · ${dailyGroupCount} signals`
+      : formatDashboardTimeRangeSummary(clampedTimeRangeDays);
+  const options: readonly { range: DashboardChartRange; label: string }[] = [
+    { range: "day", label: "Day" },
+    { range: "week", label: "Week" },
+    { range: "month", label: "Month" },
+  ];
+
+  return `
+    <div class="dashboard-scrubber" aria-label="Dashboard range">
+      ${options
+        .map(
+          (option) => `
+            <button
+              class="${option.range === activeRange ? "dashboard-scrubber-active" : ""}"
+              type="button"
+              aria-pressed="${option.range === activeRange}"
+              data-dashboard-range="${option.range}"
+            >${escapeHtml(option.label)}</button>
+          `,
+        )
+        .join("")}
+      <span>${escapeHtml(summary)}</span>
+      ${
+        activeRange === "day"
+          ? `<button class="dashboard-refresh-button" type="button" data-refresh-latest>Refresh</button>`
+          : `<label class="dashboard-range-slider">
+              <span>time range</span>
+              <input
+                type="range"
+                min="${MIN_DASHBOARD_TIME_RANGE_DAYS}"
+                max="${MAX_DASHBOARD_TIME_RANGE_DAYS}"
+                step="7"
+                value="${clampedTimeRangeDays}"
+                aria-label="Adjust dashboard time range"
+                data-dashboard-time-range
+              />
+            </label>`
+      }
+    </div>
+  `;
+}
+
+function renderDashboardSteadinessVisualization(
+  range: DashboardChartRange,
+  points: readonly SteadinessPoint[],
+  vector: DailyFeatureVector | undefined,
+  timeRangeDays: number,
+): string {
+  if (range === "day") {
+    return renderDailySteadinessBarChart(vector);
+  }
+
+  const trendPoints = windowDashboardSteadinessPoints(points, timeRangeDays);
+  return `${renderSteadinessTrendMarkup(trendPoints, points)}${renderDashboardLegend()}`;
+}
+
+function renderDailySteadinessBarChart(vector: DailyFeatureVector | undefined): string {
+  const metrics = buildDailyMetricBars(vector);
+  const width = 720;
+  const height = 278;
+  const chartTop = 48;
+  const chartBottom = 218;
+  const chartLeft = 82;
+  const chartRight = 638;
+  const barWidth = 66;
+  const minScore = 0;
+  const maxScore = 100;
+  const yForScore = (score: number): number =>
+    round2(chartBottom - ((score - minScore) / (maxScore - minScore)) * (chartBottom - chartTop));
+  const xForIndex = (index: number): number =>
+    round2(chartLeft + ((chartRight - chartLeft) * index) / Math.max(1, metrics.length - 1));
+
+  return `
+    <figure class="daily-steadiness-chart">
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Today by daily aggregate feature group">
+        <rect class="daily-normal-band" x="24" y="46" width="672" height="64"></rect>
+        <text class="daily-normal-label" x="32" y="60">normal range</text>
+        ${metrics
+          .map((metric, index) => {
+            const x = xForIndex(index);
+            const y = yForScore(metric.score);
+            const barHeight = chartBottom - y;
+            return `
+              <g class="daily-session daily-session-${metric.hasValue ? "normal" : "missing"}">
+                <text class="daily-score-label" x="${x}" y="${y - 8}" text-anchor="middle">${escapeHtml(metric.displayValue)}</text>
+                <rect class="daily-score-bar" x="${round2(x - barWidth / 2)}" y="${y}" width="${barWidth}" height="${barHeight}" rx="5"></rect>
+                <text class="daily-time-label" x="${x}" y="${chartBottom + 18}" text-anchor="middle">${escapeHtml(metric.label)}</text>
+                <text class="daily-activity-label" x="${x}" y="${chartBottom + 32}" text-anchor="middle">${escapeHtml(metric.metricLabel)}</text>
+                <text class="daily-direction-label" x="${x}" y="${chartBottom + 45}" text-anchor="middle">${escapeHtml(metric.directionLabel)}</text>
+              </g>
+            `;
+          })
+          .join("")}
+        <line class="daily-chart-baseline" x1="0" y1="${chartBottom + 48}" x2="${width}" y2="${chartBottom + 48}"></line>
+      </svg>
+      ${renderDashboardLegend()}
+    </figure>
+  `;
+}
+
+function countPresentDailyGroups(vector: DailyFeatureVector | undefined): number {
+  if (!vector) {
+    return DAILY_GROUP_METRICS.length;
+  }
+
+  return DAILY_GROUP_METRICS.filter((metric) => vector.feature_groups[metric.group]).length;
+}
+
+function buildDailyMetricBars(vector: DailyFeatureVector | undefined): Array<{
+  label: string;
+  metricLabel: string;
+  directionLabel: string;
+  displayValue: string;
+  score: number;
+  hasValue: boolean;
+}> {
+  return DAILY_GROUP_METRICS.map((metric) => {
+    const value = vector ? getFeatureNumber(vector, metric.group, metric.metric) : null;
+    const hasValue = value !== null;
+    return {
+      label: metric.label,
+      metricLabel: metric.metricLabel,
+      directionLabel: formatMetricDirection(metric.direction),
+      displayValue: hasValue ? formatMetricBarValue(value, metric.unit) : "no data",
+      score: hasValue ? scoreDailyMetricValue(value, metric.direction, metric.reference) : 8,
+      hasValue,
+    };
+  });
+}
+
+function scoreDailyMetricValue(
+  value: number,
+  direction: MetricDirection,
+  reference: number,
+): number {
+  if (reference <= 0) {
+    return 50;
+  }
+
+  const ratio =
+    direction === "higher_worse" ? reference / Math.max(value, 0.001) : value / reference;
+  return Math.round(clamp(ratio * 90, 8, 96));
+}
+
+function formatMetricBarValue(value: number, unit: string): string {
+  const formatted = value >= 100 ? Math.round(value).toString() : formatRawNumber(value);
+  return unit ? `${formatted} ${unit}` : formatted;
+}
+
+function formatMetricDirection(direction: MetricDirection): string {
+  return direction === "higher_worse" ? "higher worse" : "lower worse";
+}
+
+function renderDashboardLegend(): string {
+  return `
+    <div class="dashboard-chart-legend" aria-label="Chart legend">
+      <span><i class="legend-line"></i>steadiness</span>
+      <span><i class="legend-band"></i>your normal range</span>
+      <span><i class="legend-recent"></i>recent change</span>
+      <span><i class="legend-projected"></i>projected trend</span>
+    </div>
+  `;
+}
+
+function getClampedDashboardTimeRangeDays(days: number): number {
+  if (!Number.isFinite(days)) {
+    return DEFAULT_DASHBOARD_TIME_RANGE_DAYS;
+  }
+
+  const rounded = Math.round(days / 7) * 7;
+  return clamp(rounded, MIN_DASHBOARD_TIME_RANGE_DAYS, MAX_DASHBOARD_TIME_RANGE_DAYS);
+}
+
+function formatDashboardTimeRangeSummary(days: number): string {
+  if (days === DEFAULT_DASHBOARD_TIME_RANGE_DAYS) {
+    return "all 12 weeks";
+  }
+
+  if (days % 30 === 0) {
+    return `last ${days / 30} months`;
+  }
+
+  if (days % 7 === 0) {
+    return `last ${days / 7} weeks`;
+  }
+
+  return `last ${days} days`;
+}
+
+function windowDashboardSteadinessPoints(
+  points: readonly SteadinessPoint[],
+  timeRangeDays: number,
+): SteadinessPoint[] {
+  const lastPoint = points.at(-1);
+  if (!lastPoint) {
+    return [];
+  }
+
+  const cutoff =
+    Date.parse(`${lastPoint.date}T00:00:00Z`) -
+    getClampedDashboardTimeRangeDays(timeRangeDays) * 86_400_000;
+  return points.filter((point) => Date.parse(`${point.date}T00:00:00Z`) >= cutoff);
+}
+
 function renderDomainCardGridMarkup(
   groups: readonly DashboardGroup[],
   historyVectors: readonly DailyFeatureVector[] | undefined,
 ): string {
-  const summaries = summarizeDomainCards(groups, historyVectors ?? []);
+  const summaries = summarizeDomainCards(
+    groups.filter((group) => group.key !== "usage"),
+    historyVectors ?? [],
+  );
 
   return `
       <section class="steadiness-domain-grid" aria-label="Key pattern signals">
@@ -547,6 +842,8 @@ function renderDomainCardGridMarkup(
 function renderPlaceholderSteadinessMarkup(
   vector: DailyFeatureVector | undefined,
   historyVectors: readonly DailyFeatureVector[] | undefined,
+  dashboardRange: DashboardChartRange,
+  dashboardTimeRangeDays: number,
 ): string {
   const placeholderGroups: DashboardGroup[] = [
     { key: "keystroke", label: "Typing rhythm", drifting: false },
@@ -558,16 +855,18 @@ function renderPlaceholderSteadinessMarkup(
       <section class="steady-panel" aria-labelledby="dashboard-title">
         <div class="steady-heading">
           <div>
-            <p class="eyebrow">Overall steadiness</p>
-            <h1 id="dashboard-title">Within usual range</h1>
-            <p>Your patterns look steady compared to your own baseline.</p>
-          </div>
-          <div class="updated-block">
-            <span>Last updated</span>
-            <strong>${vector ? escapeHtml(formatReadableDate(vector.date)) : "Waiting for saved data"}</strong>
+            <p class="eyebrow">Overall steadiness · last 12 weeks</p>
+            <h1 id="dashboard-title">Your rhythm has held steady.</h1>
+            <p>Most signals are inside your normal range. A richer trend will appear as daily summaries arrive.</p>
           </div>
         </div>
-        ${renderSteadinessChart(USER_STEADINESS_POINTS, "Composite steadiness over the last 60 days", ["Worth checking", "Usual range", "No concern"])}
+        ${renderDashboardScrubber(dashboardRange, vector, dashboardTimeRangeDays)}
+        ${renderDashboardSteadinessVisualization(
+          dashboardRange,
+          buildPlaceholderSteadinessPoints(),
+          vector,
+          dashboardTimeRangeDays,
+        )}
       </section>
 
       ${renderDomainCardGridMarkup(placeholderGroups, historyVectors)}
@@ -597,6 +896,8 @@ export function renderAppShellForTest(overrides: Partial<DashboardState> = {}): 
     currentView: "dashboard",
     theme: "dark",
     historyRange: "all",
+    dashboardRange: "day",
+    dashboardTimeRangeDays: DEFAULT_DASHBOARD_TIME_RANGE_DAYS,
     language: "en",
     liveStats: EMPTY_LIVE_STATS,
     operationStatus: "Waiting for API data",
@@ -620,12 +921,12 @@ export function renderApp(root: HTMLElement): void {
     .getStatus()
     .then((decision) => {
       if (decision.status === "granted") {
-        renderDashboard(root);
+        renderDashboard(root, decision);
       } else {
         mountConsentGate(
           root,
           consentBridge,
-          () => renderDashboard(root),
+          (grantedDecision) => renderDashboard(root, grantedDecision),
           decision.status === "declined",
         );
       }
@@ -633,6 +934,13 @@ export function renderApp(root: HTMLElement): void {
     .catch(() => {
       renderDashboard(root);
     });
+}
+
+function getConsentDisplayName(decision: {
+  setup_profile?: { display_name?: string };
+}): string | undefined {
+  const displayName = decision.setup_profile?.display_name?.trim();
+  return displayName || undefined;
 }
 
 function getConsentBridge(): ConsentBridge | undefined {
@@ -643,13 +951,19 @@ function getConsentBridge(): ConsentBridge | undefined {
   return window.cognitiveFingerprint?.consent;
 }
 
-export function renderDashboard(root: HTMLElement): void {
+export function renderDashboard(
+  root: HTMLElement,
+  initialDecision?: { setup_profile?: ConsentSetupProfile },
+): void {
   const state: DashboardState = {
-    displayName: getProfileDisplayName(),
+    displayName: getConsentDisplayName(initialDecision ?? {}) ?? getProfileDisplayName(),
+    ...(initialDecision?.setup_profile ? { setupProfile: initialDecision.setup_profile } : {}),
     currentView: "dashboard",
     theme: getStoredTheme(),
     language: getStoredLanguage(),
     historyRange: "all",
+    dashboardRange: "day",
+    dashboardTimeRangeDays: DEFAULT_DASHBOARD_TIME_RANGE_DAYS,
     liveStats: EMPTY_LIVE_STATS,
     operationStatus: "Waiting for API data",
   };
@@ -676,7 +990,7 @@ function renderHeroStatus(
 ): string {
   return `
     <span>${getLiveStatsStatusText(stats)}</span>
-    <strong>${vector ? "Vector loaded" : "No vector yet"}</strong>
+    <strong>${vector ? "Today's summary is saved" : "No summary saved yet"}</strong>
   `;
 }
 
@@ -685,10 +999,18 @@ function renderShell(state: DashboardState): string {
     <main class="app-frame">
       <aside class="app-sidebar" aria-label="${t(state.language, "ariaSections")}">
         <div class="sidebar-brand">
-          <p class="eyebrow">${t(state.language, "appName")}</p>
+          <img class="brand-mark sidebar-logo" src="${logoUrl}" alt="" />
           <strong>${t(state.language, "aggregateViewer")}</strong>
         </div>
         ${renderSidebarNav(state.currentView, state.language)}
+        ${renderSidebarWeekNote(state)}
+        <div class="sidebar-profile">
+          <span>${escapeHtml(displayInitial(state.displayName))}</span>
+          <div>
+            <strong>${escapeHtml(displayProfileName(state.displayName))}</strong>
+            <small>this device</small>
+          </div>
+        </div>
       </aside>
 
       <section class="app-main app-main-${state.currentView}">
@@ -723,46 +1045,70 @@ function renderShell(state: DashboardState): string {
         </header>
 
         ${renderActiveView(state)}
-
-        ${renderToolbar(state)}
       </section>
     </main>
   `;
 }
 
-function renderToolbar(state: DashboardState): string {
+function renderSidebarWeekNote(state: DashboardState): string {
+  const note = getSidebarWeekNote(state);
   return `
-    <section class="toolbar" aria-label="${t(state.language, "dailyFeatureControls")}">
-      ${
-        state.currentView === "developer"
-          ? '<button class="primary-action" type="button" data-flush-now>Flush now</button>'
-          : ""
-      }
-      <button class="secondary-action" type="button" data-refresh-latest>${t(state.language, "refreshSavedData")}</button>
-      <p class="operation-status" data-operation-status>${escapeHtml(state.operationStatus)}</p>
-    </section>
+        <div class="sidebar-week-note">
+          <strong>${escapeHtml(note.title)}</strong>
+          <span>${escapeHtml(note.detail)}</span>
+        </div>
   `;
 }
 
+function getSidebarWeekNote(state: DashboardState): { title: string; detail: string } {
+  const dashboard = state.dashboard;
+  const caregiverName =
+    dashboard?.caregiver_disclosure.shared && dashboard.caregiver_disclosure.display_name
+      ? dashboard.caregiver_disclosure.display_name
+      : undefined;
+  const summaryAudience = caregiverName ? `you and ${caregiverName}` : "you";
+
+  if (!dashboard) {
+    return {
+      title: "Waiting for saved data",
+      detail: "This weekly note updates after the latest saved summary is loaded.",
+    };
+  }
+
+  if (dashboard.calibrating) {
+    const total = dashboard.baseline_usable_days;
+    const day = Math.min(dashboard.usable_day_count, total);
+    return {
+      title: "Still learning your rhythm",
+      detail: `${day} of ${total} usable baseline days are complete.`,
+    };
+  }
+
+  if (dashboard.tier === "tier_1" || dashboard.groups.some((group) => group.drifting)) {
+    const signal =
+      dashboard.groups.find((group) => group.drifting)?.label.toLowerCase() ?? "one signal";
+    return {
+      title: "One gentle change",
+      detail: `Your ${signal} is being watched calmly. The weekly summary is for ${summaryAudience}.`,
+    };
+  }
+
+  return {
+    title: "This week looked steady",
+    detail: `Your weekly summary is ready for ${summaryAudience}.`,
+  };
+}
+
 function renderSidebarNav(activeView: ViewMode, language: LanguageCode): string {
-  let lastGroup: TranslationKey | "" = "";
-  const visibleItems =
-    activeView === "dashboard"
-      ? NAV_ITEMS.filter((item) => item.groupKey !== "groupInspect")
-      : NAV_ITEMS;
+  const visibleItems = activeView === "dashboard" ? NAV_ITEMS : NAV_ITEMS;
 
   return `
     <nav class="sidebar-nav">
       ${visibleItems
         .map((item) => {
-          const groupLabel =
-            item.groupKey === lastGroup
-              ? ""
-              : `<p class="sidebar-group">${t(language, item.groupKey)}</p>`;
-          lastGroup = item.groupKey;
           return `
-          ${groupLabel}
           <button class="sidebar-item ${activeView === item.view ? "sidebar-item-active" : ""}" type="button" data-view="${item.view}">
+            <span class="sidebar-dot"></span>
             ${t(language, item.labelKey)}
           </button>
         `;
@@ -774,7 +1120,12 @@ function renderSidebarNav(activeView: ViewMode, language: LanguageCode): string 
 
 function renderActiveView(state: DashboardState): string {
   if (state.currentView === "history") {
-    return renderHistoryView(state.dashboard, state.historyRange, state.historyVectors);
+    return renderHistoryView(
+      state.liveStats,
+      state.language,
+      state.operationStatus,
+      state.latestVector,
+    );
   }
 
   if (state.currentView === "rules") {
@@ -792,24 +1143,101 @@ function renderActiveView(state: DashboardState): string {
     state.dashboard,
     state.language,
     state.historyVectors,
+    state.dashboardRange,
+    state.liveWidgetPosition,
+    state.dashboardTimeRangeDays,
   );
 }
 
 function renderDeveloperView(state: DashboardState): string {
+  const caregiver = getSettingsCaregiverSummary(state);
   return `
     <section class="developer-layout">
-      <section class="panel live-stats" aria-labelledby="live-stats-title" data-live-stats-panel>
-        ${renderLiveStatsMarkup(state.liveStats, state.language)}
+      <section class="panel settings-note settings-card" aria-label="User settings">
+        <div>
+          <p class="eyebrow">Settings</p>
+          <h2>User</h2>
+          <p class="panel-note">
+            Manage the profile for this device, move your setup to another device, or reset the
+            app so it starts again from consent.
+          </p>
+        </div>
+        <dl class="settings-facts">
+          <div>
+            <dt>Username</dt>
+            <dd>${escapeHtml(displayProfileName(state.displayName))}</dd>
+          </div>
+          <div>
+            <dt>Device</dt>
+            <dd>This Windows device</dd>
+          </div>
+        </dl>
+        <div class="settings-actions">
+          <button class="secondary-action" type="button" data-settings-export>Export setup</button>
+          <button class="secondary-action" type="button" data-settings-import>Import setup</button>
+          <button class="danger-action" type="button" data-reset-application>Reset application</button>
+        </div>
+        <p class="settings-warning">
+          Reset clears local summaries, this device identity, and the consent choice saved on this
+          computer. The next start will show the consent page again.
+        </p>
       </section>
-      <div class="dashboard-content" data-dashboard-content>
-        ${
-          state.latestVector
-            ? renderDailyFeatureMarkup(state.latestVector, state.language)
-            : renderEmptyState(t(state.language, "noStoredVectorLoaded"))
-        }
-      </div>
+      <section class="panel settings-note settings-card" aria-label="Caregiver settings">
+        <div>
+          <p class="eyebrow">Settings</p>
+          <h2>Caregivers</h2>
+          <p class="panel-note">
+            Invite or resend access for the caregiver saved during consent. They only see the same
+            calm dashboard summary.
+          </p>
+        </div>
+        <dl class="settings-facts">
+          <div>
+            <dt>Current access</dt>
+            <dd>${escapeHtml(caregiver.name)}</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>${escapeHtml(caregiver.email)}</dd>
+          </div>
+        </dl>
+        <div class="settings-invite-fields" aria-label="Invite caregiver">
+          <label>
+            <span>Caregiver name</span>
+            <input data-caregiver-name type="text" placeholder="Family member" />
+          </label>
+          <label>
+            <span>Caregiver email</span>
+            <input data-caregiver-email type="email" placeholder="name@example.com" />
+          </label>
+        </div>
+        <div class="settings-actions">
+          <button class="primary-action" type="button" data-send-caregiver-invite>
+            ${caregiver.hasStoredInvite ? "Resend invite" : "Send invite"}
+          </button>
+          <button class="secondary-action" type="button" data-refresh-latest>Refresh dashboard</button>
+        </div>
+      </section>
     </section>
   `;
+}
+
+function getSettingsCaregiverSummary(state: DashboardState): {
+  name: string;
+  email: string;
+  hasStoredInvite: boolean;
+} {
+  const setupCaregiver = state.setupProfile?.caregiver;
+  const sharedName = state.dashboard?.caregiver_disclosure.shared
+    ? state.dashboard.caregiver_disclosure.display_name
+    : undefined;
+  const name = setupCaregiver?.display_name ?? sharedName ?? "No caregiver invited yet";
+  const email = setupCaregiver?.email ?? "Add a caregiver during consent, then resend here.";
+  return {
+    name,
+    email,
+    hasStoredInvite: Boolean(setupCaregiver),
+  };
 }
 
 function bindControls(root: HTMLElement, state: DashboardState, render: () => void): void {
@@ -833,8 +1261,16 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   const caregiverInviteButton = root.querySelector<HTMLButtonElement>(
     "[data-send-caregiver-invite]",
   );
+  const caregiverNameInput = root.querySelector<HTMLInputElement>("[data-caregiver-name]");
+  const caregiverEmailInput = root.querySelector<HTMLInputElement>("[data-caregiver-email]");
+  const resetApplicationButton = root.querySelector<HTMLButtonElement>("[data-reset-application]");
+  const exportButton = root.querySelector<HTMLButtonElement>("[data-settings-export]");
+  const importButton = root.querySelector<HTMLButtonElement>("[data-settings-import]");
   const themeButton = root.querySelector<HTMLButtonElement>("[data-theme-toggle]");
   const languageSelect = root.querySelector<HTMLSelectElement>("[data-language-select]");
+  const dashboardTimeRangeInput = root.querySelector<HTMLInputElement>(
+    "[data-dashboard-time-range]",
+  );
 
   languageSelect?.addEventListener("change", () => {
     if (!isLanguageCode(languageSelect.value)) {
@@ -858,6 +1294,8 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
       try {
         await bridge?.flushNow();
         await loadLatestVector(state, render);
+        await loadDashboard(state, render);
+        await loadHistoryVectors(state, render);
       } catch (error) {
         state.operationStatus = formatOperationError("Save unavailable", error);
         render();
@@ -878,15 +1316,59 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
       state.operationStatus = "Sending caregiver email";
       render();
       try {
-        const invite = await consentBridge?.sendCaregiverInvite();
-        state.operationStatus = invite?.accepted
-          ? "Caregiver magic-link email sent"
-          : (invite?.error ?? "Caregiver email unavailable");
+        const typedEmail = caregiverEmailInput?.value.trim();
+        if (typedEmail) {
+          const invite = await bridge?.inviteCaregiver?.({
+            caregiver_email: typedEmail,
+            display_name: caregiverNameInput?.value.trim() || state.displayName,
+          });
+          state.operationStatus = invite?.accepted
+            ? "Caregiver magic-link email sent"
+            : "Caregiver email unavailable";
+        } else {
+          const invite = await consentBridge?.sendCaregiverInvite();
+          state.operationStatus = invite?.accepted
+            ? "Caregiver magic-link email sent"
+            : (invite?.error ?? "Caregiver email unavailable");
+        }
       } catch (error) {
         state.operationStatus = formatOperationError("Caregiver email failed", error);
       }
       render();
     })();
+  });
+
+  resetApplicationButton?.addEventListener("click", () => {
+    const confirmed = window.confirm(
+      "Reset Cognitive Fingerprint on this device? This clears local summaries, this device identity, and saved consent. The consent page will show again next time.",
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    void (async () => {
+      state.operationStatus = "Resetting application";
+      render();
+      try {
+        await consentBridge?.resetApplication();
+        window.localStorage.removeItem("cognitive-fingerprint-theme");
+        window.localStorage.removeItem("cognitive-fingerprint-language");
+        renderApp(root);
+      } catch (error) {
+        state.operationStatus = formatOperationError("Reset unavailable", error);
+        render();
+      }
+    })();
+  });
+
+  exportButton?.addEventListener("click", () => {
+    state.operationStatus = "Export setup is not available in this build yet";
+    render();
+  });
+
+  importButton?.addEventListener("click", () => {
+    state.operationStatus = "Import setup is not available in this build yet";
+    render();
   });
 
   for (const button of root.querySelectorAll<HTMLButtonElement>("[data-range]")) {
@@ -898,6 +1380,25 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
       }
     });
   }
+
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-dashboard-range]")) {
+    button.addEventListener("click", () => {
+      const range = button.dataset.dashboardRange;
+      if (isDashboardChartRange(range)) {
+        state.dashboardRange = range;
+        render();
+      }
+    });
+  }
+
+  dashboardTimeRangeInput?.addEventListener("change", () => {
+    state.dashboardTimeRangeDays = getClampedDashboardTimeRangeDays(
+      Number(dashboardTimeRangeInput.value),
+    );
+    render();
+  });
+
+  bindLiveStatsDrag(root, state);
 }
 
 function updateDynamicPanels(root: HTMLElement, state: DashboardState): void {
@@ -906,10 +1407,106 @@ function updateDynamicPanels(root: HTMLElement, state: DashboardState): void {
     heroStatus.innerHTML = renderHeroStatus(state.latestVector, state.liveStats);
   }
 
-  const liveStatsPanel = root.querySelector<HTMLElement>("[data-live-stats-panel]");
-  if (liveStatsPanel) {
-    liveStatsPanel.innerHTML = renderLiveStatsMarkup(state.liveStats, state.language);
+  for (const liveStatsContent of root.querySelectorAll<HTMLElement>("[data-live-stats-content]")) {
+    liveStatsContent.innerHTML = renderLiveStatsMarkup(state.liveStats, state.language);
   }
+}
+
+function bindLiveStatsDrag(root: HTMLElement, state: DashboardState): void {
+  const widget = root.querySelector<HTMLElement>("[data-live-widget]");
+  const handle = root.querySelector<HTMLElement>("[data-live-stats-drag-handle]");
+  if (!widget || !handle) {
+    return;
+  }
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (window.getComputedStyle(widget).position !== "fixed") {
+      return;
+    }
+
+    event.preventDefault();
+    const widgetRect = widget.getBoundingClientRect();
+    const shiftX = event.clientX - widgetRect.left;
+    const shiftY = event.clientY - widgetRect.top;
+
+    handle.setPointerCapture(event.pointerId);
+
+    const onPointerMove = (moveEvent: PointerEvent): void => {
+      const currentRect = widget.getBoundingClientRect();
+      const bounds =
+        root.querySelector<HTMLElement>(".app-main-dashboard")?.getBoundingClientRect() ??
+        document.documentElement.getBoundingClientRect();
+      const minLeft = Math.max(8, bounds.left + 8);
+      const minTop = Math.max(8, bounds.top + 8);
+      const maxLeft = Math.max(
+        minLeft,
+        Math.min(window.innerWidth, bounds.right) - currentRect.width - 8,
+      );
+      const maxTop = Math.max(
+        minTop,
+        Math.min(window.innerHeight, bounds.bottom) - currentRect.height - 8,
+      );
+
+      state.liveWidgetPosition = {
+        left: clamp(moveEvent.clientX - shiftX, minLeft, maxLeft),
+        top: clamp(moveEvent.clientY - shiftY, minTop, maxTop),
+      };
+      applyLiveWidgetPosition(widget, state.liveWidgetPosition);
+    };
+
+    const onPointerUp = (): void => {
+      handle.removeEventListener("pointermove", onPointerMove);
+      handle.removeEventListener("pointerup", onPointerUp);
+      handle.removeEventListener("pointercancel", onPointerUp);
+      if (handle.hasPointerCapture(event.pointerId)) {
+        handle.releasePointerCapture(event.pointerId);
+      }
+    };
+
+    handle.addEventListener("pointermove", onPointerMove);
+    handle.addEventListener("pointerup", onPointerUp);
+    handle.addEventListener("pointercancel", onPointerUp);
+  });
+}
+
+function renderWatchStatusCard(dashboard: DashboardModel | undefined): string {
+  const driftingGroup = dashboard?.groups.find((group) => group.drifting);
+  const person = dashboard?.caregiver_disclosure.display_name ?? "Sarah";
+  const signal = driftingGroup?.label.toLowerCase() ?? "writing flow";
+  return `
+    <section class="watch-card" aria-labelledby="watch-card-title">
+      <div class="watch-icon">C</div>
+      <div>
+        <h2 id="watch-card-title">We're keeping an eye on it</h2>
+        <p>
+          One pattern — your ${escapeHtml(signal)} — has drifted gently from your normal
+          for about two weeks. This isn't a diagnosis; stress, sleep, or a busy fortnight
+          can do the same. We'll only reach out if it keeps going.
+        </p>
+        <small>tier 1 · soft watch · ${escapeHtml(person)} can see this too</small>
+      </div>
+    </section>
+  `;
+}
+
+function renderSharingCard(dashboard: DashboardModel | undefined): string {
+  const disclosure = dashboard?.caregiver_disclosure;
+  const name = disclosure?.shared && disclosure.display_name ? disclosure.display_name : "Sarah";
+  return `
+    <section class="sharing-panel">
+      <div class="circle-icon">S</div>
+      <div>
+        <p class="eyebrow">Who can see this</p>
+        <h2>${escapeHtml(name)}</h2>
+        <span>Added 6 weeks ago</span>
+        <p>You both get a short email summary each week. You can remove access anytime.</p>
+      </div>
+      <div class="sharing-actions">
+        <button class="secondary-action" type="button" data-send-caregiver-invite>Manage access</button>
+        <button class="secondary-action" type="button" data-refresh-latest>Refresh</button>
+      </div>
+    </section>
+  `;
 }
 
 async function loadLatestVector(state: DashboardState, render: () => void): Promise<void> {
@@ -967,24 +1564,12 @@ async function loadDashboard(state: DashboardState, render: () => void): Promise
   render();
 }
 
-function renderVectorMetadata(vector: DailyFeatureVector): string {
-  return renderKeyValueTable("Vector metadata", [
-    ["user_id", vector.user_id],
-    ["device_id", vector.device_id],
-    ["date", vector.date],
-    ["schema_version", vector.schema_version],
-  ]);
-}
-
-function renderQuality(vector: DailyFeatureVector): string {
-  return renderKeyValueTable(
-    "Quality",
-    Object.entries(vector.quality).map(([key, value]) => [key, String(value)]),
-  );
-}
-
 function renderFeatureGroups(vector: DailyFeatureVector): string {
-  const groups = Object.entries(vector.feature_groups);
+  const groupOrder = ["keystroke", "mouse", "usage", "linguistic"] as const;
+  const groups = groupOrder.flatMap((groupName) => {
+    const values = vector.feature_groups[groupName];
+    return values ? [[groupName, values] as const] : [];
+  });
   if (groups.length === 0) {
     return renderEmptyState("No feature groups returned");
   }
@@ -994,7 +1579,7 @@ function renderFeatureGroups(vector: DailyFeatureVector): string {
       ${groups
         .map(
           ([groupName, values]) => `
-            <article class="raw-card">
+            <article class="raw-card raw-signal-card">
               <h3>${escapeHtml(groupName)}</h3>
               ${renderRawRows(values)}
             </article>
@@ -1027,162 +1612,141 @@ function renderRawRows(values: Record<string, number>): string {
   `;
 }
 
-function renderKeyValueTable(title: string, rows: Array<[string, string]>): string {
-  return `
-    <article class="raw-card raw-card-wide">
-      <h3>${escapeHtml(title)}</h3>
-      <dl class="raw-list">
-        ${rows
-          .map(
-            ([key, value]) => `
-              <div class="raw-row">
-                <dt>${escapeHtml(key)}</dt>
-                <dd>${escapeHtml(value)}</dd>
-              </div>
-            `,
-          )
-          .join("")}
-      </dl>
-    </article>
-  `;
-}
-
 export function renderDetectionRulesView(): string {
   return `
-    <section class="rules-layout" aria-labelledby="detection-rules-title">
-      <section class="panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">Detection engine</p>
-            <h2 id="detection-rules-title">Benchmark and alert rules</h2>
-          </div>
-          <p class="panel-note">${DETECTION_CONFIG_REFERENCE}</p>
+    <section class="rules-layout measurement-layout" aria-labelledby="measurement-title">
+      <section class="panel measurement-hero-panel">
+        <div class="measurement-hero-copy">
+          <p class="eyebrow">How it is measured</p>
+          <h1 id="measurement-title">We compare today with your own usual rhythm.</h1>
+          <p>
+            The app does not score you against other people. It learns a private baseline from
+            usable days, then checks whether today's aggregate patterns are gently outside that
+            usual range.
+          </p>
         </div>
-        <div class="rules-summary-grid">
-          ${renderRuleCard("Baseline", [
-            ["baseline_usable_days", DETECTION_RULES.baseline.baselineUsableDays],
-            ["sd_floor", DETECTION_RULES.baseline.sdFloor],
-            ["covariance_shrinkage", DETECTION_RULES.baseline.covarianceShrinkage],
-          ])}
-          ${renderRuleCard("CUSUM thresholds", [
-            ["allowance_k", DETECTION_RULES.cusum.allowanceK],
-            ["h_feature", DETECTION_RULES.cusum.featureThreshold],
-            ["h_composite", DETECTION_RULES.cusum.compositeThreshold],
-          ])}
-          ${renderRuleCard("Tier escalation", [
-            ["group_alarm_min_metrics", DETECTION_RULES.tiers.groupAlarmMinMetrics],
-            ["tier1_sustain_days", DETECTION_RULES.tiers.tier1SustainDays],
-            ["tier2_min_groups", DETECTION_RULES.tiers.tier2MinGroups],
-            ["tier2_sustain_days", DETECTION_RULES.tiers.tier2SustainDays],
-          ])}
-          ${renderRuleCard("Recovery reset", [
-            ["recovery_band", DETECTION_RULES.recovery.recoveryBand],
-            ["recovery_days", DETECTION_RULES.recovery.recoveryDays],
-          ])}
+        <div class="measurement-summary-card" aria-label="Measurement summary">
+          <span>Today's signals</span>
+          <strong>typing + mouse + usage + writing</strong>
+          <p>Only anonymous numbers are used. Typed words, key sequences, and mouse coordinates are never stored.</p>
         </div>
       </section>
 
       <section class="panel">
-        <div class="section-heading">
+        <div class="section-heading measurement-section-heading">
           <div>
-            <p class="eyebrow">Alert gate</p>
-            <h2>When an alert can be scheduled</h2>
+            <p class="eyebrow">The calculation</p>
+            <h2>From daily activity to the steadiness line</h2>
           </div>
-          <p class="panel-note">${DETECTION_ALERT_REFERENCE}</p>
         </div>
-        <div class="alert-rule-flow">
-          ${renderFlowStep("1", "Daily vector is usable and compared with the user's own baseline.")}
-          ${renderFlowStep("2", "Composite CUSUM and per-feature CUSUM levels cross configured thresholds.")}
-          ${renderFlowStep("3", "Tier 2 requires all three eligible groups (keystroke, mouse, linguistic) to drift together for three days; usage alone never confirms it.")}
-          ${renderFlowStep("4", "Caregiver alert is scheduled only for Tier 2 with caregiver mapping and consent.")}
+        <div class="measurement-flow">
+          ${renderMeasurementStep(
+            "01",
+            "Learn your baseline",
+            `After about ${DETECTION_RULES.baseline.baselineUsableDays} usable days, the app has a personal reference range for each signal.`,
+          )}
+          ${renderMeasurementStep(
+            "02",
+            "Compare today to usual",
+            "Each daily number is converted into a distance-from-usual value. Near zero means close to your normal pattern.",
+          )}
+          ${renderMeasurementStep(
+            "03",
+            "Point changes the same way",
+            "Some signals are higher-when-unusual, others are lower-when-unusual. The app flips the direction so a bigger value always means further from usual.",
+          )}
+          ${renderMeasurementStep(
+            "04",
+            "Pool the usable signals",
+            "Extreme one-off values are softened, missing or low-use days are skipped, and the eligible signals are averaged together.",
+          )}
+          ${renderMeasurementStep(
+            "05",
+            "Account for usage",
+            "When configured, broad changes in computer use are separated from typing, mouse, and writing rhythm so a quiet day is not treated as decline.",
+          )}
+          ${renderMeasurementStep(
+            "06",
+            "Look for persistence",
+            "The dashboard watches for a sustained pattern over days. A temporary dip that recovers is shown calmly and is not flagged.",
+          )}
         </div>
       </section>
 
       <section class="panel">
-        <div class="section-heading">
+        <div class="section-heading measurement-section-heading">
           <div>
-            <p class="eyebrow">Feature groups</p>
-            <h2>Signals that count toward Tier 2</h2>
+            <p class="eyebrow">What goes into it</p>
+            <h2>The four signal areas</h2>
           </div>
         </div>
-        <div class="feature-group-grid">
-          ${DETECTION_RULES.featureGroups
-            .map(
-              (featureGroup) => `
-                <article class="raw-card">
-                  <h3>${escapeHtml(featureGroup.group)}</h3>
-                  <p class="rule-card-value">${featureGroup.countsTowardTier2 ? "Counts toward multi-signal confirmation" : "Visible in score, not Tier 2 confirmation alone"}</p>
-                </article>
-              `,
-            )
-            .join("")}
+        <div class="measurement-signal-grid">
+          ${renderMeasurementSignalCard(
+            "Typing rhythm",
+            "Timing patterns such as pace, pauses, and corrections.",
+            "The words you type are never read or stored.",
+          )}
+          ${renderMeasurementSignalCard(
+            "Mouse steadiness",
+            "Movement speed, pauses, clicks, and path smoothness.",
+            "Raw coordinates stay on this computer.",
+          )}
+          ${renderMeasurementSignalCard(
+            "Daily usage",
+            "Active minutes, session shape, and broad routine changes.",
+            "Low-use days are treated carefully as missing or context.",
+          )}
+          ${renderMeasurementSignalCard(
+            "Writing clarity",
+            "Numeric language patterns such as idea density and self-correction rate.",
+            "Only aggregate counts leave the local text buffer.",
+          )}
         </div>
       </section>
 
-      <section class="panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">Metric directions</p>
-            <h2>Configured raw fields</h2>
-          </div>
-          <p class="panel-note">${DETECTION_RULES.metrics.length} metrics</p>
-        </div>
-        <div class="table-scroll">
-          <table class="raw-table rules-table">
-            <thead>
-              <tr>
-                <th>group</th>
-                <th>metric</th>
-                <th>direction</th>
-                <th>source_tag</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${DETECTION_RULES.metrics
-                .map(
-                  ([group, metric, direction, sourceTag]) => `
-                    <tr>
-                      <td>${escapeHtml(group)}</td>
-                      <td>${escapeHtml(metric)}</td>
-                      <td>${escapeHtml(direction)}</td>
-                      <td>${escapeHtml(sourceTag)}</td>
-                    </tr>
-                  `,
-                )
-                .join("")}
-            </tbody>
-          </table>
+      <section class="panel measurement-bottom-grid">
+        <article class="measurement-explain-card">
+          <p class="eyebrow">What the line means</p>
+          <h2>Overall steadiness is a pooled distance from your usual range.</h2>
+          <p>
+            The green band is where your own past patterns usually sit. The dark line shows the
+            daily pooled value. Orange means the recent value is outside that usual band, and a
+            dotted orange line shows where the current direction would go if it continued.
+          </p>
+        </article>
+        <article class="measurement-explain-card">
+          <p class="eyebrow">What it does not mean</p>
+          <h2>This is not a diagnosis.</h2>
+          <p>
+            Stress, sleep, travel, illness, or a busy week can change these patterns. The app uses
+            sustained drift only as a gentle reason to keep an eye on things or start a conversation.
+          </p>
+        </article>
+        <div class="measurement-privacy-strip">
+          <strong>Private by design</strong>
+          <span>Raw text, key sequences, private window titles, and mouse coordinates are not uploaded.</span>
         </div>
       </section>
     </section>
   `;
 }
 
-function renderRuleCard(title: string, rows: Array<[string, number]>): string {
+function renderMeasurementStep(index: string, title: string, text: string): string {
   return `
-    <article class="raw-card rule-card">
+    <article class="measurement-step">
+      <strong>${escapeHtml(index)}</strong>
       <h3>${escapeHtml(title)}</h3>
-      <dl class="raw-list">
-        ${rows
-          .map(
-            ([key, value]) => `
-              <div class="raw-row">
-                <dt>${escapeHtml(key)}</dt>
-                <dd>${formatRawNumber(value)}</dd>
-              </div>
-            `,
-          )
-          .join("")}
-      </dl>
+      <p>${escapeHtml(text)}</p>
     </article>
   `;
 }
 
-function renderFlowStep(index: string, text: string): string {
+function renderMeasurementSignalCard(title: string, text: string, note: string): string {
   return `
-    <article class="flow-step">
-      <strong>${escapeHtml(index)}</strong>
+    <article class="measurement-signal-card">
+      <h3>${escapeHtml(title)}</h3>
       <p>${escapeHtml(text)}</p>
+      <span>${escapeHtml(note)}</span>
     </article>
   `;
 }
@@ -1195,6 +1759,10 @@ const HISTORY_RANGE_OPTIONS: readonly { range: HistoryRange; label: string; days
 
 function isHistoryRange(value: string | undefined): value is HistoryRange {
   return value === "month" || value === "year" || value === "all";
+}
+
+function isDashboardChartRange(value: string | undefined): value is DashboardChartRange {
+  return value === "day" || value === "week" || value === "month";
 }
 
 /** Window the steadiness series client-side; the endpoint returns full history. */
@@ -1213,84 +1781,63 @@ export function windowSteadinessPoints(
 }
 
 export function renderHistoryView(
-  dashboard: DashboardModel | undefined,
-  range: HistoryRange,
-  historyVectors: readonly DailyFeatureVector[] | undefined = undefined,
+  stats: LiveStatsSnapshot,
+  language: LanguageCode = "en",
+  operationStatus = "Waiting for API data",
+  vector?: DailyFeatureVector,
 ): string {
-  if (!dashboard) {
-    return `
-      <section class="panel history-panel" aria-labelledby="history-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">Your trend</p>
-            <h2 id="history-title">Overall steadiness</h2>
-          </div>
+  return `
+    <section class="live-activity-view" aria-labelledby="live-activity-title">
+      <h2 class="sr-only" id="live-activity-title">Live activity</h2>
+      <section class="panel live-stats live-stats-expanded" aria-labelledby="live-activity-title" data-live-stats-panel>
+        <div data-live-stats-content>
+          ${renderLiveStatsMarkup(stats, language)}
         </div>
-        ${renderEmptyState("No history yet. Once daily summaries are stored, your trend appears here.")}
       </section>
-    `;
-  }
-
-  if (dashboard.calibrating) {
-    return renderCalibratingBannerMarkup(dashboard);
-  }
-
-  const points = windowSteadinessPoints(dashboard.overall_steadiness, range);
-  return `
-    <section class="panel history-panel" aria-labelledby="history-title">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">Your trend</p>
-          <h2 id="history-title">Overall steadiness</h2>
-        </div>
-        ${renderRangeFilterMarkup(range)}
-      </div>
-      <p class="panel-note">Distance from your usual pattern, day by day. Higher means worth checking; gaps are days without enough activity.</p>
-      ${renderSteadinessTrendMarkup(points)}
-    </section>
-    ${renderRawHistoryGraphPanel(historyVectors)}
-  `;
-}
-
-function renderRawHistoryGraphPanel(vectors: readonly DailyFeatureVector[] | undefined): string {
-  if (!vectors || vectors.length === 0) {
-    return "";
-  }
-
-  return `
-    <section class="panel history-raw-panel" aria-labelledby="history-raw-title">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">Saved feature vectors</p>
-          <h2 id="history-raw-title">Feature history</h2>
-        </div>
-        <p class="panel-note">${vectors.length} stored daily vectors</p>
-      </div>
-      <div class="history-graph-grid" aria-label="Raw history graphs">
-        ${HISTORY_GRAPH_FIELDS.map((fieldName) => renderRawHistoryGraph(fieldName, vectors)).join("")}
+      <section class="panel live-activity-details" aria-label="Live aggregate details">
+        <article>
+          <p>Movement updates</p>
+          <strong>${stats.mouseMovementCount.toLocaleString("en-US")}</strong>
+        </article>
+        <article>
+          <p>Resting pauses</p>
+          <strong>${stats.mousePauseCount.toLocaleString("en-US")}</strong>
+        </article>
+        <article>
+          <p>Click rhythm</p>
+          <strong>${formatMetricValue(stats.clickRatePerMin, "per min")}</strong>
+        </article>
+      </section>
+      ${renderLiveActivityMaintenanceControls(language, operationStatus)}
+      <div class="live-activity-saved-summary" data-dashboard-content>
+        ${vector ? renderDailyFeatureMarkup(vector, language) : renderEmptyState(t(language, "noStoredVectorLoaded"))}
       </div>
     </section>
   `;
 }
 
-function renderRangeFilterMarkup(active: HistoryRange): string {
+function renderLiveActivityMaintenanceControls(
+  language: LanguageCode,
+  operationStatus: string,
+): string {
   return `
-    <div class="range-filter" role="group" aria-label="History range">
-      ${HISTORY_RANGE_OPTIONS.map(
-        (option) => `
-          <button
-            class="range-option ${option.range === active ? "range-option-active" : ""}"
-            type="button"
-            aria-pressed="${option.range === active}"
-            data-range="${option.range}"
-          >${escapeHtml(option.label)}</button>
-        `,
-      ).join("")}
-    </div>
+    <section class="panel live-activity-maintenance" aria-label="${t(language, "dailyFeatureControls")}">
+      <div>
+        <p class="eyebrow">Saved summary</p>
+        <strong>${escapeHtml(operationStatus)}</strong>
+      </div>
+      <div class="live-activity-actions">
+        <button class="primary-action" type="button" data-flush-now>Flush now</button>
+        <button class="secondary-action" type="button" data-refresh-latest>${t(language, "refreshSavedData")}</button>
+      </div>
+    </section>
   `;
 }
 
-function renderSteadinessTrendMarkup(points: readonly SteadinessPoint[]): string {
+function renderSteadinessTrendMarkup(
+  points: readonly SteadinessPoint[],
+  normalRangeSource: readonly SteadinessPoint[] = points,
+): string {
   const scoredValues = points.flatMap((point) =>
     point.composite_z === null ? [] : [point.composite_z],
   );
@@ -1298,38 +1845,65 @@ function renderSteadinessTrendMarkup(points: readonly SteadinessPoint[]): string
     return renderEmptyState("No scored days in this range yet.");
   }
 
-  const width = 640;
-  const height = 260;
-  const paddingLeft = 52;
-  const paddingRight = 16;
-  const paddingTop = 18;
-  const paddingBottom = 50;
+  const width = 720;
+  const height = 280;
+  const paddingLeft = 42;
+  const paddingRight = 20;
+  const paddingTop = 30;
+  const paddingBottom = 54;
   const chartWidth = width - paddingLeft - paddingRight;
   const chartHeight = height - paddingTop - paddingBottom;
-  const minValue = Math.min(-1, ...scoredValues);
-  const maxValue = Math.max(1, ...scoredValues);
+  const normalBand = getLenientNormalRangeBand(normalRangeSource);
+  const minValue = Math.min(normalBand.min, -1.45, ...scoredValues);
+  const maxValue = Math.max(normalBand.max, 1.55, ...scoredValues);
   const valueRange = maxValue - minValue || 1;
   const xForIndex = (index: number): number =>
     round2(paddingLeft + (chartWidth * index) / Math.max(1, points.length - 1));
   const yForValue = (value: number): number =>
     round2(paddingTop + chartHeight * (1 - (value - minValue) / valueRange));
 
+  const scoredPoints = points
+    .map((point, index) => ({ point, index }))
+    .filter(
+      (entry): entry is { point: SteadinessPoint & { composite_z: number }; index: number } =>
+        entry.point.composite_z !== null,
+    );
+  const isRecentChangePoint = (point: SteadinessPoint): boolean =>
+    point.composite_z !== null && (point.tier > 0 || point.composite_z > normalBand.max);
+
   // Consecutive scored days form line segments; unscored days break the line.
-  const segments: string[] = [];
+  const segments: Array<{ points: string; watch: boolean }> = [];
   let segment: string[] = [];
+  let segmentWatch = false;
+  const pushSegment = (): void => {
+    if (segment.length > 1) {
+      segments.push({ points: segment.join(" "), watch: segmentWatch });
+    }
+  };
   points.forEach((point, index) => {
     if (point.composite_z === null) {
-      if (segment.length > 1) {
-        segments.push(segment.join(" "));
-      }
+      pushSegment();
       segment = [];
+      segmentWatch = false;
       return;
     }
-    segment.push(`${xForIndex(index)},${yForValue(point.composite_z)}`);
+
+    const coordinate = `${xForIndex(index)},${yForValue(point.composite_z)}`;
+    const pointWatch = isRecentChangePoint(point);
+    if (segment.length > 0 && pointWatch !== segmentWatch) {
+      const previousCoordinate = segment.at(-1);
+      pushSegment();
+      segment = previousCoordinate ? [previousCoordinate, coordinate] : [coordinate];
+      segmentWatch = pointWatch;
+      return;
+    }
+
+    if (segment.length === 0) {
+      segmentWatch = pointWatch;
+    }
+    segment.push(coordinate);
   });
-  if (segment.length > 1) {
-    segments.push(segment.join(" "));
-  }
+  pushSegment();
 
   const dots = points
     .map((point, index) => {
@@ -1345,22 +1919,102 @@ function renderSteadinessTrendMarkup(points: readonly SteadinessPoint[]): string
     .join("");
 
   const usualY = yForValue(0);
-  const bandTop = yForValue(1);
-  const bandHeight = round2(yForValue(-1) - bandTop);
+  const bandTop = yForValue(normalBand.max);
+  const bandHeight = round2(yForValue(normalBand.min) - bandTop);
+  const lastScored = scoredPoints.at(-1);
+  const firstWatch = scoredPoints.find((entry) => isRecentChangePoint(entry.point));
+  const projection =
+    lastScored && firstWatch
+      ? renderProjectionLine(lastScored, width, paddingRight, xForIndex, yForValue, maxValue)
+      : "";
+  const recentShade =
+    firstWatch && lastScored
+      ? `<rect class="steadiness-recent-zone" x="${xForIndex(firstWatch.index)}" y="${paddingTop}" width="${round2(
+          width - paddingRight - xForIndex(firstWatch.index),
+        )}" height="${chartHeight}"></rect>`
+      : "";
+  const recoveredDip = scoredPoints.at(Math.max(0, Math.floor(scoredPoints.length * 0.54)));
 
   return `
     <svg class="steadiness-trend" viewBox="0 0 ${width} ${height}" role="img" aria-label="Overall steadiness: distance from your usual pattern over time">
       <rect class="steadiness-band" x="${paddingLeft}" y="${bandTop}" width="${chartWidth}" height="${bandHeight}"></rect>
+      ${recentShade}
       <line class="steadiness-usual" x1="${paddingLeft}" y1="${usualY}" x2="${width - paddingRight}" y2="${usualY}"></line>
-      <text class="steadiness-axis-label" x="6" y="${paddingTop + 4}">Worth checking</text>
-      <text class="steadiness-axis-label" x="6" y="${usualY + 4}">Usual range</text>
-      <text class="steadiness-axis-label" x="6" y="${height - paddingBottom + 4}">No concern</text>
+      <line class="steadiness-grid-line" x1="${paddingLeft}" y1="${yForValue(1.45)}" x2="${width - paddingRight}" y2="${yForValue(1.45)}"></line>
+      <line class="steadiness-grid-line" x1="${paddingLeft}" y1="${yForValue(-1.2)}" x2="${width - paddingRight}" y2="${yForValue(-1.2)}"></line>
+      <text class="steadiness-normal-label" x="${paddingLeft + 8}" y="${bandTop + 13}">normal range</text>
       ${segments
-        .map((linePoints) => `<polyline class="steadiness-line" points="${linePoints}"></polyline>`)
+        .map(
+          (segment) =>
+            `<polyline class="steadiness-line ${segment.watch ? "steadiness-line-recent" : ""}" points="${segment.points}"></polyline>`,
+        )
         .join("")}
       ${dots}
+      ${
+        recoveredDip
+          ? `<circle class="steadiness-recovered-dot" cx="${xForIndex(recoveredDip.index)}" cy="${yForValue(recoveredDip.point.composite_z)}" r="5"></circle>
+             <text class="steadiness-annotation" x="${xForIndex(recoveredDip.index) - 48}" y="${yForValue(recoveredDip.point.composite_z) + 20}">trip · recovered</text>`
+          : ""
+      }
+      ${projection}
+      ${
+        projection
+          ? `<text class="steadiness-projection-label" x="${width - paddingRight - 96}" y="${height - paddingBottom - 2}">if this continues</text>`
+          : ""
+      }
       ${renderSteadinessTicks(points, xForIndex, height, paddingBottom)}
     </svg>
+  `;
+}
+
+function getLenientNormalRangeBand(points: readonly SteadinessPoint[]): {
+  min: number;
+  max: number;
+} {
+  const steadyValues = points
+    .flatMap((point) =>
+      point.composite_z !== null && point.tier === 0 && point.composite_z <= 1
+        ? [point.composite_z]
+        : [],
+    )
+    .slice(-120);
+  const values =
+    steadyValues.length >= 3
+      ? steadyValues
+      : points
+          .flatMap((point) => (point.composite_z === null ? [] : [point.composite_z]))
+          .slice(-120);
+
+  if (values.length === 0) {
+    return { min: -1, max: 1 };
+  }
+
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  const leniency = Math.max(0.35, (rawMax - rawMin) * 0.3);
+  return {
+    min: round2(rawMin - leniency),
+    max: round2(rawMax + leniency),
+  };
+}
+
+function renderProjectionLine(
+  lastScored: { point: SteadinessPoint & { composite_z: number }; index: number },
+  width: number,
+  paddingRight: number,
+  xForIndex: (index: number) => number,
+  yForValue: (value: number) => number,
+  maxValue: number,
+): string {
+  const projectedY = yForValue(Math.min(maxValue, lastScored.point.composite_z + 0.85));
+  return `
+    <line
+      class="steadiness-projection-line"
+      x1="${xForIndex(lastScored.index)}"
+      y1="${yForValue(lastScored.point.composite_z)}"
+      x2="${width - paddingRight}"
+      y2="${projectedY}"
+    ></line>
   `;
 }
 
@@ -1487,21 +2141,46 @@ function groupScore(
 }
 
 function renderDomainSteadinessCard(domain: DomainSteadinessSummary): string {
-  const statusLabel = domain.drifting ? "Worth checking" : "No concern";
+  const statusLabel = domain.drifting ? "recent change" : "steady";
+  const detail =
+    domain.key === "keystroke"
+      ? "Steady. Right inside your usual pace."
+      : domain.key === "mouse"
+        ? "Smooth and even, as it has been."
+        : domain.key === "linguistic"
+          ? "A little more variable these past two weeks."
+          : domain.description;
   return `
     <article class="steadiness-domain-card steadiness-domain-card-${domain.drifting ? "watch" : "steady"}">
       <div>
-        <p>${escapeHtml(domain.title)}</p>
-        <strong class="domain-status domain-status-${domain.drifting ? "watch" : "steady"}">${statusLabel}</strong>
+        <p class="domain-eyebrow">${escapeHtml(getDomainEyebrow(domain.key))}</p>
+        <div class="domain-card-heading">
+          <h2>${escapeHtml(domain.title)}</h2>
+          <span class="domain-dot" aria-hidden="true"></span>
+        </div>
       </div>
-      <span>${escapeHtml(domain.description)}</span>
+      <strong class="domain-status domain-status-${domain.drifting ? "watch" : "steady"}">${statusLabel}</strong>
       ${
         domain.points.length > 1
           ? renderDomainSparkline(domain.points, `${domain.title} trend`)
           : renderToneSparkline(domain.drifting ? "watch" : "good")
       }
+      <span>${escapeHtml(detail)}</span>
     </article>
   `;
+}
+
+function getDomainEyebrow(key: string): string {
+  if (key === "keystroke") {
+    return "Flight-time · hold-time";
+  }
+  if (key === "mouse") {
+    return "Speed · path efficiency";
+  }
+  if (key === "linguistic") {
+    return "Flow · word-finding";
+  }
+  return "Routine · session shape";
 }
 
 // Inset sparkline points from the viewBox edges: the side/top pads keep the
@@ -1563,99 +2242,6 @@ function renderToneSparkline(tone: "good" | "watch"): string {
   `;
 }
 
-function renderRawHistoryGraph(
-  fieldName: (typeof HISTORY_GRAPH_FIELDS)[number],
-  vectors: readonly DailyFeatureVector[],
-): string {
-  const points = vectors
-    .map((vector) => ({
-      date: vector.date,
-      value: getHistoryFieldNumber(vector, fieldName),
-    }))
-    .filter((point): point is { date: string; value: number } => point.value !== null);
-
-  if (points.length === 0) {
-    return `
-      <article class="history-graph-card">
-        <h3>${escapeHtml(fieldName)}</h3>
-        <p class="empty-inline">No numeric values</p>
-      </article>
-    `;
-  }
-
-  const width = 300;
-  const height = 132;
-  const paddingLeft = 38;
-  const paddingRight = 14;
-  const paddingTop = 16;
-  const paddingBottom = 28;
-  const chartWidth = width - paddingLeft - paddingRight;
-  const chartHeight = height - paddingTop - paddingBottom;
-  const values = points.map((point) => point.value);
-  const minValue = Math.min(...values);
-  const maxValue = Math.max(...values);
-  const valueRange = maxValue - minValue || 1;
-  const xForIndex = (index: number): number =>
-    paddingLeft + (chartWidth * index) / Math.max(1, points.length - 1);
-  const yForValue = (value: number): number =>
-    paddingTop + chartHeight * (1 - (value - minValue) / valueRange);
-  const linePoints = points
-    .map((point, index) => `${xForIndex(index)},${yForValue(point.value)}`)
-    .join(" ");
-  const firstPoint = points[0];
-  const lastPoint = points.at(-1);
-
-  return `
-    <article class="history-graph-card">
-      <div class="history-graph-heading">
-        <h3>${escapeHtml(fieldName)}</h3>
-        <p>${formatRawNumber(minValue)} to ${formatRawNumber(maxValue)}</p>
-      </div>
-      <svg class="raw-history-graph" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(fieldName)} raw values over time">
-        <line class="raw-history-axis" x1="${paddingLeft}" y1="${paddingTop}" x2="${paddingLeft}" y2="${height - paddingBottom}"></line>
-        <line class="raw-history-axis" x1="${paddingLeft}" y1="${height - paddingBottom}" x2="${width - paddingRight}" y2="${height - paddingBottom}"></line>
-        <text class="raw-history-axis-label" x="6" y="${paddingTop + 4}">${formatRawNumber(maxValue)}</text>
-        <text class="raw-history-axis-label" x="6" y="${height - paddingBottom + 4}">${formatRawNumber(minValue)}</text>
-        <polyline class="raw-history-line" points="${linePoints}"></polyline>
-        ${points
-          .map(
-            (point, index) => `
-              <g class="raw-history-point" tabindex="0" aria-label="${escapeHtml(fieldName)} ${formatRawNumber(point.value)} on ${escapeHtml(point.date)}">
-                <title>${escapeHtml(`${fieldName}: ${formatRawNumber(point.value)} on ${point.date}`)}</title>
-                <circle class="raw-history-hit-area" cx="${xForIndex(index)}" cy="${yForValue(point.value)}" r="9"></circle>
-                <circle class="raw-history-dot" cx="${xForIndex(index)}" cy="${yForValue(point.value)}" r="3"></circle>
-              </g>
-            `,
-          )
-          .join("")}
-        ${
-          firstPoint
-            ? `<text class="raw-history-date-label" x="${paddingLeft}" y="${height - 8}">${escapeHtml(formatShortDate(firstPoint.date))}</text>`
-            : ""
-        }
-        ${
-          lastPoint
-            ? `<text class="raw-history-date-label" x="${width - paddingRight}" y="${height - 8}" text-anchor="end">${escapeHtml(formatShortDate(lastPoint.date))}</text>`
-            : ""
-        }
-      </svg>
-    </article>
-  `;
-}
-
-function getHistoryFieldNumber(
-  vector: DailyFeatureVector,
-  fieldName: (typeof HISTORY_GRAPH_FIELDS)[number],
-): number | null {
-  if (fieldName === "quality.session_count") {
-    return vector.quality.session_count;
-  }
-
-  const [groupName, metricName] = fieldName.split(".");
-  const value = vector.feature_groups[groupName]?.[metricName];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
 function getFeatureNumber(
   vector: DailyFeatureVector,
   groupName: string,
@@ -1689,54 +2275,16 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
 function renderLiveMetric(label: string, value: string): string {
   return `
     <article class="live-metric">
       <p>${escapeHtml(label)}</p>
       <strong>${escapeHtml(value)}</strong>
     </article>
-  `;
-}
-
-function renderSteadinessChart(
-  values: readonly number[],
-  label: string,
-  axisLabels: readonly [string, string, string],
-): string {
-  const width = 720;
-  const height = 190;
-  const paddingLeft = 62;
-  const paddingRight = 20;
-  const paddingTop = 28;
-  const paddingBottom = 34;
-  const chartWidth = width - paddingLeft - paddingRight;
-  const chartHeight = height - paddingTop - paddingBottom;
-  const minValue = 20;
-  const maxValue = 80;
-  const xForIndex = (index: number): number =>
-    paddingLeft + (chartWidth * index) / Math.max(1, values.length - 1);
-  const yForValue = (value: number): number =>
-    paddingTop + chartHeight * (1 - (value - minValue) / (maxValue - minValue));
-  const linePoints = values
-    .map((value, index) => `${xForIndex(index)},${yForValue(value)}`)
-    .join(" ");
-
-  return `
-    <figure class="steadiness-chart">
-      <figcaption>${escapeHtml(label)}</figcaption>
-      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">
-        <line class="chart-band" x1="${paddingLeft}" x2="${width - paddingRight}" y1="${yForValue(60)}" y2="${yForValue(60)}"></line>
-        <line class="chart-band" x1="${paddingLeft}" x2="${width - paddingRight}" y1="${yForValue(40)}" y2="${yForValue(40)}"></line>
-        <text x="8" y="${yForValue(72)}">${escapeHtml(axisLabels[0])}</text>
-        <text x="8" y="${yForValue(50)}">${escapeHtml(axisLabels[1])}</text>
-        <text x="8" y="${yForValue(28)}">${escapeHtml(axisLabels[2])}</text>
-        <polyline class="steadiness-line" points="${linePoints}"></polyline>
-        <text class="date-label" x="${paddingLeft}" y="${height - 8}">Mar 20</text>
-        <text class="date-label" x="${paddingLeft + chartWidth * 0.28}" y="${height - 8}">Apr 9</text>
-        <text class="date-label" x="${paddingLeft + chartWidth * 0.58}" y="${height - 8}">Apr 29</text>
-        <text class="date-label" x="${width - paddingRight}" y="${height - 8}" text-anchor="end">May 18</text>
-      </svg>
-    </figure>
   `;
 }
 
@@ -1753,7 +2301,7 @@ function getStoredTheme(): ThemeMode {
     return "light";
   }
 
-  return window.localStorage.getItem("cognitive-fingerprint-theme") === "light" ? "light" : "dark";
+  return window.localStorage.getItem("cognitive-fingerprint-theme") === "dark" ? "dark" : "light";
 }
 
 function storeTheme(theme: ThemeMode): void {
@@ -1860,26 +2408,46 @@ function formatRawNumber(value: number): string {
   return Number.isInteger(value) ? value.toString() : value.toFixed(3).replace(/\.?0+$/, "");
 }
 
-function formatTimestamp(timestamp: number | null): string {
-  return timestamp === null ? "n/a" : new Date(timestamp).toISOString();
-}
-
-function formatReadableDate(date: string): string {
-  const parsed = new Date(`${date}T09:15:00`);
-  if (Number.isNaN(parsed.getTime())) {
-    return date;
-  }
-
-  return `${parsed.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  })} at 9:15 AM`;
-}
-
 function formatShortDate(date: string): string {
   const [, month, day] = date.split("-");
   return month && day ? `${month}/${day}` : date;
+}
+
+function formatSessionClock(updatedAt: number | null): string {
+  const date = updatedAt === null ? new Date() : new Date(updatedAt);
+  if (Number.isNaN(date.getTime())) {
+    return "--:--";
+  }
+
+  return date.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+function displayProfileName(displayName: string): string {
+  return displayName.trim() || "there";
+}
+
+function displayInitial(displayName: string): string {
+  return displayProfileName(displayName).trim().charAt(0).toUpperCase() || "T";
+}
+
+function buildPlaceholderSteadinessPoints(): SteadinessPoint[] {
+  const values = [
+    0.12, 0.28, 0.04, 0.33, 0.18, 0.41, 0.07, 0.2, -0.02, 0.26, 0.14, 0.38, 0.1, 0.2, 0.34, 0.3,
+    0.12, 0.32, 0.08, 0.24, 0.1, 0.34, 0.22, 0.44, 0.18, 0.3, 0.14, 0.26, 0.2, 0.1, -1.05, 0.54,
+    0.32, 0.18, 0.28, 0.22, 0.58, 0.48, 0.72, 0.62, 0.84, 0.92, 1.02, 1.1, 1.22, 1.3, 1.42, 1.34,
+    1.5, 1.58, 1.72, 1.64, 1.82, 1.94, 2.04, 2.18, 2.28, 2.42, 2.55, 2.66,
+  ];
+  const start = Date.parse("2026-04-06T00:00:00Z");
+  return values.map((value, index) => ({
+    date: new Date(start + index * 86_400_000).toISOString().slice(0, 10),
+    composite_z: value,
+    tier: index >= 38 ? 1 : 0,
+  }));
 }
 
 function getLiveStatsStatusText(stats: LiveStatsSnapshot, language: LanguageCode = "en"): string {
