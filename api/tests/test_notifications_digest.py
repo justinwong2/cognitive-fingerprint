@@ -43,7 +43,8 @@ def test_weekly_digest_tier1_copy_is_soft_and_non_diagnostic() -> None:
 
     lowered = html_body.lower()
     assert "typing rhythm and mouse steadiness" in lowered
-    assert "nothing conclusive" in lowered
+    assert "this is often nothing" in lowered
+    assert "conclusive" not in lowered
     for word in BANNED_WORDS:
         if word == "cognitive":
             continue

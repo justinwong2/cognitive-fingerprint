@@ -48,6 +48,23 @@ function buildDashboardModelFixture(overrides: Partial<DashboardModel> = {}): Da
       { key: "usage", label: "Routine shape", drifting: false },
     ],
     overall_steadiness: buildSteadinessPoints(60, 10),
+    monthly_trend_proxy: {
+      label: "Monthly trend proxy",
+      window_start: "2026-06-06",
+      window_end: "2026-07-06",
+      scored_day_count: 24,
+      proxy_z: 1.42,
+      groups: [
+        { key: "keystroke", label: "Typing rhythm", mean_z: 1.7, direction: "above usual" },
+        { key: "mouse", label: "Mouse steadiness", mean_z: 1.2, direction: "above usual" },
+        { key: "linguistic", label: "Writing clarity", mean_z: 1.36, direction: "above usual" },
+      ],
+      formula: "monthly_proxy_z = mean(monthly mean group_z for multisignal groups)",
+      interpretation:
+        "A mild shared movement is visible this month; treat it as context for trend review.",
+      usage_note:
+        "Routine shape is used as context/common-mode data, not as independent change evidence.",
+    },
     caregiver_disclosure: { shared: false, display_name: null },
     ...overrides,
   };
@@ -484,7 +501,7 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("21 usable baseline days complete");
     expect(markup).toContain("Who can see this");
     expect(markup).toContain("You both get a short email summary each week.");
-    expect(markup).toContain("Manage access");
+    expect(markup).toContain("Send Email");
     expect(markup).toContain("data-send-caregiver-invite");
     expect(markup).toContain("Refresh");
     expect(markup).not.toContain("Saved summary");
@@ -534,10 +551,47 @@ describe("daily feature dashboard rendering", () => {
     );
 
     expect(markup).toContain('data-dashboard-range="month"');
-    expect(markup).toContain("all 12 weeks");
+    expect(markup).not.toContain("time range");
+    expect(markup).toContain("last 3 months");
+    expect(markup).toContain("data-dashboard-month-range");
+    expect(markup).not.toContain("data-dashboard-week-range");
     expect(markup).toContain("steadiness-trend");
+    expect(markup).toContain("Monthly trend proxy");
+    expect(markup).toContain("24 scored days");
+    expect(markup).toContain("Routine shape is used as context");
     expect(markup).toContain("trip · recovered");
     expect(markup).toContain("if this continues");
+    expect(markup).not.toContain("daily-steadiness-chart");
+  });
+
+  it("uses a separate week slider on the week dashboard range", () => {
+    const markup = renderUserDashboardMarkup(
+      undefined,
+      {
+        keystrokeCount: 0,
+        flightTimeMedianMs: null,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
+        updatedAt: null,
+      },
+      "Hsuen",
+      buildDashboardModelFixture(),
+      "en",
+      undefined,
+      "week",
+      undefined,
+      4,
+      2,
+    );
+
+    expect(markup).toContain('data-dashboard-range="week"');
+    expect(markup).not.toContain("time range");
+    expect(markup).toContain("last 4 weeks");
+    expect(markup).toContain("data-dashboard-week-range");
+    expect(markup).not.toContain("data-dashboard-month-range");
+    expect(markup).not.toContain("Monthly trend proxy");
     expect(markup).not.toContain("daily-steadiness-chart");
   });
 

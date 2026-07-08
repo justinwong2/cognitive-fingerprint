@@ -28,8 +28,9 @@ SEED_DEMO_SOURCE = "synthetic_demo"
 SEED_DEMO_MASTER_SEEDS: dict[SeedDemoScenario, int] = {
     "stable": 20000,
     "holiday-dip": 20001,
-    "drift": 20002,
+    "drift": 20042,
 }
+DEMO_DRIFT_LINGUISTIC_DOMAIN_LOADING = 1.15
 
 
 class SeedDemoError(RuntimeError):
@@ -274,6 +275,13 @@ def _scenario_config(
                 # the design-doc spec (~1.5 sigma), but the hackathon demo needs
                 # unmistakable Tier 2 drift on a short timeline.
                 "magnitude_sigma": 5.0,
+                # Make the user-facing writing-clarity decline visually clear
+                # in the seeded demo history. This does not affect tune/report
+                # synthetic evaluation, only seed-demo's drift scenario.
+                "domain_loadings": {
+                    **config.drift.domain_loadings,
+                    "linguistic": DEMO_DRIFT_LINGUISTIC_DOMAIN_LOADING,
+                },
                 "onset_start_day": onset_day,
                 "onset_end_day": onset_day,
                 "ramp_min_days": ramp_days,

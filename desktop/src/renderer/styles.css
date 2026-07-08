@@ -2014,6 +2014,105 @@ dd {
   margin: 0;
 }
 
+.monthly-proxy {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 4px;
+  padding: 12px;
+  border: 1px solid #e5e0ee;
+  border-radius: 8px;
+  background: #fbfaf7;
+}
+
+.monthly-proxy-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.monthly-proxy-heading h2 {
+  margin: 3px 0 4px;
+  color: #061d43;
+  font-size: 0.92rem;
+  letter-spacing: 0;
+}
+
+.monthly-proxy-heading span,
+.monthly-proxy p,
+.monthly-proxy-group small {
+  color: #536485;
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.monthly-proxy-heading strong {
+  min-width: 58px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #071d44;
+  color: #ffffff;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.monthly-proxy-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.monthly-proxy-group {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #ebe7f0;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.monthly-proxy-group div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.monthly-proxy-group span {
+  min-width: 0;
+  color: #1c3157;
+  font-size: 0.69rem;
+  font-weight: 760;
+}
+
+.monthly-proxy-group strong {
+  color: #061d43;
+  font-size: 0.78rem;
+}
+
+.monthly-proxy-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf0f6;
+}
+
+.monthly-proxy-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #6f7d95;
+}
+
+.monthly-proxy-group-watch .monthly-proxy-track span {
+  background: #c66a46;
+}
+
+.monthly-proxy-group-low .monthly-proxy-track span {
+  background: #438a78;
+}
+
 .daily-steadiness-chart svg {
   display: block;
   width: 100%;
@@ -2655,6 +2754,24 @@ dd {
   background: #22284f;
 }
 
+:root[data-theme="dark"] .monthly-proxy,
+:root[data-theme="dark"] .monthly-proxy-group {
+  border-color: #323b70;
+  background: #1a2044;
+}
+
+:root[data-theme="dark"] .monthly-proxy-heading h2,
+:root[data-theme="dark"] .monthly-proxy-group span,
+:root[data-theme="dark"] .monthly-proxy-group strong {
+  color: #f4f7ff;
+}
+
+:root[data-theme="dark"] .monthly-proxy-heading span,
+:root[data-theme="dark"] .monthly-proxy p,
+:root[data-theme="dark"] .monthly-proxy-group small {
+  color: #c8d3f5;
+}
+
 :root[data-theme="dark"] .measurement-privacy-strip {
   border-color: #2f6153;
   background: #17352f;
@@ -2770,6 +2887,7 @@ dd {
   .dashboard-lower-grid,
   .sharing-panel,
   .steadiness-domain-grid,
+  .monthly-proxy-groups,
   .dashboard-scrubber {
     grid-template-columns: 1fr;
   }

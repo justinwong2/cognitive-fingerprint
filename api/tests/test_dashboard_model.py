@@ -97,6 +97,11 @@ def test_stable_history_reports_tier0_and_no_drifting_groups(
     assert model.status is not None
     assert model.status.headline == "Things look steady."
     assert all(group.drifting is False for group in model.groups)
+    assert model.monthly_trend_proxy.label == "Monthly trend proxy"
+    assert model.monthly_trend_proxy.scored_day_count > 0
+    assert model.monthly_trend_proxy.proxy_z is not None
+    assert [group.key for group in model.monthly_trend_proxy.groups] == ["keystroke", "mouse"]
+    assert "Routine shape" in model.monthly_trend_proxy.usage_note
     # Not shared until the route resolves the real disclosure state.
     assert model.caregiver_disclosure.shared is False
     assert model.caregiver_disclosure.display_name is None
@@ -162,6 +167,8 @@ def test_short_history_is_calibrating_with_no_tier(detection_config: DetectionCo
     assert model.status is None
     assert all(group.drifting is False for group in model.groups)
     assert all(point.composite_z is None for point in model.overall_steadiness)
+    assert model.monthly_trend_proxy.proxy_z is None
+    assert model.monthly_trend_proxy.scored_day_count == 0
 
 
 @pytest.mark.detection

@@ -6,6 +6,7 @@ import type {
   DashboardModel,
   InviteCaregiverRequest,
   InviteCaregiverResponse,
+  MonthlyTrendProxy,
   SteadinessPoint,
 } from "../sync/dailyFeatureClient";
 import type { ConsentSetupProfile } from "../sync/consentStore";
@@ -57,7 +58,8 @@ interface DashboardState {
   dashboard?: DashboardModel;
   historyRange: HistoryRange;
   dashboardRange: DashboardChartRange;
-  dashboardTimeRangeDays: number;
+  dashboardWeekRangeWeeks: number;
+  dashboardMonthRangeMonths: number;
   liveStats: LiveStatsSnapshot;
   liveWidgetPosition?: LiveWidgetPosition;
   operationStatus: string;
@@ -88,9 +90,12 @@ const EMPTY_LIVE_STATS: LiveStatsSnapshot = {
   captureStatus: "starting",
 };
 
-const DEFAULT_DASHBOARD_TIME_RANGE_DAYS = 84;
-const MIN_DASHBOARD_TIME_RANGE_DAYS = 7;
-const MAX_DASHBOARD_TIME_RANGE_DAYS = 182;
+const DEFAULT_DASHBOARD_WEEK_RANGE_WEEKS = 12;
+const MIN_DASHBOARD_WEEK_RANGE_WEEKS = 1;
+const MAX_DASHBOARD_WEEK_RANGE_WEEKS = 12;
+const DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS = 3;
+const MIN_DASHBOARD_MONTH_RANGE_MONTHS = 1;
+const MAX_DASHBOARD_MONTH_RANGE_MONTHS = 6;
 
 const NAV_ITEMS: readonly { view: ViewMode; labelKey: TranslationKey; groupKey: TranslationKey }[] =
   [
@@ -486,7 +491,8 @@ export function renderUserDashboardMarkup(
   historyVectors?: readonly DailyFeatureVector[],
   dashboardRange: DashboardChartRange = "day",
   liveWidgetPosition?: LiveWidgetPosition,
-  dashboardTimeRangeDays = DEFAULT_DASHBOARD_TIME_RANGE_DAYS,
+  dashboardWeekRangeWeeks = DEFAULT_DASHBOARD_WEEK_RANGE_WEEKS,
+  dashboardMonthRangeMonths = DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS,
 ): string {
   return `
     <section class="user-view" aria-labelledby="dashboard-title">
@@ -497,7 +503,8 @@ export function renderUserDashboardMarkup(
         dashboard,
         historyVectors,
         dashboardRange,
-        dashboardTimeRangeDays,
+        dashboardWeekRangeWeeks,
+        dashboardMonthRangeMonths,
       )}
 
       <div class="dashboard-lower-grid">
@@ -535,14 +542,16 @@ function renderSteadinessSectionMarkup(
   dashboard: DashboardModel | undefined,
   historyVectors: readonly DailyFeatureVector[] | undefined,
   dashboardRange: DashboardChartRange,
-  dashboardTimeRangeDays: number,
+  dashboardWeekRangeWeeks: number,
+  dashboardMonthRangeMonths: number,
 ): string {
   if (!dashboard) {
     return renderPlaceholderSteadinessMarkup(
       vector,
       historyVectors,
       dashboardRange,
-      dashboardTimeRangeDays,
+      dashboardWeekRangeWeeks,
+      dashboardMonthRangeMonths,
     );
   }
 
@@ -564,13 +573,24 @@ function renderSteadinessSectionMarkup(
             <p>${escapeHtml(getDashboardDetail(dashboard, status?.detail))}</p>
           </div>
         </div>
-        ${renderDashboardScrubber(dashboardRange, vector, dashboardTimeRangeDays)}
+        ${renderDashboardScrubber(
+          dashboardRange,
+          vector,
+          dashboardWeekRangeWeeks,
+          dashboardMonthRangeMonths,
+        )}
         ${renderDashboardSteadinessVisualization(
           dashboardRange,
           dashboard.overall_steadiness,
           vector,
-          dashboardTimeRangeDays,
+          dashboardWeekRangeWeeks,
+          dashboardMonthRangeMonths,
         )}
+        ${
+          dashboardRange === "month"
+            ? renderMonthlyTrendProxyMarkup(dashboard.monthly_trend_proxy)
+            : ""
+        }
         ${
           disclosure.shared && disclosure.display_name
             ? `<p class="disclosure-note">Shared with ${escapeHtml(disclosure.display_name)}, as you set up.</p>`
@@ -611,14 +631,18 @@ function getDashboardDetail(dashboard: DashboardModel, fallback: string | undefi
 function renderDashboardScrubber(
   activeRange: DashboardChartRange,
   vector: DailyFeatureVector | undefined,
-  timeRangeDays: number,
+  weekRangeWeeks: number,
+  monthRangeMonths: number,
 ): string {
   const dailyGroupCount = countPresentDailyGroups(vector);
-  const clampedTimeRangeDays = getClampedDashboardTimeRangeDays(timeRangeDays);
+  const clampedWeekRangeWeeks = getClampedDashboardWeekRangeWeeks(weekRangeWeeks);
+  const clampedMonthRangeMonths = getClampedDashboardMonthRangeMonths(monthRangeMonths);
   const summary =
     activeRange === "day"
       ? `today · ${dailyGroupCount} signals`
-      : formatDashboardTimeRangeSummary(clampedTimeRangeDays);
+      : activeRange === "week"
+        ? formatDashboardWeekRangeSummary(clampedWeekRangeWeeks)
+        : formatDashboardMonthRangeSummary(clampedMonthRangeMonths);
   const options: readonly { range: DashboardChartRange; label: string }[] = [
     { range: "day", label: "Day" },
     { range: "week", label: "Week" },
@@ -643,16 +667,29 @@ function renderDashboardScrubber(
       ${
         activeRange === "day"
           ? `<button class="dashboard-refresh-button" type="button" data-refresh-latest>Refresh</button>`
-          : `<label class="dashboard-range-slider">
-              <span>time range</span>
+          : activeRange === "week"
+            ? `<label class="dashboard-range-slider">
+              <span>week</span>
               <input
                 type="range"
-                min="${MIN_DASHBOARD_TIME_RANGE_DAYS}"
-                max="${MAX_DASHBOARD_TIME_RANGE_DAYS}"
-                step="7"
-                value="${clampedTimeRangeDays}"
-                aria-label="Adjust dashboard time range"
-                data-dashboard-time-range
+                min="${MIN_DASHBOARD_WEEK_RANGE_WEEKS}"
+                max="${MAX_DASHBOARD_WEEK_RANGE_WEEKS}"
+                step="1"
+                value="${clampedWeekRangeWeeks}"
+                aria-label="Adjust dashboard week range"
+                data-dashboard-week-range
+              />
+            </label>`
+            : `<label class="dashboard-range-slider">
+              <span>month</span>
+              <input
+                type="range"
+                min="${MIN_DASHBOARD_MONTH_RANGE_MONTHS}"
+                max="${MAX_DASHBOARD_MONTH_RANGE_MONTHS}"
+                step="1"
+                value="${clampedMonthRangeMonths}"
+                aria-label="Adjust dashboard month range"
+                data-dashboard-month-range
               />
             </label>`
       }
@@ -664,14 +701,69 @@ function renderDashboardSteadinessVisualization(
   range: DashboardChartRange,
   points: readonly SteadinessPoint[],
   vector: DailyFeatureVector | undefined,
-  timeRangeDays: number,
+  weekRangeWeeks: number,
+  monthRangeMonths: number,
 ): string {
   if (range === "day") {
     return renderDailySteadinessBarChart(vector);
   }
 
-  const trendPoints = windowDashboardSteadinessPoints(points, timeRangeDays);
+  const trendPoints = windowDashboardSteadinessPoints(
+    range,
+    points,
+    weekRangeWeeks,
+    monthRangeMonths,
+  );
   return `${renderSteadinessTrendMarkup(trendPoints, points)}${renderDashboardLegend()}`;
+}
+
+function renderMonthlyTrendProxyMarkup(proxy: MonthlyTrendProxy): string {
+  const score = proxy.proxy_z === null ? "n/a" : formatRawNumber(proxy.proxy_z);
+  const window =
+    proxy.window_start && proxy.window_end
+      ? `${formatShortDate(proxy.window_start)} to ${formatShortDate(proxy.window_end)}`
+      : "waiting for scored days";
+  return `
+    <section class="monthly-proxy" aria-labelledby="monthly-proxy-title">
+      <div class="monthly-proxy-heading">
+        <div>
+          <p class="eyebrow">${escapeHtml(window)} · ${proxy.scored_day_count} scored days</p>
+          <h2 id="monthly-proxy-title">${escapeHtml(proxy.label)}</h2>
+          <span>${escapeHtml(proxy.interpretation)}</span>
+        </div>
+        <strong>${escapeHtml(score)}</strong>
+      </div>
+      <div class="monthly-proxy-groups">
+        ${proxy.groups.map(renderMonthlyProxyGroupMarkup).join("")}
+      </div>
+      <p>${escapeHtml(proxy.usage_note)}</p>
+    </section>
+  `;
+}
+
+function renderMonthlyProxyGroupMarkup(group: MonthlyTrendProxy["groups"][number]): string {
+  const value = group.mean_z ?? 0;
+  const percent = clamp(Math.abs(value) / 4, 0, 1) * 100;
+  const modifier =
+    group.mean_z === null
+      ? "missing"
+      : group.mean_z >= 1
+        ? "watch"
+        : group.mean_z <= -1
+          ? "low"
+          : "steady";
+  return `
+    <article class="monthly-proxy-group monthly-proxy-group-${modifier}">
+      <div>
+        <span>${escapeHtml(group.label)}</span>
+        <strong>${group.mean_z === null ? "n/a" : escapeHtml(formatRawNumber(group.mean_z))}</strong>
+      </div>
+      <div class="monthly-proxy-track" aria-hidden="true">
+        <span style="width: ${round2(percent)}%"></span>
+      </div>
+      <small>${escapeHtml(group.direction)}</small>
+    </article>
+  `;
 }
 
 function renderDailySteadinessBarChart(vector: DailyFeatureVector | undefined): string {
@@ -782,44 +874,57 @@ function renderDashboardLegend(): string {
   `;
 }
 
-function getClampedDashboardTimeRangeDays(days: number): number {
-  if (!Number.isFinite(days)) {
-    return DEFAULT_DASHBOARD_TIME_RANGE_DAYS;
+function getClampedDashboardWeekRangeWeeks(weeks: number): number {
+  if (!Number.isFinite(weeks)) {
+    return DEFAULT_DASHBOARD_WEEK_RANGE_WEEKS;
   }
 
-  const rounded = Math.round(days / 7) * 7;
-  return clamp(rounded, MIN_DASHBOARD_TIME_RANGE_DAYS, MAX_DASHBOARD_TIME_RANGE_DAYS);
+  return clamp(Math.round(weeks), MIN_DASHBOARD_WEEK_RANGE_WEEKS, MAX_DASHBOARD_WEEK_RANGE_WEEKS);
 }
 
-function formatDashboardTimeRangeSummary(days: number): string {
-  if (days === DEFAULT_DASHBOARD_TIME_RANGE_DAYS) {
-    return "all 12 weeks";
+function getClampedDashboardMonthRangeMonths(months: number): number {
+  if (!Number.isFinite(months)) {
+    return DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS;
   }
 
-  if (days % 30 === 0) {
-    return `last ${days / 30} months`;
-  }
+  return clamp(
+    Math.round(months),
+    MIN_DASHBOARD_MONTH_RANGE_MONTHS,
+    MAX_DASHBOARD_MONTH_RANGE_MONTHS,
+  );
+}
 
-  if (days % 7 === 0) {
-    return `last ${days / 7} weeks`;
-  }
+function formatDashboardWeekRangeSummary(weeks: number): string {
+  return weeks === 1 ? "this week" : `last ${weeks} weeks`;
+}
 
-  return `last ${days} days`;
+function formatDashboardMonthRangeSummary(months: number): string {
+  return months === 1 ? "this month" : `last ${months} months`;
 }
 
 function windowDashboardSteadinessPoints(
+  range: Exclude<DashboardChartRange, "day">,
   points: readonly SteadinessPoint[],
-  timeRangeDays: number,
+  weekRangeWeeks: number,
+  monthRangeMonths: number,
 ): SteadinessPoint[] {
   const lastPoint = points.at(-1);
   if (!lastPoint) {
     return [];
   }
 
+  const lastDate = new Date(`${lastPoint.date}T00:00:00Z`);
   const cutoff =
-    Date.parse(`${lastPoint.date}T00:00:00Z`) -
-    getClampedDashboardTimeRangeDays(timeRangeDays) * 86_400_000;
+    range === "week"
+      ? lastDate.getTime() - getClampedDashboardWeekRangeWeeks(weekRangeWeeks) * 7 * 86_400_000
+      : monthCutoffTime(lastDate, getClampedDashboardMonthRangeMonths(monthRangeMonths));
   return points.filter((point) => Date.parse(`${point.date}T00:00:00Z`) >= cutoff);
+}
+
+function monthCutoffTime(lastDate: Date, monthRangeMonths: number): number {
+  const cutoff = new Date(lastDate);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - monthRangeMonths);
+  return cutoff.getTime();
 }
 
 function renderDomainCardGridMarkup(
@@ -843,7 +948,8 @@ function renderPlaceholderSteadinessMarkup(
   vector: DailyFeatureVector | undefined,
   historyVectors: readonly DailyFeatureVector[] | undefined,
   dashboardRange: DashboardChartRange,
-  dashboardTimeRangeDays: number,
+  dashboardWeekRangeWeeks: number,
+  dashboardMonthRangeMonths: number,
 ): string {
   const placeholderGroups: DashboardGroup[] = [
     { key: "keystroke", label: "Typing rhythm", drifting: false },
@@ -860,12 +966,18 @@ function renderPlaceholderSteadinessMarkup(
             <p>Most signals are inside your normal range. A richer trend will appear as daily summaries arrive.</p>
           </div>
         </div>
-        ${renderDashboardScrubber(dashboardRange, vector, dashboardTimeRangeDays)}
+        ${renderDashboardScrubber(
+          dashboardRange,
+          vector,
+          dashboardWeekRangeWeeks,
+          dashboardMonthRangeMonths,
+        )}
         ${renderDashboardSteadinessVisualization(
           dashboardRange,
           buildPlaceholderSteadinessPoints(),
           vector,
-          dashboardTimeRangeDays,
+          dashboardWeekRangeWeeks,
+          dashboardMonthRangeMonths,
         )}
       </section>
 
@@ -897,7 +1009,8 @@ export function renderAppShellForTest(overrides: Partial<DashboardState> = {}): 
     theme: "dark",
     historyRange: "all",
     dashboardRange: "day",
-    dashboardTimeRangeDays: DEFAULT_DASHBOARD_TIME_RANGE_DAYS,
+    dashboardWeekRangeWeeks: DEFAULT_DASHBOARD_WEEK_RANGE_WEEKS,
+    dashboardMonthRangeMonths: DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS,
     language: "en",
     liveStats: EMPTY_LIVE_STATS,
     operationStatus: "Waiting for API data",
@@ -963,7 +1076,8 @@ export function renderDashboard(
     language: getStoredLanguage(),
     historyRange: "all",
     dashboardRange: "day",
-    dashboardTimeRangeDays: DEFAULT_DASHBOARD_TIME_RANGE_DAYS,
+    dashboardWeekRangeWeeks: DEFAULT_DASHBOARD_WEEK_RANGE_WEEKS,
+    dashboardMonthRangeMonths: DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS,
     liveStats: EMPTY_LIVE_STATS,
     operationStatus: "Waiting for API data",
   };
@@ -1145,7 +1259,8 @@ function renderActiveView(state: DashboardState): string {
     state.historyVectors,
     state.dashboardRange,
     state.liveWidgetPosition,
-    state.dashboardTimeRangeDays,
+    state.dashboardWeekRangeWeeks,
+    state.dashboardMonthRangeMonths,
   );
 }
 
@@ -1268,8 +1383,11 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   const importButton = root.querySelector<HTMLButtonElement>("[data-settings-import]");
   const themeButton = root.querySelector<HTMLButtonElement>("[data-theme-toggle]");
   const languageSelect = root.querySelector<HTMLSelectElement>("[data-language-select]");
-  const dashboardTimeRangeInput = root.querySelector<HTMLInputElement>(
-    "[data-dashboard-time-range]",
+  const dashboardWeekRangeInput = root.querySelector<HTMLInputElement>(
+    "[data-dashboard-week-range]",
+  );
+  const dashboardMonthRangeInput = root.querySelector<HTMLInputElement>(
+    "[data-dashboard-month-range]",
   );
 
   languageSelect?.addEventListener("change", () => {
@@ -1391,9 +1509,16 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
     });
   }
 
-  dashboardTimeRangeInput?.addEventListener("change", () => {
-    state.dashboardTimeRangeDays = getClampedDashboardTimeRangeDays(
-      Number(dashboardTimeRangeInput.value),
+  dashboardWeekRangeInput?.addEventListener("change", () => {
+    state.dashboardWeekRangeWeeks = getClampedDashboardWeekRangeWeeks(
+      Number(dashboardWeekRangeInput.value),
+    );
+    render();
+  });
+
+  dashboardMonthRangeInput?.addEventListener("change", () => {
+    state.dashboardMonthRangeMonths = getClampedDashboardMonthRangeMonths(
+      Number(dashboardMonthRangeInput.value),
     );
     render();
   });
@@ -1502,8 +1627,7 @@ function renderSharingCard(dashboard: DashboardModel | undefined): string {
         <p>You both get a short email summary each week. You can remove access anytime.</p>
       </div>
       <div class="sharing-actions">
-        <button class="secondary-action" type="button" data-send-caregiver-invite>Manage access</button>
-        <button class="secondary-action" type="button" data-refresh-latest>Refresh</button>
+        <button class="secondary-action" type="button" data-send-caregiver-invite>Send Email</button>
       </div>
     </section>
   `;

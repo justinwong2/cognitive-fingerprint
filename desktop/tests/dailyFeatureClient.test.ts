@@ -287,6 +287,23 @@ describe("daily feature client", () => {
         { date: "2026-03-10", composite_z: 0.4, tier: 0 },
         { date: "2026-03-11", composite_z: 3.1, tier: 2 },
       ],
+      monthly_trend_proxy: {
+        label: "Monthly trend proxy",
+        window_start: "2026-06-11",
+        window_end: "2026-07-11",
+        scored_day_count: 21,
+        proxy_z: 1.42,
+        groups: [
+          { key: "keystroke", label: "Typing rhythm", mean_z: 1.6, direction: "above usual" },
+          { key: "mouse", label: "Mouse steadiness", mean_z: 1.2, direction: "above usual" },
+          { key: "linguistic", label: "Writing clarity", mean_z: 1.46, direction: "above usual" },
+        ],
+        formula: "monthly_proxy_z = mean(monthly mean group_z for multisignal groups)",
+        interpretation:
+          "A mild shared movement is visible this month; treat it as context for trend review.",
+        usage_note:
+          "Routine shape is used as context/common-mode data, not as independent change evidence.",
+      },
       caregiver_disclosure: { shared: false, display_name: null },
     };
     const fetchImpl = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
