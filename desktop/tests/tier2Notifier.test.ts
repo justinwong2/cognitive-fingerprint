@@ -11,7 +11,12 @@ function status(
   tier: SelfStatusReadback["tier"],
   disclosure: SelfStatusReadback["caregiver_disclosure"] = { shared: false, display_name: null },
 ): SelfStatusReadback {
-  return { user_id: "usr_demo_001", tier, caregiver_disclosure: disclosure };
+  return {
+    user_id: "usr_demo_001",
+    tier,
+    caregiver_disclosure: disclosure,
+    alert_available: false,
+  };
 }
 
 describe("buildTier2Notification", () => {

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   renderAppShellForTest,
   renderDailyFeatureMarkup,
+  renderDetectionOverview,
   renderDetectionRulesView,
-  renderEvaluationDashboardMarkup,
   renderLiveStatsMarkup,
   renderUserDashboardMarkup,
 } from "../src/renderer/app";
@@ -66,16 +66,20 @@ describe("daily feature dashboard rendering", () => {
   });
 
   it("does not render the old dashboard greeting banner", () => {
-    const markup = renderUserDashboardMarkup(undefined, {
-      keystrokeCount: 0,
-      flightTimeMedianMs: null,
-      mouseMovementCount: 0,
-      mouseSpeedMean: null,
-      mousePauseCount: 0,
-      clickRatePerMin: 0,
-      updatedAt: null,
-      captureStatus: "starting",
-    }, "there", "zh");
+    const markup = renderUserDashboardMarkup(
+      undefined,
+      {
+        keystrokeCount: 0,
+        flightTimeMedianMs: null,
+        mouseMovementCount: 0,
+        mouseSpeedMean: null,
+        mousePauseCount: 0,
+        clickRatePerMin: 0,
+        updatedAt: null,
+        captureStatus: "starting",
+      },
+      "zh",
+    );
 
     expect(markup).not.toContain("Private local dashboard");
     expect(markup).not.toContain("这里是已保存的汇总数据。");
@@ -101,26 +105,22 @@ describe("daily feature dashboard rendering", () => {
       },
     };
 
-    const markup = renderUserDashboardMarkup(
-      latestVector,
-      {
-        keystrokeCount: 7,
-        flightTimeMedianMs: 115,
-        mouseMovementCount: 12,
-        mouseSpeedMean: 42,
-        mousePauseCount: 2,
-        clickRatePerMin: 1.5,
-        updatedAt: 1_788_477_600_000,
-      },
-      "Hsuen",
-    );
+    const markup = renderUserDashboardMarkup(latestVector, {
+      keystrokeCount: 7,
+      flightTimeMedianMs: 115,
+      mouseMovementCount: 12,
+      mouseSpeedMean: 42,
+      mousePauseCount: 2,
+      clickRatePerMin: 1.5,
+      updatedAt: 1_788_477_600_000,
+    });
 
     expect(markup).toContain("dashboard-stack-compact");
     expect(markup).not.toContain("hero-panel");
     expect(markup).not.toContain("Private local dashboard");
     expect(markup).toContain("Current session");
     expect(markup).toContain("Live aggregate stats");
-    expect(markup).toContain("Evaluation-style preview");
+    expect(markup).toContain("Overall steadiness");
     expect(markup).toContain("Stored daily vector");
     expect(markup).toContain("Vector metadata");
     expect(markup).toContain("Quality");
@@ -174,42 +174,83 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).not.toContain("key_sequence");
   });
 
-  it("renders an evaluation-style dashboard preview from saved history", () => {
-    const vectors = [
-      buildDailyFeatureVectorFromSessions({
-        localDate: "2026-07-01",
-        deviceId: "dev_real_001",
-        sessions: [createSteadinessSession(100, 400, 90, 4)],
-      }),
-      buildDailyFeatureVectorFromSessions({
-        localDate: "2026-07-02",
-        deviceId: "dev_real_001",
-        sessions: [createSteadinessSession(105, 390, 95, 4)],
-      }),
-      buildDailyFeatureVectorFromSessions({
-        localDate: "2026-07-03",
-        deviceId: "dev_real_001",
-        sessions: [createSteadinessSession(95, 410, 100, 5)],
-      }),
-      buildDailyFeatureVectorFromSessions({
-        localDate: "2026-07-04",
-        deviceId: "dev_real_001",
-        sessions: [createSteadinessSession(102, 405, 92, 4)],
-      }),
-    ];
+  it("shows the overview empty state before any detection history exists", () => {
+    const markup = renderDetectionOverview({});
 
-    const markup = renderEvaluationDashboardMarkup(vectors);
-
-    expect(markup).toContain("Evaluation-style preview");
     expect(markup).toContain("Overall steadiness");
-    expect(markup).toContain("Within usual range");
-    expect(markup).toContain("Composite steadiness");
-    expect(markup).toContain("Typing rhythm");
-    expect(markup).toContain("Mouse steadiness");
-    expect(markup).toContain("Routine shape");
+    expect(markup).toContain("Steadiness overview");
+    expect(markup).toContain("Your steadiness overview will appear");
+    expect(markup).not.toContain("Notify my caregiver");
+  });
+
+  it("renders a steady tier overview from the real detection trajectory", () => {
+    const markup = renderDetectionOverview({
+      selfStatus: {
+        user_id: "usr_demo_001",
+        tier: "tier_0",
+        caregiver_disclosure: { shared: false, display_name: null },
+        alert_available: false,
+      },
+      trajectory: [
+        { date: "2026-07-01", tier: "tier_0", composite_z: 0.2, drifting_feature_groups: [] },
+        { date: "2026-07-02", tier: "tier_0", composite_z: 0.1, drifting_feature_groups: [] },
+      ],
+    });
+
+    expect(markup).toContain("Overall steadiness");
+    expect(markup).toContain("Within your usual range");
+    expect(markup).not.toContain("Notify my caregiver");
     expect(markup).not.toContain("raw_text");
     expect(markup).not.toContain("mouse_coordinates");
-    expect(markup).not.toContain("key_sequence");
+  });
+
+  it("offers the user-initiated caregiver notification only on an available Tier 2 alert", () => {
+    const trajectory = [
+      {
+        date: "2026-07-01",
+        tier: "tier_0" as const,
+        composite_z: 0.2,
+        drifting_feature_groups: [],
+      },
+      {
+        date: "2026-07-05",
+        tier: "tier_2" as const,
+        composite_z: 3.1,
+        drifting_feature_groups: ["keystroke", "mouse", "linguistic"],
+      },
+    ];
+
+    const available = renderDetectionOverview({
+      selfStatus: {
+        user_id: "usr_demo_001",
+        tier: "tier_2",
+        caregiver_disclosure: { shared: false, display_name: null },
+        alert_available: true,
+      },
+      trajectory,
+    });
+
+    expect(available).toContain("A sustained change worth noticing");
+    expect(available).toContain("Typing rhythm");
+    expect(available).toContain("Mouse steadiness");
+    expect(available).toContain("Writing clarity");
+    expect(available).toContain("data-notify-caregiver");
+    expect(available).toContain("Notify my caregiver");
+    expect(available).toContain("not a diagnosis");
+
+    const alreadyShared = renderDetectionOverview({
+      selfStatus: {
+        user_id: "usr_demo_001",
+        tier: "tier_2",
+        caregiver_disclosure: { shared: true, display_name: "Mum" },
+        alert_available: false,
+      },
+      trajectory,
+    });
+
+    expect(alreadyShared).not.toContain("data-notify-caregiver");
+    expect(alreadyShared).toContain("has been notified");
+    expect(alreadyShared).toContain("Mum");
   });
 
   it("renders history from supplied stored vectors", () => {
@@ -345,51 +386,3 @@ describe("daily feature dashboard rendering", () => {
     );
   });
 });
-
-function createSteadinessSession(
-  flightTimeMedianMs: number,
-  mouseSpeedMean: number,
-  activeMinutes: number,
-  sessionCount: number,
-) {
-  return {
-    sessionId: `session-${flightTimeMedianMs}`,
-    startedAt: 0,
-    endedAt: activeMinutes * 60_000,
-    durationMs: activeMinutes * 60_000,
-    keystrokeCount: 120,
-    backspaceCount: 4,
-    pauseCount: 3,
-    flightTimeSamplesMs: [flightTimeMedianMs],
-    holdTimeSamplesMs: [80],
-    flightTimeMedianMs,
-    flightTimeIqrMs: 20,
-    holdTimeMedianMs: 80,
-    holdTimeIqrMs: 12,
-    typingSpeedKeysPerMin: 120,
-    backspaceRatePer100: 3.333,
-    pauseRatePer100: 2.5,
-    mouseSpeedSamples: [mouseSpeedMean],
-    mouseSpeedMean,
-    mouseSpeedStdDev: 20,
-    mousePauseCount: 8,
-    mouseMovementCount: 300,
-    mousePauseDurationSamplesMs: [700],
-    mousePauseDurationMeanMs: 700,
-    mousePathEfficiencySamples: [0.8],
-    pathEfficiency: 0.8,
-    mouseClickCount: 3,
-    clickRatePerMin: 2,
-    linguistic: {
-      wordCount: 60,
-      sentenceCount: 4,
-      propositionCount: 29,
-      pronounCount: 6,
-      nounCount: 25,
-      selfCorrectionCount: 1,
-      mattrWeightedSum: 43.2,
-      mattrWordCount: 60,
-    },
-    sessionCount,
-  };
-}

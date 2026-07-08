@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import {
   CONSENT_CHANNELS,
   DAILY_FEATURE_CHANNELS,
+  DETECTION_CHANNELS,
   LIVE_STATS_CHANNELS,
 } from "../shared/ipcChannels";
 import type { LiveInputStats } from "../features/capture";
@@ -11,7 +12,10 @@ import type { ConsentSetupProfile } from "../sync/consentStore";
 import type {
   DailyFeatureHistoryReadback,
   DailyFeatureReadback,
+  DetectionTrajectoryReadback,
   IngestDailyFeatureResponse,
+  SelfStatusReadback,
+  Tier2AlertSendResult,
 } from "../sync/dailyFeatureClient";
 
 export interface CognitiveFingerprintRuntimeApi {
@@ -29,6 +33,11 @@ export interface CognitiveFingerprintRuntimeApi {
     uploadTodayDailyFeature: () => Promise<IngestDailyFeatureResponse>;
     fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
     fetchDailyFeatureHistory: () => Promise<DailyFeatureHistoryReadback>;
+  };
+  detection: {
+    fetchSelfStatus: () => Promise<SelfStatusReadback>;
+    fetchDetectionTrajectory: () => Promise<DetectionTrajectoryReadback>;
+    sendTier2Alert: () => Promise<Tier2AlertSendResult>;
   };
   liveStats: {
     fetchCurrentLiveStats: () => Promise<LiveInputStats>;
@@ -55,7 +64,19 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
     fetchLatestDailyFeature: () =>
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.fetchLatest) as Promise<DailyFeatureReadback>,
     fetchDailyFeatureHistory: () =>
-      ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.fetchHistory) as Promise<DailyFeatureHistoryReadback>,
+      ipcRenderer.invoke(
+        DAILY_FEATURE_CHANNELS.fetchHistory,
+      ) as Promise<DailyFeatureHistoryReadback>,
+  },
+  detection: {
+    fetchSelfStatus: () =>
+      ipcRenderer.invoke(DETECTION_CHANNELS.fetchSelfStatus) as Promise<SelfStatusReadback>,
+    fetchDetectionTrajectory: () =>
+      ipcRenderer.invoke(
+        DETECTION_CHANNELS.fetchTrajectory,
+      ) as Promise<DetectionTrajectoryReadback>,
+    sendTier2Alert: () =>
+      ipcRenderer.invoke(DETECTION_CHANNELS.sendTier2Alert) as Promise<Tier2AlertSendResult>,
   },
   liveStats: {
     fetchCurrentLiveStats: () =>

@@ -45,7 +45,9 @@ Do not return stack traces or sensitive validation details to clients.
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | TBD | Upload one daily aggregate feature vector |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | TBD | Return the latest stored daily aggregate vector for in-app readback |
 | `GET` | `/v1/users/{user_id}/daily-features` | None in M1 | TBD | Return stored daily aggregate vectors in chronological order for desktop history |
-| `GET` | `/v1/users/{user_id}/self-status` | None in M1 | TBD | Return the user's own drift tier and any caregiver-sharing disclosure, implemented |
+| `GET` | `/v1/users/{user_id}/self-status` | None in M1 | TBD | Return the user's own drift tier, caregiver-sharing disclosure, and whether a Tier 2 alert is available to send, implemented |
+| `GET` | `/v1/users/{user_id}/detection/trajectory` | None in M1 | TBD | Return the persisted day-by-day drift trajectory (tier, composite z, drifting groups), implemented |
+| `POST` | `/v1/users/{user_id}/tier2-alert/send` | None in M1 | TBD | User-initiated send of the Tier 2 caregiver alert email for the current sustained change, implemented |
 | `GET` | `/v1/users/{user_id}/dashboard` | User/caregiver auth TBD | TBD | Return dashboard trend and current tier state, planned (not yet implemented) |
 | `GET` | `/caregiver/{token}` | Magic-link token | TBD | Server-rendered read-only caregiver dashboard, implemented |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Local/demo only | Register a user's caregiver mapping and consent, implemented |
@@ -177,17 +179,21 @@ the desktop self-view and the Tier 2 desktop notification. It is a user-facing
 readback: no raw features, no cross-person score, plain `tier_0` / `tier_1` /
 `tier_2` values only.
 
-Because no detection-results persistence exists yet (see the dashboard endpoint
-below), this recomputes the personal detection stream on demand from the user's
-stored daily vectors via the same `DriftDetector` used elsewhere. It therefore
-needs no M4 persistence to work end-to-end.
+Reads the latest persisted detection result (written on ingest by the trajectory
+recompute; see `POST /v1/ingest/daily-features`), so the self-view and the Tier 2
+desktop notification share one durable source of truth without replaying the
+stream on every poll.
 
 `caregiver_disclosure.shared` is `true` only once a Tier 2 alert email for the
 current episode has actually been sent (consent granted **and** a recorded send);
-otherwise `shared` is `false` and `display_name` is `null`. Caregiver-directory
-or dedup-store failures degrade to "not shared" rather than failing the readback.
+otherwise `shared` is `false` and `display_name` is `null`. `alert_available` is
+`true` only for a Tier 2 result with a consenting caregiver where no email for the
+current episode has been sent or queued — the desktop dashboard surfaces the
+user-initiated "notify my caregiver" action exactly then (a prior failed send may
+be retried). Caregiver-directory or dedup-store failures degrade to "not shared"
+and "not available" rather than failing the readback.
 
-Returns `404` when the user has no stored daily history.
+Returns `404` when the user has no stored detection history.
 
 Response:
 
@@ -196,10 +202,63 @@ Response:
   "user_id": "usr_demo_001",
   "tier": "tier_2",
   "caregiver_disclosure": {
-    "shared": true,
-    "display_name": "Mum"
-  }
+    "shared": false,
+    "display_name": null
+  },
+  "alert_available": true
 }
+```
+
+## `GET /v1/users/{user_id}/detection/trajectory`
+
+Returns the persisted day-by-day drift trajectory — one point per stored daily
+vector, in date order. Each point carries only detector outputs: the personal
+`tier`, the standardized overall evidence `composite_z` (higher = further from the
+person's usual range; benign improvement stays at/near zero), and the plain
+`drifting_feature_groups` names. No raw features are returned.
+
+Populated by the ingest-time recompute. Returns `404` when the user has no stored
+detection history.
+
+Response:
+
+```json
+{
+  "user_id": "usr_demo_001",
+  "detector": "drift-detector-v2",
+  "points": [
+    { "date": "2026-06-01", "tier": "tier_0", "composite_z": 0.2, "drifting_feature_groups": [] },
+    {
+      "date": "2026-07-06",
+      "tier": "tier_2",
+      "composite_z": 3.1,
+      "drifting_feature_groups": ["keystroke", "mouse", "linguistic"]
+    }
+  ]
+}
+```
+
+## `POST /v1/users/{user_id}/tier2-alert/send`
+
+User-initiated send of the Tier 2 caregiver alert email for the current sustained
+change. Detection never sends this automatically; the monitored person triggers it
+from the dashboard. Sends only when the latest persisted result is Tier 2 **and** a
+consenting caregiver is registered. Delivery goes through the same publisher seam
+and per-episode dedup as elsewhere, so pressing the button twice for one episode
+still results in a single email.
+
+Returns `404` when the user has no stored detection history. Otherwise returns
+`200` with one of:
+
+- `sent` — the caregiver email was delivered.
+- `duplicate` — an email for this episode was already sent; nothing re-sent.
+- `unavailable` — no sustained Tier 2 change, or no consenting caregiver.
+- `failed` — delivery failed; the send may be retried.
+
+Response:
+
+```json
+{ "status": "sent", "detail": "Your caregiver has been notified." }
 ```
 
 ## `GET /v1/users/{user_id}/dashboard`
@@ -209,10 +268,10 @@ Returns the self/caregiver dashboard summary.
 Response schema owner: `docs/SCHEMAS.md#dashboardsummary`.
 
 Status: **planned, not yet implemented.** The route is not registered in
-`api/app/main.py`, and there is no detection-results persistence to back it —
-`api/app/detection/` is pure computation and ingestion does not store detection
-outputs. Implementing this endpoint requires persisting detection results plus a
-`DashboardSummary` schema and route with tests.
+`api/app/main.py`. Per-day detection results are now persisted (the
+`detection_results` table, exposed via `GET /v1/users/{user_id}/detection/trajectory`),
+so the backing store this endpoint needs exists; implementing it remains a matter
+of defining the `DashboardSummary` schema and route with tests.
 
 Planned behavior:
 

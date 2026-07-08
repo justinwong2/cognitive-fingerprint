@@ -137,8 +137,10 @@ The canonical API reference is `docs/API.md`. Planned hackathon endpoints are:
 |--------|------|------|---------|
 | `POST` | `/v1/ingest/daily-features` | Bearer `INGESTION_AUTH_SECRET` | Accept daily anonymous feature vectors, implemented |
 | `GET` | `/v1/users/{user_id}/daily-features/latest` | None in M1 | Return latest stored daily vector for in-app readback, implemented |
-| `GET` | `/v1/users/{user_id}/self-status` | None in M1 | Return the user's own drift tier and caregiver-sharing disclosure for the desktop self-view / Tier 2 notification, implemented |
-| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, planned (route not yet registered; no detection-results persistence exists to back it) |
+| `GET` | `/v1/users/{user_id}/self-status` | None in M1 | Return the user's own drift tier, caregiver-sharing disclosure, and whether a Tier 2 alert is available to send, implemented |
+| `GET` | `/v1/users/{user_id}/detection/trajectory` | None in M1 | Return the persisted day-by-day drift trajectory (tier, composite z, drifting groups), implemented |
+| `POST` | `/v1/users/{user_id}/tier2-alert/send` | None in M1 | User-initiated send of the Tier 2 caregiver alert email for the current sustained change, implemented |
+| `GET` | `/v1/users/{user_id}/dashboard` | TBD user/caregiver auth | Return dashboard aggregates and alert tier state, planned (route not yet registered; detection-results persistence now exists via the `detection_results` table and the trajectory endpoint) |
 | `POST` | `/v1/demo/register-caregiver` | Demo-only | Register a user's caregiver mapping and consent for the demo, implemented |
 | `POST` | `/v1/demo/inject-drift` | Demo-only | Fast-forward synthetic sustained drift for the hackathon demo, implemented |
 | `POST` | `/v1/demo/inject-holiday-dip` | Demo-only | Fast-forward a temporary recovered dip (the no-alarm demo beat), implemented |

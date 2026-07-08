@@ -1,6 +1,6 @@
 import { app, ipcMain } from "electron";
 
-import { DAILY_FEATURE_CHANNELS } from "../shared/ipcChannels";
+import { DAILY_FEATURE_CHANNELS, DETECTION_CHANNELS } from "../shared/ipcChannels";
 import { JsonDayStateStore, loadOrCreateDeviceId, localDateForTimestamp } from "../sync/dayStore";
 import {
   createDailyFeatureClient,
@@ -17,6 +17,8 @@ export interface DailyFeatureRuntime {
   fetchLatestDailyFeature: DailyFeatureClient["fetchLatestDailyFeature"];
   fetchDailyFeatureHistory: DailyFeatureClient["fetchDailyFeatureHistory"];
   fetchSelfStatus: DailyFeatureClient["fetchSelfStatus"];
+  fetchDetectionTrajectory: DailyFeatureClient["fetchDetectionTrajectory"];
+  sendTier2Alert: DailyFeatureClient["sendTier2Alert"];
   inviteCaregiver: DailyFeatureClient["inviteCaregiver"];
 }
 
@@ -85,6 +87,8 @@ export function createDailyFeatureRuntime(
     fetchLatestDailyFeature: () => client.fetchLatestDailyFeature(),
     fetchDailyFeatureHistory: () => client.fetchDailyFeatureHistory(),
     fetchSelfStatus: () => client.fetchSelfStatus(),
+    fetchDetectionTrajectory: () => client.fetchDetectionTrajectory(),
+    sendTier2Alert: () => client.sendTier2Alert(),
     inviteCaregiver: (payload) => client.inviteCaregiver(payload),
   };
 }
@@ -124,6 +128,11 @@ export function registerDailyFeatureIpc(
   ipcMain.handle(DAILY_FEATURE_CHANNELS.fetchHistory, async () =>
     runtime.fetchDailyFeatureHistory(),
   );
+  ipcMain.handle(DETECTION_CHANNELS.fetchSelfStatus, async () => runtime.fetchSelfStatus());
+  ipcMain.handle(DETECTION_CHANNELS.fetchTrajectory, async () =>
+    runtime.fetchDetectionTrajectory(),
+  );
+  ipcMain.handle(DETECTION_CHANNELS.sendTier2Alert, async () => runtime.sendTier2Alert());
 
   return runtime;
 }

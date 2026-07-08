@@ -1,4 +1,10 @@
-import type { DailyFeatureReadback, DailyFeatureVector } from "../sync/dailyFeatureClient";
+import type {
+  DailyFeatureReadback,
+  DailyFeatureVector,
+  DetectionTrajectoryPoint,
+  SelfStatusReadback,
+  Tier2AlertSendResult,
+} from "../sync/dailyFeatureClient";
 import { type ConsentBridge, mountConsentGate } from "./consent";
 import logoUrl from "./assets/logo.png";
 
@@ -33,6 +39,26 @@ interface LiveStatsBridge {
   onLiveStatsUpdate: (listener: (stats: LiveStatsSnapshot) => void) => () => void;
 }
 
+interface DetectionBridge {
+  fetchSelfStatus: () => Promise<SelfStatusReadback>;
+  fetchDetectionTrajectory: () => Promise<{
+    user_id: string;
+    detector: string;
+    points: DetectionTrajectoryPoint[];
+  }>;
+  sendTier2Alert: () => Promise<Tier2AlertSendResult>;
+}
+
+// Real detector output surfaced on the dashboard: the person's current tier and
+// sharing state, plus the day-by-day trajectory. Replaces the earlier
+// browser-computed steadiness approximation with the API's persisted results.
+interface DetectionView {
+  selfStatus?: SelfStatusReadback;
+  trajectory?: DetectionTrajectoryPoint[];
+  alertFeedback?: string;
+  sending?: boolean;
+}
+
 interface DashboardState {
   displayName: string;
   currentView: ViewMode;
@@ -41,6 +67,7 @@ interface DashboardState {
   latestVector?: DailyFeatureVector;
   historyVectors?: DailyFeatureVector[];
   liveStats: LiveStatsSnapshot;
+  detection: DetectionView;
   operationStatus: string;
 }
 
@@ -53,6 +80,7 @@ declare global {
         displayName: string;
       };
       dailyFeatures: DailyFeatureBridge;
+      detection?: DetectionBridge;
       liveStats: LiveStatsBridge;
     };
   }
@@ -470,76 +498,41 @@ const HISTORY_GRAPH_FIELDS = [
   "usage.routine_variability",
 ] as const;
 
-type MetricDirection = "higher_worse" | "lower_worse";
-
-interface EvaluationMetric {
-  readonly group: string;
-  readonly metric: string;
-  readonly direction: MetricDirection;
-}
-
 interface SteadinessPoint {
   readonly date: string;
   readonly score: number;
 }
 
-interface DomainSteadinessSummary {
-  readonly key: string;
-  readonly title: string;
-  readonly status: "steady" | "watch" | "insufficient";
-  readonly description: string;
-  readonly points: SteadinessPoint[];
-}
+// Non-alarming plain-language names for the detector's feature groups, used for
+// the drift chips on the overview (mirrors the API's caregiver-facing labels).
+const GROUP_LABELS: Record<string, string> = {
+  keystroke: "Typing rhythm",
+  mouse: "Mouse steadiness",
+  linguistic: "Writing clarity",
+  usage: "Daily routine",
+};
 
-interface EvaluationDashboardSummary {
-  readonly baselineDaysUsed: number;
-  readonly updatedDate: string;
-  readonly status: "usual" | "watch";
-  readonly headline: string;
-  readonly subhead: string;
-  readonly points: SteadinessPoint[];
-  readonly domains: DomainSteadinessSummary[];
-}
-
-const EVALUATION_PREVIEW_METRICS: readonly EvaluationMetric[] = DETECTION_RULES.metrics.map(
-  ([group, metric, direction]) => ({
-    group,
-    metric,
-    direction: direction as MetricDirection,
-  }),
-);
-
-const DOMAIN_SUMMARY_COPY: Record<
-  string,
-  Pick<DomainSteadinessSummary, "title"> & {
-    readonly steady: string;
-    readonly watch: string;
-    readonly insufficient: string;
-  }
+// Copy for each personal tier. Deliberately gentle and non-diagnostic: a tier is
+// a prompt for a human conversation, not a clinical result.
+const TIER_OVERVIEW_COPY: Record<
+  DetectionTrajectoryPoint["tier"],
+  { status: "usual" | "watch"; headline: string; subhead: string }
 > = {
-  keystroke: {
-    title: "Typing rhythm",
-    steady: "Your typing cadence is within its usual range.",
-    watch: "Your typing cadence is varying more than usual.",
-    insufficient: "Not enough typing history yet.",
+  tier_0: {
+    status: "usual",
+    headline: "Within your usual range",
+    subhead: "Your patterns look steady compared with your own baseline.",
   },
-  mouse: {
-    title: "Mouse steadiness",
-    steady: "Your mouse patterns look consistent with baseline.",
-    watch: "Your mouse patterns show more variation lately.",
-    insufficient: "Not enough mouse history yet.",
+  tier_1: {
+    status: "watch",
+    headline: "Worth a gentle look",
+    subhead: "Some patterns have drifted from your usual range recently.",
   },
-  linguistic: {
-    title: "Writing clarity",
-    steady: "Writing clarity looks close to your baseline.",
-    watch: "Writing clarity has moved outside the usual band.",
-    insufficient: "Not enough writing history yet.",
-  },
-  usage: {
-    title: "Routine shape",
-    steady: "Your daily routine is close to baseline.",
-    watch: "Your daily routine shows some variation lately.",
-    insufficient: "Not enough routine history yet.",
+  tier_2: {
+    status: "watch",
+    headline: "A sustained change worth noticing",
+    subhead:
+      "Several patterns have stayed outside your usual range for a while. This is not a diagnosis — stress, sleep, illness, or medication can all cause it.",
   },
 };
 
@@ -656,53 +649,111 @@ export function renderLiveStatsMarkup(
   `;
 }
 
-export function renderEvaluationDashboardMarkup(
-  vectors: readonly DailyFeatureVector[] | undefined,
-): string {
-  const summary = summarizeEvaluationStyleSteadiness(vectors ?? []);
-  if (!summary) {
+export function renderDetectionOverview(detection: DetectionView | undefined): string {
+  const trajectory = detection?.trajectory ?? [];
+  const points: SteadinessPoint[] = trajectory.map((point) => ({
+    date: point.date,
+    // The chart's y-axis is "distance from usual" (higher = more drift); benign
+    // improvement (negative composite z) reads as steady, so clamp at zero.
+    score: Math.max(0, Number(point.composite_z.toFixed(3))),
+  }));
+  const latest = trajectory.at(-1);
+  const tier = detection?.selfStatus?.tier ?? latest?.tier;
+
+  if (!tier || points.length === 0) {
     return `
       <section class="panel steadiness-panel" aria-labelledby="steadiness-title">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Evaluation-style preview</p>
+            <p class="eyebrow">Steadiness overview</p>
             <h2 id="steadiness-title">Overall steadiness</h2>
           </div>
         </div>
-        ${renderEmptyState("Saved history is needed before steadiness can be compared with baseline.")}
+        ${renderEmptyState("Your steadiness overview will appear once a few days of activity have been recorded.")}
       </section>
     `;
   }
+
+  const copy = TIER_OVERVIEW_COPY[tier];
+  const drifting = latest?.drifting_feature_groups ?? [];
 
   return `
     <section class="panel steadiness-panel" aria-labelledby="steadiness-title">
       <div class="steadiness-header">
         <div>
-          <p class="eyebrow">Evaluation-style preview</p>
+          <p class="eyebrow">Steadiness overview</p>
           <h2 id="steadiness-title">Overall steadiness</h2>
-          <strong class="steadiness-headline steadiness-headline-${summary.status}">${summary.headline}</strong>
-          <p class="steadiness-subhead">${summary.subhead}</p>
+          <strong class="steadiness-headline steadiness-headline-${copy.status}">${escapeHtml(copy.headline)}</strong>
+          <p class="steadiness-subhead">${escapeHtml(copy.subhead)}</p>
         </div>
         <div class="steadiness-meta">
           <span>Last updated</span>
-          <strong>${escapeHtml(summary.updatedDate)}</strong>
-          <span>${summary.baselineDaysUsed} baseline days</span>
+          <strong>${escapeHtml(latest?.date ?? "n/a")}</strong>
+          <span>${points.length} recorded days</span>
         </div>
       </div>
-      ${renderSteadinessChart(summary.points, "Composite steadiness over saved history")}
-      <div class="steadiness-domain-grid">
-        ${summary.domains.map(renderDomainSteadinessCard).join("")}
-      </div>
+      ${renderSteadinessChart(points, "Overall steadiness over recorded history")}
+      ${drifting.length > 0 ? renderDriftingChips(drifting) : ""}
+      ${renderCaregiverAction(detection)}
     </section>
+  `;
+}
+
+function renderDriftingChips(groups: readonly string[]): string {
+  return `
+    <div class="drift-chip-row" aria-label="Signals outside your usual range">
+      ${groups
+        .map(
+          (group) => `<span class="drift-chip">${escapeHtml(GROUP_LABELS[group] ?? group)}</span>`,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+// The Tier 2 caregiver email is only ever sent when the person chooses to send
+// it here — detection never notifies a caregiver on its own.
+function renderCaregiverAction(detection: DetectionView | undefined): string {
+  const selfStatus = detection?.selfStatus;
+  if (!selfStatus) {
+    return "";
+  }
+
+  if (selfStatus.caregiver_disclosure.shared) {
+    const name = selfStatus.caregiver_disclosure.display_name;
+    return `
+      <p class="caregiver-shared-note">Your caregiver${
+        name ? ` ${escapeHtml(name)}` : ""
+      } has been notified about this change.</p>
+    `;
+  }
+
+  if (!selfStatus.alert_available) {
+    return detection?.alertFeedback
+      ? `<p class="caregiver-action-feedback">${escapeHtml(detection.alertFeedback)}</p>`
+      : "";
+  }
+
+  return `
+    <div class="caregiver-action">
+      <p>You can choose to let your caregiver know about this change. Nothing is shared unless you send it.</p>
+      <button class="primary-action" type="button" data-notify-caregiver ${
+        detection?.sending ? "disabled" : ""
+      }>${detection?.sending ? "Sending…" : "Notify my caregiver"}</button>
+      ${
+        detection?.alertFeedback
+          ? `<p class="caregiver-action-feedback">${escapeHtml(detection.alertFeedback)}</p>`
+          : ""
+      }
+    </div>
   `;
 }
 
 export function renderUserDashboardMarkup(
   vector: DailyFeatureVector | undefined,
   stats: LiveStatsSnapshot,
-  displayName = "there",
   language: LanguageCode = "en",
-  historyVectors?: readonly DailyFeatureVector[],
+  detection?: DetectionView,
 ): string {
   return `
     <section class="dashboard-stack dashboard-stack-compact" aria-labelledby="dashboard-title">
@@ -710,7 +761,9 @@ export function renderUserDashboardMarkup(
         ${renderLiveStatsMarkup(stats, language)}
       </section>
 
-      ${renderEvaluationDashboardMarkup(historyVectors)}
+      <div data-detection-overview>
+        ${renderDetectionOverview(detection)}
+      </div>
 
       <div class="dashboard-content" data-dashboard-content>
         ${
@@ -730,6 +783,7 @@ export function renderAppShellForTest(overrides: Partial<DashboardState> = {}): 
     theme: "dark",
     language: "en",
     liveStats: EMPTY_LIVE_STATS,
+    detection: {},
     operationStatus: "Waiting for API data",
     ...overrides,
   });
@@ -781,6 +835,7 @@ export function renderDashboard(root: HTMLElement): void {
     theme: getStoredTheme(),
     language: getStoredLanguage(),
     liveStats: EMPTY_LIVE_STATS,
+    detection: {},
     operationStatus: t(getStoredLanguage(), "loadingSavedData"),
     historyVectors: getDailyFeatureBridge() ? undefined : [...HISTORY_VECTORS],
   };
@@ -798,6 +853,7 @@ export function renderDashboard(root: HTMLElement): void {
   });
   void loadLatestVector(state, render);
   void loadHistoryVectors(state, render);
+  void loadDetection(state, render);
 }
 
 function renderShell(state: DashboardState): string {
@@ -919,9 +975,8 @@ function renderActiveView(state: DashboardState): string {
   return renderUserDashboardMarkup(
     state.latestVector,
     state.liveStats,
-    state.displayName,
     state.language,
-    state.historyVectors,
+    state.detection,
   );
 }
 
@@ -942,7 +997,6 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
     });
   }
 
-  const bridge = getDailyFeatureBridge();
   const refreshButton = root.querySelector<HTMLButtonElement>("[data-refresh-latest]");
   const themeButton = root.querySelector<HTMLButtonElement>("[data-theme-toggle]");
   const languageSelect = root.querySelector<HTMLSelectElement>("[data-language-select]");
@@ -965,10 +1019,16 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   refreshButton?.addEventListener("click", () => {
     void (async () => {
       await loadLatestVector(state, render);
+      await loadDetection(state, render);
       if (state.currentView === "history") {
         await loadHistoryVectors(state, render);
       }
     })();
+  });
+
+  const notifyButton = root.querySelector<HTMLButtonElement>("[data-notify-caregiver]");
+  notifyButton?.addEventListener("click", () => {
+    void notifyCaregiver(state, render);
   });
 }
 
@@ -1022,154 +1082,63 @@ async function loadHistoryVectors(state: DashboardState, render: () => void): Pr
   }
 }
 
-function summarizeEvaluationStyleSteadiness(
-  vectors: readonly DailyFeatureVector[],
-): EvaluationDashboardSummary | undefined {
-  const usableVectors = vectors
-    .filter((vector) => vector.quality.usable_day)
-    .slice()
-    .sort((left, right) => left.date.localeCompare(right.date));
-  if (usableVectors.length < 4) {
-    return undefined;
+async function loadDetection(state: DashboardState, render: () => void): Promise<void> {
+  const bridge = getDetectionBridge();
+  if (!bridge) {
+    return;
   }
 
-  const baselineDaysUsed = Math.min(
-    DETECTION_RULES.baseline.baselineUsableDays,
-    Math.max(3, Math.floor(usableVectors.length / 2)),
-  );
-  const baselineVectors = usableVectors.slice(0, baselineDaysUsed);
-  const metrics = EVALUATION_PREVIEW_METRICS.map((metric) => ({
-    ...metric,
-    stats: baselineStats(baselineVectors, metric),
-  })).filter((metric) => metric.stats !== undefined);
+  // Self-status and the trajectory are independent reads; a failure of one (for
+  // example, no history yet → 404) must not suppress the other. Missing data
+  // falls through to the overview's empty state rather than an error.
+  const [selfStatus, trajectory] = await Promise.all([
+    bridge.fetchSelfStatus().catch(() => undefined),
+    bridge
+      .fetchDetectionTrajectory()
+      .then((readback) => readback.points)
+      .catch(() => undefined),
+  ]);
 
-  if (metrics.length < 3) {
-    return undefined;
-  }
-
-  const groups = Array.from(new Set(metrics.map((metric) => metric.group)));
-  const points = usableVectors.map((vector) => ({
-    date: vector.date,
-    score: groupScore(vector, metrics),
-  }));
-  const domains = groups.map((group) => summarizeDomain(group, usableVectors, metrics));
-  const latestScore = points.at(-1)?.score ?? 0;
-  const status = latestScore <= DETECTION_RULES.recovery.recoveryBand ? "usual" : "watch";
-
-  return {
-    baselineDaysUsed,
-    updatedDate: usableVectors.at(-1)?.date ?? "n/a",
-    status,
-    headline: status === "usual" ? "Within usual range" : "Worth watching",
-    subhead:
-      status === "usual"
-        ? "Your patterns look steady compared with your baseline."
-        : "Some patterns are outside the usual band across saved history.",
-    points,
-    domains,
+  state.detection = {
+    ...state.detection,
+    selfStatus,
+    trajectory,
   };
+  render();
 }
 
-function baselineStats(
-  baselineVectors: readonly DailyFeatureVector[],
-  metric: EvaluationMetric,
-): { mean: number; sd: number } | undefined {
-  const values = baselineVectors
-    .map((vector) => getFeatureNumber(vector, metric.group, metric.metric))
-    .filter((value): value is number => value !== null);
-  if (values.length < 3) {
-    return undefined;
+async function notifyCaregiver(state: DashboardState, render: () => void): Promise<void> {
+  const bridge = getDetectionBridge();
+  if (!bridge || state.detection.sending) {
+    return;
   }
 
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  const variance =
-    values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(1, values.length - 1);
-  return {
-    mean,
-    sd: Math.max(Math.sqrt(variance), DETECTION_RULES.baseline.sdFloor),
-  };
-}
+  state.detection = { ...state.detection, sending: true, alertFeedback: undefined };
+  render();
 
-function summarizeDomain(
-  group: string,
-  vectors: readonly DailyFeatureVector[],
-  metrics: ReadonlyArray<EvaluationMetric & { stats?: { mean: number; sd: number } }>,
-): DomainSteadinessSummary {
-  const groupMetrics = metrics.filter((metric) => metric.group === group && metric.stats);
-  const copy = DOMAIN_SUMMARY_COPY[group] ?? {
-    title: group,
-    steady: `${group} looks close to baseline.`,
-    watch: `${group} is moving outside the usual band.`,
-    insufficient: `Not enough ${group} history yet.`,
-  };
-
-  if (groupMetrics.length === 0) {
-    return {
-      key: group,
-      title: copy.title,
-      status: "insufficient",
-      description: copy.insufficient,
-      points: [],
+  try {
+    const result = await bridge.sendTier2Alert();
+    state.detection = { ...state.detection, sending: false, alertFeedback: result.detail };
+  } catch {
+    state.detection = {
+      ...state.detection,
+      sending: false,
+      alertFeedback: "The notification could not be sent. Please try again later.",
     };
   }
 
-  const points = vectors.map((vector) => ({
-    date: vector.date,
-    score: groupScore(vector, groupMetrics),
-  }));
-  const latestScore = points.at(-1)?.score ?? 0;
-  const status = latestScore <= DETECTION_RULES.recovery.recoveryBand ? "steady" : "watch";
-
-  return {
-    key: group,
-    title: copy.title,
-    status,
-    description: status === "steady" ? copy.steady : copy.watch,
-    points,
-  };
+  render();
+  // Refresh disclosure/availability so a successful send flips the overview from
+  // the action button to the "caregiver notified" note.
+  await loadDetection(state, render);
 }
 
-function groupScore(
-  vector: DailyFeatureVector,
-  metrics: ReadonlyArray<EvaluationMetric & { stats?: { mean: number; sd: number } }>,
-): number {
-  const zValues = metrics
-    .map((metric) => {
-      if (!metric.stats) {
-        return null;
-      }
-      const value = getFeatureNumber(vector, metric.group, metric.metric);
-      if (value === null) {
-        return null;
-      }
-      const rawZ = (value - metric.stats.mean) / metric.stats.sd;
-      const correctedZ = metric.direction === "lower_worse" ? -rawZ : rawZ;
-      return Math.max(-4, Math.min(4, correctedZ));
-    })
-    .filter((value): value is number => value !== null);
-
-  if (zValues.length === 0) {
-    return 0;
+function getDetectionBridge(): DetectionBridge | undefined {
+  if (typeof window === "undefined") {
+    return undefined;
   }
 
-  const mean = zValues.reduce((sum, value) => sum + value, 0) / zValues.length;
-  return Math.max(0, Number(mean.toFixed(3)));
-}
-
-function renderDomainSteadinessCard(domain: DomainSteadinessSummary): string {
-  const statusLabel =
-    domain.status === "insufficient" ? "Not enough data" : domain.status === "steady" ? "Steady" : "Watch";
-
-  return `
-    <article class="steadiness-domain-card">
-      <div>
-        <p>${escapeHtml(domain.title)}</p>
-        <strong class="domain-status domain-status-${domain.status}">${escapeHtml(statusLabel)}</strong>
-      </div>
-      <span>${escapeHtml(domain.description)}</span>
-      ${domain.points.length > 1 ? renderSparkline(domain.points, `${domain.title} trend`) : ""}
-    </article>
-  `;
+  return window.cognitiveFingerprint?.detection;
 }
 
 function renderSteadinessChart(points: readonly SteadinessPoint[], label: string): string {
@@ -1224,36 +1193,6 @@ function renderSteadinessChart(points: readonly SteadinessPoint[], label: string
       </svg>
     </figure>
   `;
-}
-
-function renderSparkline(points: readonly SteadinessPoint[], label: string): string {
-  const width = 180;
-  const height = 54;
-  const maxScore = Math.max(2, ...points.map((point) => point.score));
-  const xForIndex = (index: number): number => (width * index) / Math.max(1, points.length - 1);
-  const yForScore = (score: number): number => height * (1 - Math.min(score, maxScore) / maxScore);
-  const linePoints = points
-    .map((point, index) => `${xForIndex(index)},${yForScore(point.score)}`)
-    .join(" ");
-
-  return `
-    <svg class="steadiness-sparkline" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">
-      <polyline points="${linePoints}"></polyline>
-    </svg>
-  `;
-}
-
-function getFeatureNumber(
-  vector: DailyFeatureVector,
-  groupName: string,
-  metricName: string,
-): number | null {
-  if (groupName === "usage" && metricName === "session_count") {
-    return vector.feature_groups.usage?.session_count ?? vector.quality.session_count ?? null;
-  }
-
-  const value = vector.feature_groups[groupName]?.[metricName];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function renderVectorMetadata(vector: DailyFeatureVector): string {

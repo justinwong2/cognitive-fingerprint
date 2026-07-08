@@ -229,6 +229,20 @@ unused/low-usage days do not count toward the baseline.
 Unusable or very low-usage days return `tier_0`, set `recovered_confound` to
 `true`, and do not increase sustained-drift counters.
 
+### Persisted detection trajectory
+
+The example above is the conceptual result shape. What ingestion actually persists
+is the `detection_results` table (`api/app/db/models.py::DailyDetectionResult`,
+repository `api/app/db/detection_results.py`): one row per `(user_id, date)` with
+`tier` (int level), `composite_z`, `drifting_feature_groups`,
+`feature_group_drift_status`, `per_feature_cusum_levels`, the open-episode id/start,
+`recovery_reset`, and the `detector_name` + `config_hash` that produced it. The
+recompute is a deterministic replay of the user's stored vectors, upserted keyed on
+`(user_id, date)`. Only detector outputs are stored — never raw features.
+
+`GET /v1/users/{user_id}/detection/trajectory` exposes this as an ordered series of
+points `{ date, tier, composite_z, drifting_feature_groups }` (see `docs/API.md`).
+
 ## CaregiverMapping
 
 Persistence model resolving a pseudonymous user to the caregiver who may receive Tier 2

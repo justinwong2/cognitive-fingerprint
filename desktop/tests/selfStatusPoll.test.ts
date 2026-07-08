@@ -16,6 +16,7 @@ const tier2: SelfStatusReadback = {
   user_id: "usr_demo_001",
   tier: "tier_2",
   caregiver_disclosure: { shared: true, display_name: "Mum" },
+  alert_available: false,
 };
 
 describe("startSelfStatusPolling", () => {

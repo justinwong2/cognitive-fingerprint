@@ -100,12 +100,18 @@ app/detection/detector_v2.py
 1. Validate incoming daily aggregate feature vector.
 2. Reject prohibited raw-content fields.
 3. Store valid aggregate payload.
-4. Update or compare against personal baseline.
-5. Compute detection result and tier state.
-6. Record detection result and tier state.
-7. On a Tier 2 result, resolve the user's caregiver mapping; if it exists and consent is
-   granted, schedule a Tier 2 alert through the alert publisher (in-process `BackgroundTasks`).
-   The publisher's per-episode dedup key keeps one sustained episode to a single email.
+4. Replay the user's full stored vector history through a fresh detector
+   (`app/detection/trajectory.py`), streaming baseline → whitened innovations →
+   CUSUM → tier state day by day.
+5. Persist one detection result per day to the `detection_results` table
+   (`app/db/detection_results.py`) — the durable drift trajectory. Ingest does
+   **not** send any caregiver email.
+6. Reads use the persisted results: `self-status` returns the latest tier plus
+   `alert_available`; `detection/trajectory` returns the whole series.
+7. A Tier 2 caregiver email is sent only when the monitored person triggers it via
+   `POST /v1/users/{user_id}/tier2-alert/send` (consent required), through the alert
+   publisher. The publisher's per-episode dedup key keeps one sustained episode to a
+   single email. The demo endpoints schedule through the same publisher seam.
 
 ## Invariants
 

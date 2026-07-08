@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 from datetime import date
 from typing import Annotated, Any
@@ -17,6 +18,8 @@ from app.db.repositories import (
     upsert_daily_feature_vector,
 )
 from app.dependencies import get_db_session, require_ingestion_auth
+
+logger = logging.getLogger(__name__)
 
 PROHIBITED_RAW_FIELDS = frozenset(
     {
@@ -133,10 +136,33 @@ def ingest_daily_features(
     session: SessionDep,
 ) -> dict[str, str]:
     stored = upsert_daily_feature_vector(session, payload.to_repository_input())
+    # Capture identifiers now: the vector is already committed, but a best-effort
+    # rollback below could expire the ORM instance.
+    user_id = stored.user_id
+    vector_date = stored.date.isoformat()
+    # Run the detector for the newly arrived day: replay the user's full stored
+    # history through a fresh detector and persist one result per day. Imported
+    # lazily because the trajectory service imports this module (request model +
+    # serializer); a module-level import here would be circular.
+    #
+    # Detection is best-effort and must never fail ingestion: a payload that is
+    # valid for storage but does not carry every metric the active detection
+    # config expects simply yields no trajectory update. The vector is already
+    # committed, so the readback and history endpoints stay correct regardless.
+    from app.detection.trajectory import recompute_and_store_trajectory
+
+    try:
+        recompute_and_store_trajectory(session, user_id)
+    except Exception:
+        session.rollback()
+        logger.warning(
+            "detection_trajectory_recompute_failed",
+            extra={"user_id": user_id, "date": vector_date},
+        )
     return {
         "status": "accepted",
-        "user_id": stored.user_id,
-        "date": stored.date.isoformat(),
+        "user_id": user_id,
+        "date": vector_date,
     }
 
 

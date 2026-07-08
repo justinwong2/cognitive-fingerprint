@@ -54,6 +54,29 @@ export interface SelfStatusReadback {
   user_id: string;
   tier: SelfStatusTier;
   caregiver_disclosure: CaregiverDisclosure;
+  // True when a Tier 2 change is present with a consenting caregiver and no email
+  // has been sent yet — the dashboard shows the user-initiated notify action only then.
+  alert_available: boolean;
+}
+
+export interface DetectionTrajectoryPoint {
+  date: string;
+  tier: SelfStatusTier;
+  composite_z: number;
+  drifting_feature_groups: string[];
+}
+
+export interface DetectionTrajectoryReadback {
+  user_id: string;
+  detector: string;
+  points: DetectionTrajectoryPoint[];
+}
+
+export type Tier2AlertSendStatus = "sent" | "duplicate" | "failed" | "unavailable";
+
+export interface Tier2AlertSendResult {
+  status: Tier2AlertSendStatus;
+  detail: string;
 }
 
 export interface InviteCaregiverRequest {
@@ -83,6 +106,8 @@ export interface DailyFeatureClient {
   fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
   fetchDailyFeatureHistory: () => Promise<DailyFeatureHistoryReadback>;
   fetchSelfStatus: () => Promise<SelfStatusReadback>;
+  fetchDetectionTrajectory: () => Promise<DetectionTrajectoryReadback>;
+  sendTier2Alert: () => Promise<Tier2AlertSendResult>;
   inviteCaregiver: (payload: InviteCaregiverRequest) => Promise<InviteCaregiverResponse>;
 }
 
@@ -194,6 +219,26 @@ export function createDailyFeatureClient(config: DailyFeatureClientConfig): Dail
       );
 
       return parseJsonResponse<SelfStatusReadback>(response);
+    },
+
+    async fetchDetectionTrajectory(): Promise<DetectionTrajectoryReadback> {
+      const response = await fetchApi(
+        fetchImpl,
+        `${baseUrl}/v1/users/${DEMO_USER_ID}/detection/trajectory`,
+        { method: "GET" },
+      );
+
+      return parseJsonResponse<DetectionTrajectoryReadback>(response);
+    },
+
+    async sendTier2Alert(): Promise<Tier2AlertSendResult> {
+      const response = await fetchApi(
+        fetchImpl,
+        `${baseUrl}/v1/users/${DEMO_USER_ID}/tier2-alert/send`,
+        { method: "POST" },
+      );
+
+      return parseJsonResponse<Tier2AlertSendResult>(response);
     },
 
     async inviteCaregiver(payload: InviteCaregiverRequest): Promise<InviteCaregiverResponse> {

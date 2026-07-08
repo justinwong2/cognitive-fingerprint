@@ -9,16 +9,13 @@ from sqlalchemy.orm import Session
 
 from app.api_errors import api_error
 from app.config import Settings
-from app.db.models import DailyFeatureVector as DailyFeatureVectorRow
-from app.db.repositories import list_daily_feature_vectors
+from app.db.detection_results import get_latest_detection_result, row_to_detection_result
+from app.db.models import DailyDetectionResult
 from app.dependencies import get_db_session, get_settings
-from app.detection.config import load_detection_config
-from app.detection.detector import DriftDetector
 from app.detection.types import DetectionResult, Tier
 from app.notifications.alerting import build_tier2_alert_event
 from app.notifications.caregivers import get_caregiver_directory
 from app.notifications.publisher import get_alert_dedup_repository
-from app.routes.daily_features import DailyFeatureVectorRequest, serialize_daily_feature
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +42,16 @@ class SelfStatusResponse(BaseModel):
     """User-facing self-status: the person's own tier and any sharing disclosure.
 
     Deliberately carries no raw features and no cross-person score. ``tier`` is the
-    personal drift tier as ``tier_0`` / ``tier_1`` / ``tier_2``.
+    personal drift tier as ``tier_0`` / ``tier_1`` / ``tier_2``. ``alert_available``
+    is true when a Tier 2 change is present with a consenting caregiver and no email
+    has yet been sent for the episode — the desktop dashboard shows the "notify my
+    caregiver" action only then (sending is always user-initiated, never automatic).
     """
 
     user_id: str
     tier: str
     caregiver_disclosure: CaregiverDisclosure
+    alert_available: bool = False
 
     model_config = ConfigDict(extra="forbid")
 
@@ -59,24 +60,11 @@ def _tier_name(tier: Tier) -> str:
     return f"tier_{int(tier)}"
 
 
-def _to_request(row: DailyFeatureVectorRow) -> DailyFeatureVectorRequest:
-    return DailyFeatureVectorRequest.model_validate(serialize_daily_feature(row))
-
-
-def _detect_latest(rows: list[DailyFeatureVectorRow]) -> DetectionResult:
-    detector = DriftDetector(load_detection_config())
-    result: DetectionResult | None = None
-    for row in rows:
-        result = detector.observe_day(_to_request(row))
-    assert result is not None  # caller guarantees a non-empty history
-    return result
-
-
 def _resolve_disclosure(
     *,
     result: DetectionResult,
     user_id: str,
-    observed_on: DailyFeatureVectorRow,
+    observed_on: DailyDetectionResult,
     settings: Settings,
 ) -> CaregiverDisclosure:
     """Tell the user whether a caregiver was actually notified for this episode.
@@ -114,6 +102,40 @@ def _resolve_disclosure(
     return CaregiverDisclosure(shared=True, display_name=mapping.display_name)
 
 
+def _alert_available(
+    *,
+    result: DetectionResult,
+    user_id: str,
+    observed_on: DailyDetectionResult,
+    settings: Settings,
+) -> bool:
+    """Whether the user may trigger a Tier 2 caregiver email right now.
+
+    True only for a Tier 2 result with a consenting caregiver where no email for
+    the current episode has already been sent or queued (a prior failure may be
+    retried). Mirrors the send endpoint's own guards so the dashboard button and
+    the action agree. Degrades to False on any caregiver-subsystem error.
+    """
+    if result.tier != Tier.TIER_2:
+        return False
+    try:
+        mapping = get_caregiver_directory(settings).get(user_id)
+        if mapping is None or not mapping.consent:
+            return False
+        event = build_tier2_alert_event(
+            result=result,
+            user_id=user_id,
+            observed_on=observed_on.date,
+            mapping=mapping,
+        )
+        record = get_alert_dedup_repository(settings).get(event.dedup_key)
+    except Exception:
+        logger.warning("self_status_alert_availability_unavailable", extra={"user_id": user_id})
+        return False
+
+    return record is None or record.status == "failed"
+
+
 @router.get("/users/{user_id}/self-status", response_model=SelfStatusResponse)
 def read_self_status(
     user_id: str,
@@ -122,27 +144,33 @@ def read_self_status(
 ) -> SelfStatusResponse:
     """Return the user's own drift tier and any caregiver-sharing disclosure.
 
-    Recomputes the personal detection stream from stored daily vectors on demand
-    (no detection-results persistence exists yet), so the desktop self-view and the
-    Tier 2 desktop notification have a source of truth without an M4 dependency.
+    Reads the latest persisted detection result (written on ingest by the
+    trajectory recompute), so the desktop self-view and the Tier 2 desktop
+    notification share one durable source of truth without replaying the stream.
     """
-    rows = list_daily_feature_vectors(session, user_id)
-    if not rows:
+    latest = get_latest_detection_result(session, user_id)
+    if latest is None:
         raise api_error(
             status.HTTP_404_NOT_FOUND,
             "not_found",
-            "No daily feature history was found for this user.",
+            "No detection history was found for this user.",
         )
 
-    result = _detect_latest(rows)
+    result = row_to_detection_result(latest)
     disclosure = _resolve_disclosure(
         result=result,
         user_id=user_id,
-        observed_on=rows[-1],
+        observed_on=latest,
         settings=settings,
     )
     return SelfStatusResponse(
         user_id=user_id,
         tier=_tier_name(result.tier),
         caregiver_disclosure=disclosure,
+        alert_available=_alert_available(
+            result=result,
+            user_id=user_id,
+            observed_on=latest,
+            settings=settings,
+        ),
     )
