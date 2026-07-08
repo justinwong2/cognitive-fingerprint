@@ -1,5 +1,6 @@
 import { app, BrowserWindow, Menu, nativeImage, Tray } from "electron";
 import type { Event } from "electron";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,6 +43,8 @@ let selfStatusPollRegistration: SelfStatusPollRegistration | undefined;
 let mainWindow: BrowserWindow | undefined;
 let appTray: Tray | undefined;
 let appTrayRegistration: AppTrayRegistration | undefined;
+
+const LOCAL_RESET_DIRS = ["day-state", "identity"] as const;
 
 export async function createMainWindow(): Promise<BrowserWindow> {
   const preloadPath = path.join(currentDirectory, "../preload/index.cjs");
@@ -130,10 +133,20 @@ void app.whenReady().then(async () => {
       notifier: createElectronTier2Notifier(),
     });
   };
+  const stopCapturePipeline = (): void => {
+    periodicDailyFeatureFlushRegistration?.stop();
+    periodicDailyFeatureFlushRegistration = undefined;
+    selfStatusPollRegistration?.stop();
+    selfStatusPollRegistration = undefined;
+    liveStatsIpcRegistration?.stop();
+    liveStatsIpcRegistration = undefined;
+  };
 
   const consentController = createConsentController({
     store: new JsonConsentStore({ userDataPath }),
     startCapturePipeline,
+    stopCapturePipeline,
+    clearLocalApplicationData: () => clearLocalApplicationData(userDataPath),
     inviteCaregiver: (setupProfile) =>
       dailyFeatureRuntime.inviteCaregiver({
         caregiver_email: setupProfile.caregiver?.email ?? "",
@@ -149,6 +162,14 @@ void app.whenReady().then(async () => {
     openMainWindow();
   });
 });
+
+async function clearLocalApplicationData(userDataPath: string): Promise<void> {
+  await Promise.all(
+    LOCAL_RESET_DIRS.map((directoryName) =>
+      rm(path.join(userDataPath, directoryName), { recursive: true, force: true }),
+    ),
+  );
+}
 
 app.on("before-quit", () => {
   appTray?.destroy();

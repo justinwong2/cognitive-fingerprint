@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const CONSENT_DIR = "consent";
@@ -69,6 +69,11 @@ export class JsonConsentStore {
     await mkdir(path.join(this.userDataPath, CONSENT_DIR), { recursive: true });
     await writeFile(this.getConsentPath(), `${JSON.stringify(state, null, 2)}\n`);
     return state;
+  }
+
+  /** Clears the local consent gate so the next launch starts as a new user. */
+  async clear(): Promise<void> {
+    await rm(path.join(this.userDataPath, CONSENT_DIR), { recursive: true, force: true });
   }
 
   private getConsentPath(): string {

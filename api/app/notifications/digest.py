@@ -37,8 +37,8 @@ def _status_copy(
             "A small pattern to keep an eye on",
             (
                 f"Your {signals} has been a bit more variable than usual over the "
-                f"past {duration_weeks} {weeks}. Nothing conclusive - just a soft "
-                "note to stay aware of your own routine."
+                f"past {duration_weeks} {weeks}. This is often nothing — just "
+                "something to quietly keep an eye on."
             ),
         )
 

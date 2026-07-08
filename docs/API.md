@@ -308,7 +308,8 @@ Returns the shared dashboard model that backs the desktop user dashboard and the
 caregiver page (M4). One `DriftDetectorV2` replay over the user's stored daily
 vectors — recomputed on demand, no detection-results persistence — produces the
 current tier, second-person plain-language status copy, per-group drifting/steady
-chips, and a per-day overall-steadiness series.
+chips, a per-day overall-steadiness series, and an exploratory monthly trend
+proxy over the multisignal groups.
 
 Response schema owner: `docs/SCHEMAS.md#dashboardmodel`.
 
@@ -322,6 +323,10 @@ Semantics:
   configured metrics); clients must render gaps, never fake zeros.
 - `groups` lists multisignal-eligible groups first, excluded groups (`usage`)
   last; labels are the plain-language `FEATURE_GROUP_LABELS`.
+- `monthly_trend_proxy` is not a supervised prediction. It averages the most
+  recent month of detector group evidence for multisignal groups such as typing
+  rhythm, mouse steadiness, and writing clarity. `usage` remains context and
+  common-mode data, not independent change evidence.
 - `caregiver_disclosure` reuses the self-status logic: `shared` only after a
   Tier 2 email for the current episode was actually sent.
 
@@ -351,6 +356,21 @@ Response (abridged):
     { "date": "2026-04-21", "composite_z": 0.42, "tier": 0 },
     { "date": "2026-07-06", "composite_z": 3.1, "tier": 2 }
   ],
+  "monthly_trend_proxy": {
+    "label": "Monthly trend proxy",
+    "window_start": "2026-06-06",
+    "window_end": "2026-07-06",
+    "scored_day_count": 24,
+    "proxy_z": 1.42,
+    "groups": [
+      { "key": "keystroke", "label": "Typing rhythm", "mean_z": 1.7, "direction": "above usual" },
+      { "key": "mouse", "label": "Mouse steadiness", "mean_z": 1.2, "direction": "above usual" },
+      { "key": "linguistic", "label": "Writing clarity", "mean_z": 1.36, "direction": "above usual" }
+    ],
+    "formula": "monthly_proxy_z = mean(monthly mean group_z for multisignal groups)",
+    "interpretation": "A mild shared movement is visible this month; treat it as context for trend review.",
+    "usage_note": "Routine shape is used as context/common-mode data, not as independent change evidence."
+  },
   "caregiver_disclosure": { "shared": false, "display_name": null }
 }
 ```

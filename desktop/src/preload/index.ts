@@ -6,13 +6,19 @@ import {
   LIVE_STATS_CHANNELS,
 } from "../shared/ipcChannels";
 import type { LiveInputStats } from "../features/capture";
-import type { CaregiverInviteDecision, ConsentDecision } from "../main/consentIpc";
+import type {
+  ApplicationResetDecision,
+  CaregiverInviteDecision,
+  ConsentDecision,
+} from "../main/consentIpc";
 import type { ConsentSetupProfile } from "../sync/consentStore";
 import type {
   DailyFeatureHistoryReadback,
   DailyFeatureReadback,
   DashboardModel,
   IngestDailyFeatureResponse,
+  InviteCaregiverRequest,
+  InviteCaregiverResponse,
 } from "../sync/dailyFeatureClient";
 
 export interface CognitiveFingerprintRuntimeApi {
@@ -22,6 +28,7 @@ export interface CognitiveFingerprintRuntimeApi {
     grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
     decline: () => Promise<ConsentDecision>;
     sendCaregiverInvite: () => Promise<CaregiverInviteDecision>;
+    resetApplication: () => Promise<ApplicationResetDecision>;
   };
   profile: {
     displayName: string;
@@ -32,6 +39,7 @@ export interface CognitiveFingerprintRuntimeApi {
     fetchLatestDailyFeature: () => Promise<DailyFeatureReadback>;
     fetchDailyFeatureHistory: () => Promise<DailyFeatureHistoryReadback>;
     fetchDashboard: () => Promise<DashboardModel>;
+    inviteCaregiver: (payload: InviteCaregiverRequest) => Promise<InviteCaregiverResponse>;
   };
   liveStats: {
     fetchCurrentLiveStats: () => Promise<LiveInputStats>;
@@ -48,6 +56,8 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
     decline: () => ipcRenderer.invoke(CONSENT_CHANNELS.decline) as Promise<ConsentDecision>,
     sendCaregiverInvite: () =>
       ipcRenderer.invoke(CONSENT_CHANNELS.sendCaregiverInvite) as Promise<CaregiverInviteDecision>,
+    resetApplication: () =>
+      ipcRenderer.invoke(CONSENT_CHANNELS.resetApplication) as Promise<ApplicationResetDecision>,
   },
   profile: {
     displayName: getSandboxSafeDisplayName(),
@@ -65,6 +75,11 @@ const runtimeApi: CognitiveFingerprintRuntimeApi = {
       ) as Promise<DailyFeatureHistoryReadback>,
     fetchDashboard: () =>
       ipcRenderer.invoke(DAILY_FEATURE_CHANNELS.fetchDashboard) as Promise<DashboardModel>,
+    inviteCaregiver: (payload) =>
+      ipcRenderer.invoke(
+        DAILY_FEATURE_CHANNELS.inviteCaregiver,
+        payload,
+      ) as Promise<InviteCaregiverResponse>,
   },
   liveStats: {
     fetchCurrentLiveStats: () =>

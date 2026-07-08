@@ -319,6 +319,7 @@ class DriftDetectorV2:
                 WINSOR_LIMIT_Z,
             )
         )
+        group_z_scores: dict[str, float] = {}
         for group, indices in self._group_indices.items():
             reference_mean, reference_sd = self._baseline.group_reference[group]
             beta = self._baseline.common_mode_betas[group]
@@ -330,6 +331,7 @@ class DriftDetectorV2:
                     WINSOR_LIMIT_Z,
                 )
             )
+            group_z_scores[group] = group_z
             self._group_cusums[group].observe(group_z)
         self._composite_cusum.observe(composite_z)
 
@@ -343,7 +345,7 @@ class DriftDetectorV2:
         if tier_update.recovery_reset:
             self._reset_cusums()
 
-        return self._result(tier_update)
+        return self._result(tier_update, group_z_scores=group_z_scores)
 
     def _feature_alarm_states(self) -> dict[str, bool]:
         # The tier machine counts alarmed metrics per group; v2's group
@@ -359,7 +361,12 @@ class DriftDetectorV2:
         for accumulator in self._group_cusums.values():
             accumulator.reset()
 
-    def _result(self, tier_update: TierUpdate) -> DetectionResult:
+    def _result(
+        self,
+        tier_update: TierUpdate,
+        *,
+        group_z_scores: dict[str, float] | None = None,
+    ) -> DetectionResult:
         return DetectionResult(
             tier=tier_update.tier,
             composite_z=tier_update.composite_z,
@@ -368,6 +375,7 @@ class DriftDetectorV2:
             per_feature_cusum_levels={
                 group: accumulator.level for group, accumulator in self._group_cusums.items()
             },
+            group_z_scores=group_z_scores or {},
             open_episode=tier_update.open_episode,
             recovery_reset=tier_update.recovery_reset,
         )

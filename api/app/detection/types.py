@@ -47,6 +47,7 @@ class DetectionResult(TierState):
     feature_group_drift_status: Mapping[str, bool] = field(default_factory=dict)
     drifting_feature_groups: tuple[str, ...] = ()
     per_feature_cusum_levels: Mapping[str, float] = field(default_factory=dict)
+    group_z_scores: Mapping[str, float] = field(default_factory=dict)
     open_episode: DetectionEpisode | None = None
     recovery_reset: bool = False
 

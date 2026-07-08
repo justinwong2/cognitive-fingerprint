@@ -74,6 +74,25 @@ export interface SteadinessPoint {
   tier: number;
 }
 
+export interface MonthlyProxyGroup {
+  key: string;
+  label: string;
+  mean_z: number | null;
+  direction: string;
+}
+
+export interface MonthlyTrendProxy {
+  label: string;
+  window_start: string | null;
+  window_end: string | null;
+  scored_day_count: number;
+  proxy_z: number | null;
+  groups: MonthlyProxyGroup[];
+  formula: string;
+  interpretation: string;
+  usage_note: string;
+}
+
 /** The shared dashboard contract from GET /v1/users/{user_id}/dashboard. */
 export interface DashboardModel {
   user_id: string;
@@ -84,6 +103,7 @@ export interface DashboardModel {
   status: DashboardStatus | null;
   groups: DashboardGroup[];
   overall_steadiness: SteadinessPoint[];
+  monthly_trend_proxy: MonthlyTrendProxy;
   caregiver_disclosure: CaregiverDisclosure;
 }
 

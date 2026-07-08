@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import AuthUser
 from app.config import Settings
 from app.config import get_settings as config_get_settings
 from app.main import create_app
 from app.notifications.caregiver_access import InMemoryCaregiverAccessStore
-from app.notifications.caregivers import InMemoryCaregiverDirectory
+from app.notifications.caregivers import CaregiverMapping, InMemoryCaregiverDirectory
 from app.routes import caregiver as caregiver_module
 from app.routes import demo as demo_module
 from app.synthetic.config import load_config as load_synthetic_config
@@ -65,10 +66,15 @@ def client(
         yield test_client
 
 
-def _invite(client: TestClient) -> str:
+def _invite(
+    client: TestClient,
+    *,
+    owner_name: str = "Margaret",
+    caregiver_email: str = "sarah.tan@gmail.com",
+) -> str:
     response = client.post(
         "/v1/demo/invite-caregiver",
-        json={"caregiver_email": "caregiver@example.com", "display_name": "Mum"},
+        json={"caregiver_email": caregiver_email, "display_name": owner_name},
     )
     assert response.status_code == 200
     url = response.json()["magic_link_url"]
@@ -103,24 +109,101 @@ def _seed_drift(client: TestClient) -> list[dict]:
 
 
 @pytest.mark.api
+def test_share_context_prefers_current_user_display_name(
+    monkeypatch: pytest.MonkeyPatch,
+    directory: InMemoryCaregiverDirectory,
+) -> None:
+    settings = Settings(app_env="local", database_url="sqlite+pysqlite:///:memory:")
+    directory.upsert(
+        CaregiverMapping(
+            user_id=USER_ID,
+            caregiver_email="sarah.tan@gmail.com",
+            display_name="Family member",
+            consent=True,
+            dashboard_url="https://example.test/caregiver/token",
+        )
+    )
+
+    class AuthStoreStub:
+        def get_user_by_id(self, user_id: str) -> AuthUser | None:
+            assert user_id == USER_ID
+            return AuthUser(
+                user_id=USER_ID,
+                email="margaret@example.test",
+                display_name="Margaret",
+                password_hash="unused",
+                created_at=datetime.now(tz=UTC),
+            )
+
+    monkeypatch.setattr(caregiver_module, "get_caregiver_directory", lambda _settings: directory)
+    monkeypatch.setattr(caregiver_module, "get_auth_store", lambda _settings: AuthStoreStub())
+
+    share = caregiver_module._share_context(USER_ID, settings)
+
+    assert share.owner_name == "Margaret"
+    assert share.viewer_name == "Sarah"
+
+
+@pytest.mark.api
 @pytest.mark.detection
 def test_caregiver_dashboard_renders_after_invite_and_drift(client: TestClient) -> None:
     _seed_drift(client)
     token = _invite(client)
+    dashboard = client.get(f"/v1/users/{USER_ID}/dashboard").json()
 
     response = client.get(f"/caregiver/{token}")
 
     assert response.status_code == 200
     body = response.text
-    assert "Mum" in body
+    assert "Margaret" in body
+    assert "Viewing Margaret's dashboard" in body
+    assert "Shared with you securely" in body
+    assert "she can see this same view" in body
+    assert "Viewing as" in body
+    assert "Sarah (family)" in body
     assert "not a diagnosis" in body.lower()
-    # Sustained drift -> conversation-oriented copy and at least one plain-language signal label.
-    assert "worth a conversation" in body.lower()
-    assert "Typing rhythm" in body or "Mouse steadiness" in body
-    assert "Shared steadiness check-in" in body
-    assert "Read-only view" in body
-    assert "Your privacy is protected" in body
-    assert "You're in control" in body
+    # The caregiver page renders the same current dashboard model as the user view.
+    assert dashboard["status"]["headline"] in body
+    assert dashboard["overall_steadiness"][-1]["date"] in body
+    for group in dashboard["groups"]:
+        assert group["label"] in body
+    assert "Writing clarity" in body
+    assert "Routine shape" in body
+    assert "Overall steadiness" in body
+    assert "Month" in body
+    assert ">Day<" not in body
+    assert ">Week<" not in body
+    assert "last 31 days" in body
+    assert "steadiness-line-recent" in body
+    assert "steadiness-projection-line" in body
+    assert "normal range" in body
+    assert "Privacy is protected" in body
+    assert "Shared with you" in body
+    assert "From Margaret" in body
+
+
+@pytest.mark.api
+@pytest.mark.detection
+def test_caregiver_dashboard_uses_latest_saved_day(client: TestClient) -> None:
+    payloads = _seed_drift(client)
+    latest = payloads[-1]
+    latest["date"] = "2026-07-08"
+    latest["quality"]["source"] = "captured_local"
+    assert (
+        client.post(
+            "/v1/ingest/daily-features",
+            json=latest,
+            headers={"Authorization": f"Bearer {SECRET}"},
+        ).status_code
+        == 202
+    )
+    token = _invite(client)
+
+    response = client.get(f"/caregiver/{token}")
+
+    assert response.status_code == 200
+    assert "2026-07-08" in response.text
+    assert "up to date" in response.text
 
 
 @pytest.mark.api
@@ -144,12 +227,15 @@ def test_caregiver_dashboard_shows_learning_state_for_short_history(client: Test
     language to the caregiver — same rule as the user dashboard."""
     _seed(client, scenario="stable", history_days=10)
     token = _invite(client)
+    dashboard = client.get(f"/v1/users/{USER_ID}/dashboard").json()
 
     response = client.get(f"/caregiver/{token}")
 
     assert response.status_code == 200
     body = response.text
-    assert "No patterns to show yet" in body
+    assert "Learning Margaret" in body
+    assert "rhythm" in body
+    assert f"day {dashboard['usable_day_count']} of {dashboard['baseline_usable_days']}" in body
     assert "sustained change" not in body.lower()
     assert "Things look steady" not in body
 
@@ -190,7 +276,7 @@ def test_caregiver_dashboard_shows_no_data_state_without_history(client: TestCli
 
     assert response.status_code == 200
     assert "No patterns to show yet" in response.text
-    assert "Not enough data" in response.text
+    assert "Waiting for saved data" in response.text
 
 
 @pytest.mark.security

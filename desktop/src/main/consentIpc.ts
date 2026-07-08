@@ -19,6 +19,11 @@ export interface CaregiverInviteDecision {
   error?: string;
 }
 
+export interface ApplicationResetDecision {
+  reset: true;
+  status: "undecided";
+}
+
 export interface ConsentControllerOptions {
   store: JsonConsentStore;
   /**
@@ -27,6 +32,8 @@ export interface ConsentControllerOptions {
    * never double-starts the global input hook.
    */
   startCapturePipeline: () => void;
+  stopCapturePipeline?: () => void;
+  clearLocalApplicationData?: () => Promise<void> | void;
   inviteCaregiver?: (setupProfile: ConsentSetupProfile) => Promise<InviteCaregiverResponse>;
 }
 
@@ -37,6 +44,7 @@ export interface ConsentController {
   grant: (setupProfile?: ConsentSetupProfile) => Promise<ConsentDecision>;
   decline: () => Promise<ConsentDecision>;
   sendCaregiverInvite: () => Promise<CaregiverInviteDecision>;
+  resetApplication: () => Promise<ApplicationResetDecision>;
 }
 
 /**
@@ -110,6 +118,14 @@ export function createConsentController(options: ConsentControllerOptions): Cons
         }
       );
     },
+
+    async resetApplication(): Promise<ApplicationResetDecision> {
+      options.stopCapturePipeline?.();
+      pipelineStarted = false;
+      await options.store.clear();
+      await Promise.resolve(options.clearLocalApplicationData?.());
+      return { reset: true, status: "undecided" };
+    },
   };
 }
 
@@ -152,5 +168,6 @@ export function registerConsentIpc(controller: ConsentController): ConsentIpcReg
   ipcMain.handle(CONSENT_CHANNELS.sendCaregiverInvite, async () =>
     controller.sendCaregiverInvite(),
   );
+  ipcMain.handle(CONSENT_CHANNELS.resetApplication, async () => controller.resetApplication());
   return { controller };
 }

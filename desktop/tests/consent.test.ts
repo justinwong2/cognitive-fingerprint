@@ -16,21 +16,22 @@ describe("consent screen markup", () => {
   it("offers explicit opt-in and opt-out controls", () => {
     const markup = renderConsentMarkup();
 
+    expect(markup).toContain("Before we begin, here's exactly how this works.");
+    expect(markup).toContain("not a medical test");
     expect(markup).toContain("data-consent-grant");
     expect(markup).toContain("data-consent-decline");
-    expect(markup).toContain("Turn on quiet monitoring");
+    expect(markup).toContain("Start learning my rhythm");
     expect(markup).toContain("Not now");
   });
 
-  it("collects only minimal setup and optional caregiver-sharing fields", () => {
+  it("collects local setup defaults and an optional family invite email", () => {
     const markup = renderConsentMarkup();
 
-    expect(markup).toContain("Display name");
-    expect(markup).toContain("Age range");
-    expect(markup).toContain("Caregiver name");
-    expect(markup).toContain("Caregiver email");
-    expect(markup).toContain("Relationship");
-    expect(markup).toContain("read-only access and high-confidence alerts");
+    expect(markup).toContain('name="displayName"');
+    expect(markup).toContain('name="ageRange"');
+    expect(markup).toContain("Invite a family member");
+    expect(markup).toContain('name="caregiverEmail"');
+    expect(markup).toContain("Email me a short summary every week");
     expect(markup).not.toContain("Date of birth");
     expect(markup).not.toContain("Medical history");
   });

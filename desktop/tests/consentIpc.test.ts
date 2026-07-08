@@ -25,11 +25,13 @@ describe("createConsentController", () => {
   function controller(
     startCapturePipeline: () => void,
     inviteCaregiver?: Parameters<typeof createConsentController>[0]["inviteCaregiver"],
+    options: Partial<Parameters<typeof createConsentController>[0]> = {},
   ) {
     return createConsentController({
       store: new JsonConsentStore({ userDataPath }),
       startCapturePipeline,
       inviteCaregiver,
+      ...options,
     });
   }
 
@@ -170,5 +172,28 @@ describe("createConsentController", () => {
       accepted: false,
       error: "No caregiver with sharing consent is saved for this device.",
     });
+  });
+
+  it("resets consent, stops capture, and clears local application data", async () => {
+    const start = vi.fn();
+    const stopCapturePipeline = vi.fn();
+    const clearLocalApplicationData = vi.fn();
+    const consent = controller(start, undefined, {
+      stopCapturePipeline,
+      clearLocalApplicationData,
+    });
+    await consent.grant({
+      display_name: "Alice",
+      age_range: "60_69",
+    });
+
+    const reset = await consent.resetApplication();
+
+    expect(reset).toEqual({ reset: true, status: "undecided" });
+    expect(stopCapturePipeline).toHaveBeenCalledTimes(1);
+    expect(clearLocalApplicationData).toHaveBeenCalledTimes(1);
+    expect(await new JsonConsentStore({ userDataPath }).read()).toBeUndefined();
+    expect((await consent.initialize()).status).toBe("undecided");
+    expect(start).toHaveBeenCalledTimes(1);
   });
 });

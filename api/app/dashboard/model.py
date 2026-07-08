@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from pydantic import BaseModel, ConfigDict
 
@@ -60,6 +60,38 @@ class SteadinessPoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class MonthlyProxyGroup(BaseModel):
+    """One eligible signal group's contribution to the monthly proxy."""
+
+    key: str
+    label: str
+    mean_z: float | None
+    direction: str
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class MonthlyTrendProxy(BaseModel):
+    """Exploratory, non-diagnostic monthly proxy for the dashboard.
+
+    This is not a supervised prediction. It summarizes the shipped detector's
+    direction-corrected group evidence over the most recent month for the
+    multisignal groups only; usage remains context/common-mode data.
+    """
+
+    label: str
+    window_start: date | None
+    window_end: date | None
+    scored_day_count: int
+    proxy_z: float | None
+    groups: list[MonthlyProxyGroup]
+    formula: str
+    interpretation: str
+    usage_note: str
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class DashboardModel(BaseModel):
     """The shared dashboard contract for GET /v1/users/{user_id}/dashboard.
 
@@ -75,6 +107,7 @@ class DashboardModel(BaseModel):
     status: DashboardStatus | None
     groups: list[DashboardGroup]
     overall_steadiness: list[SteadinessPoint]
+    monthly_trend_proxy: MonthlyTrendProxy
     caregiver_disclosure: CaregiverDisclosure
 
     model_config = ConfigDict(extra="forbid")
@@ -106,6 +139,9 @@ _STATUS_COPY: dict[Tier, tuple[str, str]] = {
         "This isn't a diagnosis, but it may be worth a caring conversation.",
     ),
 }
+
+_MONTHLY_PROXY_DAYS = 31
+_MONTHLY_PROXY_FORMULA = "monthly_proxy_z = mean(monthly mean group_z for multisignal groups)"
 
 
 def requests_from_rows(rows: Sequence[DailyFeatureVectorRow]) -> list[DailyFeatureVectorRequest]:
@@ -139,6 +175,105 @@ def _has_configured_metrics(day: DailyFeatureVectorRequest, metric_keys: tuple[s
     return True
 
 
+def _round_score(value: float) -> float:
+    return round(value, 3)
+
+
+def _proxy_direction(mean_z: float | None) -> str:
+    if mean_z is None:
+        return "insufficient data"
+    if mean_z >= 1.0:
+        return "above usual"
+    if mean_z <= -1.0:
+        return "below usual"
+    return "near usual"
+
+
+def _proxy_interpretation(proxy_z: float | None) -> str:
+    if proxy_z is None:
+        return "Not enough scored days yet for a monthly proxy."
+    if proxy_z >= 2.0:
+        return "Several eligible signals moved together this month; keep watching for persistence."
+    if proxy_z >= 1.0:
+        return "A mild shared movement is visible this month; treat it as context for trend review."
+    return "Eligible signals are close to the user's own usual monthly pattern."
+
+
+def _eligible_proxy_groups(config: DetectionConfig) -> list[str]:
+    return [
+        group
+        for group, group_config in config.feature_groups.items()
+        if group_config.counts_toward_multisignal
+    ]
+
+
+def _build_monthly_trend_proxy(
+    scored_group_scores: Sequence[tuple[date, dict[str, float]]],
+    config: DetectionConfig,
+) -> MonthlyTrendProxy:
+    eligible_groups = _eligible_proxy_groups(config)
+    if not scored_group_scores:
+        return MonthlyTrendProxy(
+            label="Monthly trend proxy",
+            window_start=None,
+            window_end=None,
+            scored_day_count=0,
+            proxy_z=None,
+            groups=[
+                MonthlyProxyGroup(
+                    key=group,
+                    label=FEATURE_GROUP_LABELS.get(group, group),
+                    mean_z=None,
+                    direction="insufficient data",
+                )
+                for group in eligible_groups
+            ],
+            formula=_MONTHLY_PROXY_FORMULA,
+            interpretation=_proxy_interpretation(None),
+            usage_note="Routine shape is used as context/common-mode data, not as independent change evidence.",
+        )
+
+    window_end = scored_group_scores[-1][0]
+    window_start = window_end - timedelta(days=_MONTHLY_PROXY_DAYS - 1)
+    window = [
+        (observed_on, scores)
+        for observed_on, scores in scored_group_scores
+        if observed_on >= window_start
+    ]
+
+    groups: list[MonthlyProxyGroup] = []
+    proxy_values: list[float] = []
+    for group in eligible_groups:
+        values = [scores[group] for _, scores in window if group in scores]
+        mean_z = _round_score(sum(values) / len(values)) if values else None
+        if mean_z is not None:
+            proxy_values.append(mean_z)
+        groups.append(
+            MonthlyProxyGroup(
+                key=group,
+                label=FEATURE_GROUP_LABELS.get(group, group),
+                mean_z=mean_z,
+                direction=_proxy_direction(mean_z),
+            )
+        )
+
+    proxy_z = _round_score(sum(proxy_values) / len(proxy_values)) if proxy_values else None
+    scored_day_count = sum(
+        1 for _, scores in window if any(group in scores for group in eligible_groups)
+    )
+    return MonthlyTrendProxy(
+        label="Monthly trend proxy",
+        window_start=window_start,
+        window_end=window_end,
+        scored_day_count=scored_day_count,
+        proxy_z=proxy_z,
+        groups=groups,
+        formula=_MONTHLY_PROXY_FORMULA,
+        interpretation=_proxy_interpretation(proxy_z),
+        usage_note="Routine shape is used as context/common-mode data, not as independent change evidence.",
+    )
+
+
 def build_dashboard_model(
     days: Sequence[DailyFeatureVectorRequest],
     config: DetectionConfig,
@@ -162,6 +297,7 @@ def build_dashboard_model(
     metric_keys = _configured_metric_keys(config)
     detector = DriftDetectorV2(config)
     points: list[SteadinessPoint] = []
+    scored_group_scores: list[tuple[date, dict[str, float]]] = []
     usable_seen = 0
     result: DetectionResult | None = None
     for day in days:
@@ -182,6 +318,8 @@ def build_dashboard_model(
                 tier=int(result.tier),
             )
         )
+        if scored:
+            scored_group_scores.append((day.date, dict(result.group_z_scores)))
     assert result is not None  # days is non-empty
 
     calibrating = usable_seen < baseline_usable_days
@@ -211,6 +349,7 @@ def build_dashboard_model(
         status=status,
         groups=groups,
         overall_steadiness=points,
+        monthly_trend_proxy=_build_monthly_trend_proxy(scored_group_scores, config),
         caregiver_disclosure=CaregiverDisclosure(shared=False, display_name=None),
     )
     return DashboardComputation(model=model, latest_result=result)
@@ -221,6 +360,8 @@ __all__ = [
     "DashboardGroup",
     "DashboardModel",
     "DashboardStatus",
+    "MonthlyProxyGroup",
+    "MonthlyTrendProxy",
     "SteadinessPoint",
     "build_dashboard_model",
     "requests_from_rows",

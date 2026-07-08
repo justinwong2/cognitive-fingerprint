@@ -25,6 +25,7 @@ EXPECTED_TOP_LEVEL_KEYS = {
     "status",
     "groups",
     "overall_steadiness",
+    "monthly_trend_proxy",
     "caregiver_disclosure",
 }
 
@@ -96,6 +97,18 @@ def test_dashboard_surfaces_seeded_drift_history(
     assert points[0]["composite_z"] is None
     assert any(isinstance(point["composite_z"], float) for point in points)
     assert points[-1]["tier"] == 2
+
+    proxy = body["monthly_trend_proxy"]
+    assert proxy["label"] == "Monthly trend proxy"
+    assert proxy["scored_day_count"] > 0
+    assert isinstance(proxy["proxy_z"], float)
+    assert [group["key"] for group in proxy["groups"]] == [
+        "keystroke",
+        "mouse",
+        "linguistic",
+    ]
+    assert "Routine shape" in proxy["usage_note"]
+    assert "diagnosis" not in proxy["interpretation"].lower()
 
     # No caregiver registered, so nothing was shared.
     assert body["caregiver_disclosure"] == {"shared": False, "display_name": None}

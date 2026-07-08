@@ -275,8 +275,12 @@ Evaluation profiles are code-owned in `harness.py`:
 The hard split keeps tuned-on users and reported-on users disjoint. Seeds are
 not valid YAML keys and are not exposed as CLI flags.
 
-`seed-demo` uses separate fixed scenario seeds (`20000`, `20001`, `20002`) and
-is not used for evaluation reporting.
+`seed-demo` uses separate fixed scenario seeds (`20000`, `20001`, `20042`) and
+is not used for evaluation reporting. The drift scenario also applies
+demo-only overrides for a short, visually legible history: drift magnitude is
+raised to `5.0` hidden-state sigma and the linguistic domain loading is raised
+to `1.15` so the user-facing Writing clarity trend visibly declines. These
+overrides do not affect tune/report synthetic evaluation.
 
 ## CLI Runbook
 

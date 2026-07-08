@@ -378,8 +378,8 @@ not include raw statistics, raw feature names, or diagnostic/alarm language.
 Status: **implemented** (M4). Returned by `GET /v1/users/{user_id}/dashboard`
 (see `docs/API.md`); source of truth is `api/app/dashboard/model.py`. Supersedes
 the previously planned `DashboardSummary` sketch — the shipped model carries no
-invented 0-100 display scores, only the detector's own composite and per-group
-booleans.
+invented 0-100 display scores, only the detector's own composite, per-group
+booleans, and an exploratory monthly proxy derived from detector group evidence.
 
 One shared drift-detector-v2 replay over the user's stored daily vectors backs
 the desktop user dashboard and the server-rendered caregiver page, so both
@@ -403,6 +403,21 @@ audiences provably see the same computation.
     { "key": "usage", "label": "Routine shape", "drifting": false }
   ],
   "overall_steadiness": [{ "date": "2026-07-06", "composite_z": 3.1, "tier": 2 }],
+  "monthly_trend_proxy": {
+    "label": "Monthly trend proxy",
+    "window_start": "2026-06-06",
+    "window_end": "2026-07-06",
+    "scored_day_count": 24,
+    "proxy_z": 1.42,
+    "groups": [
+      { "key": "keystroke", "label": "Typing rhythm", "mean_z": 1.7, "direction": "above usual" },
+      { "key": "mouse", "label": "Mouse steadiness", "mean_z": 1.2, "direction": "above usual" },
+      { "key": "linguistic", "label": "Writing clarity", "mean_z": 1.36, "direction": "above usual" }
+    ],
+    "formula": "monthly_proxy_z = mean(monthly mean group_z for multisignal groups)",
+    "interpretation": "A mild shared movement is visible this month; treat it as context for trend review.",
+    "usage_note": "Routine shape is used as context/common-mode data, not as independent change evidence."
+  },
   "caregiver_disclosure": { "shared": false, "display_name": null }
 }
 ```
@@ -419,6 +434,10 @@ Field notes:
   (`usage`, the common-mode-rejection channel) last; UIs render excluded groups
   muted. Labels are the plain-language set: `Typing rhythm`, `Mouse steadiness`,
   `Writing clarity`, `Routine shape`.
+- `monthly_trend_proxy` is an exploratory, non-diagnostic summary of the most
+  recent month of direction-corrected detector group evidence. It includes only
+  multisignal groups; `usage` is documented as context/common-mode data and must
+  not be interpreted as independent change evidence.
 - `status` copy is second-person and non-diagnostic; the caregiver page renders
   the third-person variant of the same tier copy.
 - `caregiver_disclosure` follows the self-status rules (`shared` only after a

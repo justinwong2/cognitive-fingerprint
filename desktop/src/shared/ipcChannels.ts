@@ -4,6 +4,7 @@ export const DAILY_FEATURE_CHANNELS = {
   fetchLatest: "daily-features:fetch-latest",
   fetchHistory: "daily-features:fetch-history",
   fetchDashboard: "daily-features:fetch-dashboard",
+  inviteCaregiver: "daily-features:invite-caregiver",
 } as const;
 
 export const LIVE_STATS_CHANNELS = {
@@ -16,4 +17,5 @@ export const CONSENT_CHANNELS = {
   grant: "consent:grant",
   decline: "consent:decline",
   sendCaregiverInvite: "consent:send-caregiver-invite",
+  resetApplication: "consent:reset-application",
 } as const;

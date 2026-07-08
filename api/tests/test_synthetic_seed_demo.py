@@ -3,6 +3,7 @@ from __future__ import annotations
 import urllib.error
 from datetime import date, timedelta
 from io import BytesIO
+from statistics import mean
 from typing import Any
 
 import pytest
@@ -103,6 +104,46 @@ def test_seed_demo_scenarios_share_calendar_gaps_for_idempotent_switching(config
     assert stable_dates == holiday_dates == drift_dates
     assert len(stable_dates) < DEFAULT_HISTORY_DAYS
     assert end_date in stable_dates
+
+
+@pytest.mark.synthetic
+@pytest.mark.unit
+def test_seed_demo_drift_makes_writing_clarity_decline(config) -> None:
+    days = build_seed_demo_history(
+        config,
+        scenario="drift",
+        user_id="usr_demo_001",
+        device_id="dev_real_001",
+        end_date=date(2026, 7, 4),
+    )
+
+    early = days[:30]
+    late = days[-30:]
+
+    def metric_mean(window: list[DailyFeatureVectorRequest], metric: str) -> float:
+        return mean(float(day.feature_groups["linguistic"][metric]) for day in window)
+
+    assert metric_mean(late, "idea_density_per_10_words") < metric_mean(
+        early,
+        "idea_density_per_10_words",
+    )
+    assert metric_mean(late, "mattr") < metric_mean(early, "mattr")
+    assert metric_mean(late, "mean_sentence_length_words") < metric_mean(
+        early,
+        "mean_sentence_length_words",
+    )
+    assert metric_mean(late, "semantic_coherence_global") < metric_mean(
+        early,
+        "semantic_coherence_global",
+    )
+    assert metric_mean(late, "pronoun_noun_ratio") > metric_mean(
+        early,
+        "pronoun_noun_ratio",
+    )
+    assert metric_mean(late, "self_correction_rate_per_100_words") > metric_mean(
+        early,
+        "self_correction_rate_per_100_words",
+    )
 
 
 @pytest.mark.synthetic
