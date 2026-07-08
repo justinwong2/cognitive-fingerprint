@@ -147,7 +147,7 @@ Postgres
 
 ## Declarations
 
-- **AI assistance:** AI coding assistants (Codex) were used to help write and
+- **AI assistance:** AI coding assistants (Codex, Claude) were used to help write and
   review code during development.
 - **Data:** all data shown in the demo is synthetically generated; no real
   personal or clinical data is used.
