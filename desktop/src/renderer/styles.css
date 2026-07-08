@@ -1566,6 +1566,7 @@ dd {
 }
 
 .consent-panel,
+.consent-setup-panel,
 .consent-invite-panel {
   margin-top: 16px;
   border: 1px solid #e5ded2;
@@ -1574,12 +1575,23 @@ dd {
   padding: 16px 18px;
 }
 
+.consent-setup-panel {
+  margin-bottom: 16px;
+}
+
 .consent-panel-title {
   margin-bottom: 3px;
   color: #071d44;
   font-size: 0.81rem;
   font-weight: 800;
   line-height: 1.35;
+}
+
+.consent-setup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(160px, 0.85fr);
+  gap: 14px;
+  margin-top: 14px;
 }
 
 .field-label {
@@ -1592,7 +1604,9 @@ dd {
   font-weight: 700;
 }
 
-.field-label:first-of-type {
+.field-label:first-of-type,
+.consent-setup-grid .field-label,
+.caregiver-grid .field-label {
   margin-top: 0;
 }
 
@@ -1617,6 +1631,12 @@ dd {
   outline: none;
 }
 
+.field-required {
+  color: #645ae8;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
 .field-help {
   color: #5d6b90;
   font-size: 0.76rem;
@@ -1626,6 +1646,7 @@ dd {
 .consent-invite-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 104px;
+  align-items: center;
   gap: 10px;
   margin-top: 12px;
 }
@@ -1647,8 +1668,9 @@ dd {
 
 .caregiver-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
 }
 
 .optional-label {
@@ -1702,6 +1724,7 @@ dd {
   }
 
   .consent-card-grid,
+  .consent-setup-grid,
   .caregiver-grid {
     grid-template-columns: 1fr;
   }
@@ -1902,6 +1925,14 @@ dd {
   gap: 10px;
   width: 100%;
   padding-bottom: 14px;
+}
+
+.overview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
 .steady-panel,

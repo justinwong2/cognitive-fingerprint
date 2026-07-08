@@ -151,6 +151,7 @@ void app.whenReady().then(async () => {
       dailyFeatureRuntime.inviteCaregiver({
         caregiver_email: setupProfile.caregiver?.email ?? "",
         display_name: setupProfile.display_name,
+        caregiver_name: setupProfile.caregiver?.display_name ?? "",
       }),
   });
   registerConsentIpc(consentController);

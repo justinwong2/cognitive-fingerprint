@@ -54,7 +54,7 @@ export function renderConsentMarkup(): string {
       <section class="consent-screen" aria-labelledby="consent-title">
         <div class="consent-hero">
           <img class="brand-mark brand-mark-hero" src="${logoUrl}" alt="" />
-          <p class="eyebrow">Welcome, Margaret</p>
+          <p class="eyebrow">Welcome</p>
           <h1 id="consent-title">Before we begin, here's exactly how this works.</h1>
         </div>
         <p class="consent-lead">
@@ -62,11 +62,39 @@ export function renderConsentMarkup(): string {
           let you know if something changes. It only starts when you say so.
         </p>
         <form data-consent-form>
-          <input name="displayName" type="hidden" value="Margaret" />
-          <input name="ageRange" type="hidden" value="prefer_not_to_say" />
-          <input name="caregiverName" type="hidden" value="Family member" />
-          <input name="caregiverRelationship" type="hidden" value="family member" />
           <input name="monitoringConsent" type="hidden" value="on" />
+
+          <div class="consent-setup-panel">
+            <p class="consent-panel-title">Set up this device</p>
+            <p class="field-help">
+              We use this only to personalize your dashboard on this computer.
+            </p>
+            <div class="consent-setup-grid">
+              <label class="field-label">
+                <span>Username <span class="field-required">required</span></span>
+                <input
+                  name="displayName"
+                  type="text"
+                  maxlength="80"
+                  autocomplete="name"
+                  placeholder="Margaret"
+                  required
+                />
+              </label>
+              <label class="field-label">
+                <span>Age range <span class="field-required">required</span></span>
+                <select name="ageRange" required>
+                  <option value="">Select age range</option>
+                  <option value="under_50">Under 50</option>
+                  <option value="50_59">50 to 59</option>
+                  <option value="60_69">60 to 69</option>
+                  <option value="70_79">70 to 79</option>
+                  <option value="80_plus">80+</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </label>
+            </div>
+          </div>
 
           <div class="consent-card-grid" aria-label="Consent summary">
             ${CONSENT_STEPS.map(
@@ -82,14 +110,34 @@ export function renderConsentMarkup(): string {
 
           <div class="consent-invite-panel">
             <p class="consent-panel-title">
-              Invite a family member <span class="optional-label">optional, you can do this later</span>
+              Invite a caregiver <span class="optional-label">optional, you can do this later</span>
             </p>
             <p class="field-help">
               We'll email them a private link to your dashboard. You can remove their access at any time.
             </p>
-            <div class="consent-invite-row">
+            <div class="caregiver-grid">
+              <label class="field-label">
+                <span>Caregiver name <span class="optional-label">optional</span></span>
+                <input
+                  name="caregiverName"
+                  type="text"
+                  maxlength="80"
+                  autocomplete="off"
+                  placeholder="Sarah"
+                />
+              </label>
+              <label class="field-label">
+                <span>Relationship <span class="optional-label">optional</span></span>
+                <input
+                  name="caregiverRelationship"
+                  type="text"
+                  maxlength="40"
+                  autocomplete="off"
+                  placeholder="daughter"
+                />
+              </label>
               <label class="field-label consent-email-label">
-                <span class="sr-only">Family member email</span>
+                <span>Caregiver email <span class="optional-label">optional</span></span>
                 <input
                   name="caregiverEmail"
                   type="email"
@@ -98,6 +146,11 @@ export function renderConsentMarkup(): string {
                   placeholder="sarah.tan@gmail.com"
                 />
               </label>
+            </div>
+            <div class="consent-invite-row">
+              <span class="field-help">
+                Leave this blank if you want to add someone later from Settings.
+              </span>
               <button class="invite-action" type="button" data-consent-invite-note>Send invite</button>
             </div>
           </div>

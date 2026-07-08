@@ -16,7 +16,10 @@ class CaregiverMapping:
     ``consent`` gates real delivery: a Tier 2 alert must never be sent unless the
     monitored person has opted in to caregiver notifications. ``display_name`` is the
     plain, caregiver-facing name of the monitored person used in the email copy
-    (e.g. "Mum"); it is not a raw account identifier.
+    (e.g. "Mum"); it is not a raw account identifier. ``caregiver_name`` is the
+    caregiver's own name, shown as the "viewing as" label on the shared dashboard;
+    it may be empty, in which case the view falls back to the caregiver email's local
+    part.
     """
 
     user_id: str
@@ -24,6 +27,7 @@ class CaregiverMapping:
     display_name: str
     consent: bool
     dashboard_url: str
+    caregiver_name: str = ""
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

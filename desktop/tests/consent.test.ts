@@ -24,14 +24,22 @@ describe("consent screen markup", () => {
     expect(markup).toContain("Not now");
   });
 
-  it("collects local setup defaults and an optional family invite email", () => {
+  it("collects required local setup fields and optional caregiver details", () => {
     const markup = renderConsentMarkup();
 
+    expect(markup).toContain("Set up this device");
+    expect(markup).toContain("Username");
     expect(markup).toContain('name="displayName"');
+    expect(markup).toContain("Age range");
     expect(markup).toContain('name="ageRange"');
-    expect(markup).toContain("Invite a family member");
+    expect(markup).toContain("required");
+    expect(markup).toContain("Invite a caregiver");
+    expect(markup).toContain('name="caregiverName"');
+    expect(markup).toContain('name="caregiverRelationship"');
     expect(markup).toContain('name="caregiverEmail"');
+    expect(markup).toContain("Leave this blank if you want to add someone later");
     expect(markup).toContain("Email me a short summary every week");
+    expect(markup).not.toContain('type="hidden" value="Margaret"');
     expect(markup).not.toContain("Date of birth");
     expect(markup).not.toContain("Medical history");
   });

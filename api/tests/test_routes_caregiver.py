@@ -145,6 +145,34 @@ def test_share_context_prefers_current_user_display_name(
 
 
 @pytest.mark.api
+def test_share_context_prefers_saved_caregiver_name(
+    monkeypatch: pytest.MonkeyPatch,
+    directory: InMemoryCaregiverDirectory,
+) -> None:
+    settings = Settings(app_env="local", database_url="sqlite+pysqlite:///:memory:")
+    directory.upsert(
+        CaregiverMapping(
+            user_id=USER_ID,
+            caregiver_email="sarah.tan@gmail.com",
+            display_name="Margaret",
+            consent=True,
+            dashboard_url="https://example.test/caregiver/token",
+            caregiver_name="Sarah Tan",
+        )
+    )
+
+    monkeypatch.setattr(caregiver_module, "get_caregiver_directory", lambda _settings: directory)
+    monkeypatch.setattr(caregiver_module, "get_auth_store", lambda _settings: None)
+
+    share = caregiver_module._share_context(USER_ID, settings)
+
+    # The caregiver's saved name wins over the email-derived fallback for the viewer,
+    # and the monitored person's name stays the owner label.
+    assert share.viewer_name == "Sarah Tan"
+    assert share.owner_name == "Margaret"
+
+
+@pytest.mark.api
 @pytest.mark.detection
 def test_caregiver_dashboard_renders_after_invite_and_drift(client: TestClient) -> None:
     _seed_drift(client)

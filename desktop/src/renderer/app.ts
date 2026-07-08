@@ -63,6 +63,9 @@ interface DashboardState {
   liveStats: LiveStatsSnapshot;
   liveWidgetPosition?: LiveWidgetPosition;
   operationStatus: string;
+  // A caregiver invited from the Settings form this session, so the caregiver board
+  // reflects it immediately (the consent-setup caregiver lives in `setupProfile`).
+  settingsCaregiver?: { name: string; email: string };
 }
 
 declare global {
@@ -482,6 +485,33 @@ function applyLiveWidgetPosition(widget: HTMLElement, position: LiveWidgetPositi
   widget.style.bottom = "auto";
 }
 
+function renderOverviewControlsMarkup(theme: ThemeMode, language: LanguageCode): string {
+  // The main topbar (with the language + theme controls) is hidden on the dashboard
+  // view, so surface the same controls inside the overview itself.
+  return `
+    <div class="overview-controls topbar-actions">
+      <label class="language-select-label">
+        <span>${t(language, "languageLabel")}</span>
+        <select data-language-select>
+          ${LANGUAGE_OPTIONS.map(
+            (option) => `
+              <option value="${option.code}" ${option.code === language ? "selected" : ""}>
+                ${escapeHtml(option.label)}
+              </option>
+            `,
+          ).join("")}
+        </select>
+      </label>
+      <button class="theme-toggle" type="button" aria-pressed="${theme === "dark"}" data-theme-toggle>
+        <span aria-hidden="true">${theme === "dark" ? "&#9728;" : "&#9790;"}</span>
+        <span class="sr-only">${
+          theme === "dark" ? t(language, "switchToLight") : t(language, "switchToDark")
+        }</span>
+      </button>
+    </div>
+  `;
+}
+
 export function renderUserDashboardMarkup(
   vector: DailyFeatureVector | undefined,
   stats: LiveStatsSnapshot,
@@ -493,10 +523,14 @@ export function renderUserDashboardMarkup(
   liveWidgetPosition?: LiveWidgetPosition,
   dashboardWeekRangeWeeks = DEFAULT_DASHBOARD_WEEK_RANGE_WEEKS,
   dashboardMonthRangeMonths = DEFAULT_DASHBOARD_MONTH_RANGE_MONTHS,
+  setupProfile?: ConsentSetupProfile,
+  invitedCaregiverName?: string,
+  theme: ThemeMode = "light",
 ): string {
   return `
     <section class="user-view" aria-labelledby="dashboard-title">
       <p class="sr-only">User view for ${escapeHtml(displayName)}</p>
+      ${renderOverviewControlsMarkup(theme, language)}
 
       ${renderSteadinessSectionMarkup(
         vector,
@@ -508,8 +542,8 @@ export function renderUserDashboardMarkup(
       )}
 
       <div class="dashboard-lower-grid">
-        ${renderWatchStatusCard(dashboard)}
-        ${renderSharingCard(dashboard)}
+        ${renderWatchStatusCard(dashboard, setupProfile, invitedCaregiverName)}
+        ${renderSharingCard(dashboard, setupProfile, invitedCaregiverName)}
       </div>
 
       ${dashboard ? "" : renderPlaceholderCalibrationMarkup()}
@@ -1261,6 +1295,9 @@ function renderActiveView(state: DashboardState): string {
     state.liveWidgetPosition,
     state.dashboardWeekRangeWeeks,
     state.dashboardMonthRangeMonths,
+    state.setupProfile,
+    state.settingsCaregiver?.name,
+    state.theme,
   );
 }
 
@@ -1346,12 +1383,15 @@ function getSettingsCaregiverSummary(state: DashboardState): {
   const sharedName = state.dashboard?.caregiver_disclosure.shared
     ? state.dashboard.caregiver_disclosure.display_name
     : undefined;
-  const name = setupCaregiver?.display_name ?? sharedName ?? "No caregiver invited yet";
-  const email = setupCaregiver?.email ?? "Add a caregiver during consent, then resend here.";
+  const invited = state.settingsCaregiver;
+  const name =
+    invited?.name ?? setupCaregiver?.display_name ?? sharedName ?? "No caregiver invited yet";
+  const email =
+    invited?.email ?? setupCaregiver?.email ?? "Add a caregiver during consent, then resend here.";
   return {
     name,
     email,
-    hasStoredInvite: Boolean(setupCaregiver),
+    hasStoredInvite: Boolean(invited ?? setupCaregiver),
   };
 }
 
@@ -1381,8 +1421,10 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
   const resetApplicationButton = root.querySelector<HTMLButtonElement>("[data-reset-application]");
   const exportButton = root.querySelector<HTMLButtonElement>("[data-settings-export]");
   const importButton = root.querySelector<HTMLButtonElement>("[data-settings-import]");
-  const themeButton = root.querySelector<HTMLButtonElement>("[data-theme-toggle]");
-  const languageSelect = root.querySelector<HTMLSelectElement>("[data-language-select]");
+  // The theme and language controls appear both in the shell topbar and inside the
+  // dashboard overview (where the topbar is hidden), so wire every instance.
+  const themeButtons = root.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]");
+  const languageSelects = root.querySelectorAll<HTMLSelectElement>("[data-language-select]");
   const dashboardWeekRangeInput = root.querySelector<HTMLInputElement>(
     "[data-dashboard-week-range]",
   );
@@ -1390,20 +1432,24 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
     "[data-dashboard-month-range]",
   );
 
-  languageSelect?.addEventListener("change", () => {
-    if (!isLanguageCode(languageSelect.value)) {
-      return;
-    }
-    state.language = languageSelect.value;
-    storeLanguage(state.language);
-    render();
-  });
+  for (const languageSelect of languageSelects) {
+    languageSelect.addEventListener("change", () => {
+      if (!isLanguageCode(languageSelect.value)) {
+        return;
+      }
+      state.language = languageSelect.value;
+      storeLanguage(state.language);
+      render();
+    });
+  }
 
-  themeButton?.addEventListener("click", () => {
-    state.theme = getNextTheme(state.theme);
-    storeTheme(state.theme);
-    render();
-  });
+  for (const themeButton of themeButtons) {
+    themeButton.addEventListener("click", () => {
+      state.theme = getNextTheme(state.theme);
+      storeTheme(state.theme);
+      render();
+    });
+  }
 
   flushButton?.addEventListener("click", () => {
     void (async () => {
@@ -1436,10 +1482,18 @@ function bindControls(root: HTMLElement, state: DashboardState, render: () => vo
       try {
         const typedEmail = caregiverEmailInput?.value.trim();
         if (typedEmail) {
+          const typedName = caregiverNameInput?.value.trim() ?? "";
           const invite = await bridge?.inviteCaregiver?.({
             caregiver_email: typedEmail,
-            display_name: caregiverNameInput?.value.trim() || state.displayName,
+            display_name: state.displayName,
+            caregiver_name: typedName,
           });
+          if (invite?.accepted) {
+            state.settingsCaregiver = {
+              name: typedName || "Caregiver",
+              email: typedEmail,
+            };
+          }
           state.operationStatus = invite?.accepted
             ? "Caregiver magic-link email sent"
             : "Caregiver email unavailable";
@@ -1594,9 +1648,16 @@ function bindLiveStatsDrag(root: HTMLElement, state: DashboardState): void {
   });
 }
 
-function renderWatchStatusCard(dashboard: DashboardModel | undefined): string {
+function renderWatchStatusCard(
+  dashboard: DashboardModel | undefined,
+  setupProfile: ConsentSetupProfile | undefined,
+  invitedCaregiverName?: string,
+): string {
   const driftingGroup = dashboard?.groups.find((group) => group.drifting);
-  const person = dashboard?.caregiver_disclosure.display_name ?? "Sarah";
+  const caregiverName = getCaregiverDisplayName(dashboard, setupProfile, invitedCaregiverName);
+  const audience = caregiverName
+    ? `${caregiverName} can see this too`
+    : "only you can see this for now";
   const signal = driftingGroup?.label.toLowerCase() ?? "writing flow";
   return `
     <section class="watch-card" aria-labelledby="watch-card-title">
@@ -1608,29 +1669,53 @@ function renderWatchStatusCard(dashboard: DashboardModel | undefined): string {
           for about two weeks. This isn't a diagnosis; stress, sleep, or a busy fortnight
           can do the same. We'll only reach out if it keeps going.
         </p>
-        <small>tier 1 · soft watch · ${escapeHtml(person)} can see this too</small>
+        <small>tier 1 · soft watch · ${escapeHtml(audience)}</small>
       </div>
     </section>
   `;
 }
 
-function renderSharingCard(dashboard: DashboardModel | undefined): string {
-  const disclosure = dashboard?.caregiver_disclosure;
-  const name = disclosure?.shared && disclosure.display_name ? disclosure.display_name : "Sarah";
+function renderSharingCard(
+  dashboard: DashboardModel | undefined,
+  setupProfile: ConsentSetupProfile | undefined,
+  invitedCaregiverName?: string,
+): string {
+  const name = getCaregiverDisplayName(dashboard, setupProfile, invitedCaregiverName);
   return `
     <section class="sharing-panel">
       <div class="circle-icon">S</div>
       <div>
         <p class="eyebrow">Who can see this</p>
-        <h2>${escapeHtml(name)}</h2>
-        <span>Added 6 weeks ago</span>
-        <p>You both get a short email summary each week. You can remove access anytime.</p>
+        <h2>${escapeHtml(name ?? "No caregiver invited yet")}</h2>
+        <span>${name ? "Added during setup" : "Only you can see this"}</span>
+        <p>${
+          name
+            ? "You both get a short email summary each week. You can remove access anytime."
+            : "Add a caregiver from Settings when you want someone trusted to receive summaries."
+        }</p>
       </div>
       <div class="sharing-actions">
-        <button class="secondary-action" type="button" data-send-caregiver-invite>Send Email</button>
+        <button class="secondary-action" type="button" data-send-caregiver-invite>Send invite</button>
       </div>
     </section>
   `;
+}
+
+function getCaregiverDisplayName(
+  dashboard: DashboardModel | undefined,
+  setupProfile: ConsentSetupProfile | undefined,
+  invitedCaregiverName?: string,
+): string | undefined {
+  const invitedName = invitedCaregiverName?.trim() ?? "";
+  const sharedName =
+    dashboard?.caregiver_disclosure.shared && dashboard.caregiver_disclosure.display_name
+      ? dashboard.caregiver_disclosure.display_name.trim()
+      : "";
+  const setupName = setupProfile?.caregiver?.sharing_consent
+    ? setupProfile.caregiver.display_name.trim()
+    : "";
+
+  return invitedName || sharedName || setupName || undefined;
 }
 
 async function loadLatestVector(state: DashboardState, render: () => void): Promise<void> {
@@ -2586,9 +2671,20 @@ function getLiveStatsStatusText(stats: LiveStatsSnapshot, language: LanguageCode
   return stats.updatedAt === null ? t(language, "waitingForActivity") : t(language, "updatingLive");
 }
 
-function formatOperationError(prefix: string, error: unknown): string {
+export function formatOperationError(prefix: string, error: unknown): string {
   const message = error instanceof Error ? error.message : "";
-  return message ? `${prefix}: ${message}` : prefix;
+  if (!message) {
+    return prefix;
+  }
+
+  const endpointMatch = message.match(/https?:\/\/\S+/);
+  if (message.includes("/v1/ingest/daily-features") && message.includes("fetch failed")) {
+    const endpoint = endpointMatch?.[0].replace(/[.)\]]+$/, "") ?? "the configured API";
+    const origin = endpoint.replace(/\/v1\/ingest\/daily-features.*$/, "");
+    return `${prefix}: API not reachable at ${origin}. Start the API or update desktop/.env API_BASE_URL, then try again.`;
+  }
+
+  return `${prefix}: ${message}`;
 }
 
 function renderEmptyState(message: string): string {

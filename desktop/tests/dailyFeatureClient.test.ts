@@ -353,6 +353,7 @@ describe("daily feature client", () => {
     const response = await client.inviteCaregiver({
       caregiver_email: "caregiver@example.test",
       display_name: "Alice",
+      caregiver_name: "Bob",
     });
 
     expect(response.accepted).toBe(true);
@@ -367,6 +368,7 @@ describe("daily feature client", () => {
       user_id: "usr_demo_001",
       caregiver_email: "caregiver@example.test",
       display_name: "Alice",
+      caregiver_name: "Bob",
     });
   });
 });

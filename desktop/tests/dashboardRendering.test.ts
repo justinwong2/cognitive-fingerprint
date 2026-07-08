@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatOperationError,
   renderAppShellForTest,
   renderDailyFeatureMarkup,
   renderDetectionRulesView,
@@ -186,6 +187,28 @@ describe("live activity view", () => {
     expect(markup).toContain("data-send-caregiver-invite");
   });
 
+  it("uses the saved caregiver name in the dashboard sharing card", () => {
+    const markup = renderAppShellForTest({
+      currentView: "dashboard",
+      setupProfile: {
+        display_name: "Alice",
+        age_range: "60_69",
+        caregiver: {
+          display_name: "Mum",
+          email: "mum@example.test",
+          sharing_consent: true,
+        },
+      },
+      dashboard: buildDashboardModelFixture({
+        caregiver_disclosure: { shared: false, display_name: null },
+      }),
+    });
+
+    expect(markup).toContain("Who can see this");
+    expect(markup).toContain("<h2>Mum</h2>");
+    expect(markup).not.toContain("<h2>Sarah</h2>");
+  });
+
   it("keeps the shared steadiness series helper windowed by range", () => {
     const points = buildSteadinessPoints(120, 0);
 
@@ -309,6 +332,21 @@ describe("calibrating banner", () => {
 });
 
 describe("daily feature dashboard rendering", () => {
+  it("explains flush upload failures without exposing the raw IPC wrapper", () => {
+    const message = formatOperationError(
+      "Save unavailable",
+      new Error(
+        "Error invoking remote method 'daily-features:flush-now': DailyFeatureClientError: API request failed. Check that the API is running and reachable at http://localhost:8000/v1/ingest/daily-features. fetch failed",
+      ),
+    );
+
+    expect(message).toBe(
+      "Save unavailable: API not reachable at http://localhost:8000. Start the API or update desktop/.env API_BASE_URL, then try again.",
+    );
+    expect(message).not.toContain("Error invoking remote method");
+    expect(message).not.toContain("DailyFeatureClientError");
+  });
+
   it("does not render the save summary action on the dashboard page", () => {
     const markup = renderAppShellForTest({ currentView: "dashboard" });
 
@@ -500,8 +538,9 @@ describe("daily feature dashboard rendering", () => {
     expect(markup).toContain("Calibration progress");
     expect(markup).toContain("21 usable baseline days complete");
     expect(markup).toContain("Who can see this");
-    expect(markup).toContain("You both get a short email summary each week.");
-    expect(markup).toContain("Send Email");
+    expect(markup).toContain("No caregiver invited yet");
+    expect(markup).toContain("Only you can see this");
+    expect(markup).toContain("Send invite");
     expect(markup).toContain("data-send-caregiver-invite");
     expect(markup).toContain("Refresh");
     expect(markup).not.toContain("Saved summary");

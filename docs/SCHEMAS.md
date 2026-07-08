@@ -263,7 +263,10 @@ JSON columns (JSONB on Postgres):
 Persistence model resolving a pseudonymous user to the caregiver who may receive Tier 2
 alerts. `consent` gates real delivery: a Tier 2 alert is never sent unless the monitored
 person has opted in. `display_name` is the plain, caregiver-facing name of the monitored
-person used in email copy (e.g. "Mum"), not a raw account identifier.
+person used in email copy (e.g. "Mum"), not a raw account identifier. `caregiver_name` is
+the caregiver's own name, shown as the "viewing as" label on the shared dashboard; it may be
+empty, in which case the view falls back to a friendly form of the caregiver email's local
+part.
 
 ```json
 {
@@ -272,6 +275,7 @@ person used in email copy (e.g. "Mum"), not a raw account identifier.
   "display_name": "Mum",
   "consent": true,
   "dashboard_url": "https://cognitive-fingerprint.local/dashboard/demo",
+  "caregiver_name": "Alex",
   "created_at": "2026-07-06T00:00:00Z",
   "updated_at": "2026-07-06T00:00:00Z"
 }
