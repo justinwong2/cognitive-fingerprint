@@ -15,7 +15,7 @@ This document is the source of truth for runtime configuration. The project is c
 | Variable | Default | Required | Scope | Purpose |
 |----------|---------|----------|-------|---------|
 | `APP_ENV` | `demo` | Yes | Desktop, API | Selects runtime mode |
-| `API_BASE_URL` | `https://cognitive-fingerprint.work.gd` | Yes | Desktop | API origin for upload and dashboard calls |
+| `API_BASE_URL` | `http://localhost:8000` | Yes | Desktop | API origin for upload and dashboard calls |
 | `DATABASE_URL` | Compose local Postgres URL in root stack | Yes | API | Postgres connection string |
 | `INGESTION_AUTH_SECRET` | `local-dev-secret` in root stack | Yes | Desktop, API | Shared secret or temporary device-auth credential for hackathon ingestion |
 | `EMAIL_PROVIDER` | `ses` | No | API | Email backend. Supported values include `ses` for real delivery and `mailpit` for isolated test runs |
@@ -156,7 +156,8 @@ optionally `AWS_SESSION_TOKEN`.
 
 For the desktop upload pipeline, set the same `INGESTION_AUTH_SECRET` for the
 API and the Electron main process. The desktop upload/readback client consumes
-`API_BASE_URL` and defaults to `https://cognitive-fingerprint.work.gd`.
+`API_BASE_URL`, which defaults to `http://localhost:8000` (matching the local
+Compose stack) unless `desktop/.env` overrides it to point at the hosted API.
 
 ## Secrets And Credentials
 

@@ -21,15 +21,10 @@ Only anonymous numeric feature summaries are sent to the backend.
 - **Node.js 22.14.0+** (Electron desktop app)
 - **[uv](https://docs.astral.sh/uv/)** (Python runner, used to seed synthetic data)
 
-One-time setup — copy the local env templates:
-
-```powershell
-Copy-Item .env.example .env                 # repo root (backend stack)
-Copy-Item desktop\.env.example desktop\.env # desktop app
-```
-
-The local defaults use `INGESTION_AUTH_SECRET=local-dev-secret` and
-`API_BASE_URL=http://localhost:8000`.
+No setup needed — the backend and desktop app both default to
+`INGESTION_AUTH_SECRET=local-dev-secret` and `API_BASE_URL=http://localhost:8000`
+out of the box. Only copy `.env.example` files if you want to override those
+local defaults (see `docs/CONFIGURATION.md`).
 
 ### 1. Run the backend (Docker)
 
