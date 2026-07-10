@@ -138,12 +138,9 @@ Postgres
 
 ## Team
 
-<!-- Fill in before submission -->
 - _LEE PEI XIN_
 - _CHENG YI HSUEN_
 - _JUSTIN WONG DAO YAN_
-- _TIM HU_
-- _HAO MING_
 
 ## Declarations
 
